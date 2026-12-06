@@ -58,7 +58,7 @@ export async function runSeed(customPool?: pg.Pool, customDb?: any) {
         },
         slug: demoSlug,
         region: 'cn',
-        isSystem: true,
+        isSystem: false,
         status: 'active',
       })
       .returning();
@@ -635,6 +635,122 @@ export async function runSeed(customPool?: pg.Pool, customDb?: any) {
       });
       console.log(`[+] 补建${item.label}邮箱身份: ${item.email}`);
     }
+  }
+
+  // Ensure a dedicated system tenant ('platform') exists alongside business demo tenants
+  let [platformTenant] = await db
+    .select()
+    .from(schema.tenants)
+    .where(eq(schema.tenants.slug, 'platform'))
+    .limit(1);
+
+  if (!platformTenant) {
+    [platformTenant] = await db
+      .insert(schema.tenants)
+      .values({
+        id: generateId(ID_PREFIXES.tenant),
+        name: '平台',
+        i18n_name: {
+          zh_cn: '平台',
+          en_us: 'Platform',
+          ja_jp: 'プラットフォーム',
+        },
+        slug: 'platform',
+        region: 'cn',
+        isSystem: true,
+        status: 'active',
+      })
+      .returning();
+    console.log(`[+] Created system platform tenant: ${platformTenant.name} (${platformTenant.id})`);
+  }
+
+  if (tenant.isSystem) {
+    await db
+      .update(schema.tenants)
+      .set({ isSystem: false })
+      .where(eq(schema.tenants.id, tenant.id));
+  }
+
+  let [opRole] = await db
+    .select()
+    .from(schema.roles)
+    .where(and(eq(schema.roles.tenantId, platformTenant.id), eq(schema.roles.code, 'platform_operator')))
+    .limit(1);
+
+  if (!opRole) {
+    [opRole] = await db
+      .insert(schema.roles)
+      .values({
+        id: generateId(ID_PREFIXES.role),
+        tenantId: platformTenant.id,
+        code: 'platform_operator',
+        name: '平台运营',
+        i18n_name: {
+          zh_cn: '平台运营',
+          en_us: 'Platform Operator',
+          ja_jp: 'プラットフォーム運用',
+        },
+        description: 'System built-in platform operator role with full access',
+        isSuperAdmin: true,
+        isSystem: true,
+        dataScope: 'all',
+        status: 'active',
+      })
+      .returning();
+
+    await db.insert(schema.rolePermissions).values({
+      id: generateId(ID_PREFIXES.rolePermission),
+      tenantId: platformTenant.id,
+      roleId: opRole.id,
+      permission: '*',
+    });
+  }
+
+  let [platformMember] = await db
+    .select()
+    .from(schema.memberships)
+    .where(
+      and(
+        eq(schema.memberships.tenantId, platformTenant.id),
+        eq(schema.memberships.accountId, superAccountId),
+      ),
+    )
+    .limit(1);
+
+  if (!platformMember) {
+    [platformMember] = await db
+      .insert(schema.memberships)
+      .values({
+        id: generateId(ID_PREFIXES.membership),
+        accountId: superAccountId,
+        tenantId: platformTenant.id,
+        username: 'admin',
+        name: '平台运营',
+        nickname: '超管',
+        status: 'active',
+      })
+      .returning();
+  }
+
+  const [existingPlatformAssign] = await db
+    .select()
+    .from(schema.roleAssignments)
+    .where(
+      and(
+        eq(schema.roleAssignments.tenantId, platformTenant.id),
+        eq(schema.roleAssignments.memberId, platformMember.id),
+        eq(schema.roleAssignments.roleId, opRole.id),
+      ),
+    )
+    .limit(1);
+
+  if (!existingPlatformAssign) {
+    await db.insert(schema.roleAssignments).values({
+      id: generateId(ID_PREFIXES.roleAssignment),
+      tenantId: platformTenant.id,
+      memberId: platformMember.id,
+      roleId: opRole.id,
+    });
   }
 
   console.log('--- 种子数据注入完成！ ---');

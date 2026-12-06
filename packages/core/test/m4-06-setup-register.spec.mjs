@@ -91,6 +91,39 @@ describe('M4-06 首次安装向导 (SetupService) 与防重入锁死', () => {
     assert.equal(await svcDone.isCompleted(), true);
   });
 
+  it('isCompleted() honors ADMIN_SKIP_SETUP=true only when accounts exist', async () => {
+    const prev = process.env.ADMIN_SKIP_SETUP;
+    process.env.ADMIN_SKIP_SETUP = 'true';
+    try {
+      const makeSkipDb = (accountRows, { throwOnAccounts = false } = {}) => ({
+        select: () => ({
+          from: () => ({
+            where: () => ({ limit: async () => [{ settings: {} }] }),
+            limit: async () => {
+              if (throwOnAccounts) throw new Error('relation "admin_accounts" does not exist');
+              return accountRows;
+            },
+          }),
+        }),
+      });
+
+      const svcWithAccounts = new SetupService(makeSkipDb([{ id: 'acc_1' }]), new ComplianceService());
+      assert.equal(await svcWithAccounts.isCompleted(), true);
+
+      const svcEmptyAccounts = new SetupService(makeSkipDb([]), new ComplianceService());
+      assert.equal(await svcEmptyAccounts.isCompleted(), false);
+
+      const svcMissingTable = new SetupService(
+        makeSkipDb([], { throwOnAccounts: true }),
+        new ComplianceService(),
+      );
+      assert.equal(await svcMissingTable.isCompleted(), false);
+    } finally {
+      if (prev === undefined) delete process.env.ADMIN_SKIP_SETUP;
+      else process.env.ADMIN_SKIP_SETUP = prev;
+    }
+  });
+
   it('setupCompleted=true 后 testDbConnection / initDbTables / run 一律抛 403 FORBIDDEN', async () => {
     const makeDoneSvc = () => new SetupService(makeMockDb({ setupCompleted: true }), new ComplianceService());
 

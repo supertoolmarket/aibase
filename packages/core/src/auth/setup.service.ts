@@ -58,7 +58,22 @@ export class SetupService {
 
   async isCompleted(): Promise<boolean> {
     if (!this.db) return false;
-    return (await readPlatformSettings(this.db)).setupCompleted;
+    if ((await readPlatformSettings(this.db)).setupCompleted) {
+      return true;
+    }
+    // Allow pre-seeded dev environments to bypass the first-run wizard when at least one account exists
+    if (process.env.ADMIN_SKIP_SETUP === 'true') {
+      try {
+        const rows = await this.db
+          .select({ id: accounts.id })
+          .from(accounts)
+          .limit(1);
+        return Array.isArray(rows) && rows.length > 0;
+      } catch {
+        return false;
+      }
+    }
+    return false;
   }
 
   async getDbStatus() {
