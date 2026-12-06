@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const appDir = path.resolve(__dirname, '../packages/app');
 
-const res = spawnSync('pnpm', ['run', 'test:matrix'], {
+const res = spawnSync('pnpm', ['exec', 'tsx', 'server/test/verify-tri-state-matrix.spec.mjs'], {
   cwd: appDir,
   stdio: 'inherit',
 });

@@ -825,12 +825,14 @@ export class SetupService {
       const existing = existsSync(envPath) ? readFileSync(envPath, 'utf8') : '';
       const lines = existing ? existing.split(/\r?\n/) : [];
       const seen = new Set<string>();
+      const activeKeys = new Set<string>();
       const nextLines = lines.map((line) => {
         const trimmed = line.trim();
         if (!trimmed || trimmed.startsWith('#')) return line;
         const eqIdx = trimmed.indexOf('=');
         if (eqIdx <= 0) return line;
         const k = trimmed.slice(0, eqIdx).trim();
+        activeKeys.add(k);
         if (Object.prototype.hasOwnProperty.call(updates, k)) {
           seen.add(k);
           return `${k}=${updates[k]}`;
@@ -840,8 +842,15 @@ export class SetupService {
       for (const [k, v] of Object.entries(updates)) {
         if (!seen.has(k)) nextLines.push(`${k}=${v}`);
       }
-      if (!existing.includes('JWT_SECRET=')) {
-        nextLines.push(`JWT_SECRET=${randomBytes(24).toString('hex')}`);
+      if (!activeKeys.has('JWT_SECRET')) {
+        const jwtSecret = process.env.JWT_SECRET?.trim() || randomBytes(24).toString('hex');
+        nextLines.push(`JWT_SECRET=${jwtSecret}`);
+        process.env.JWT_SECRET = jwtSecret;
+      }
+      if (!activeKeys.has('AI_PROVIDER_MASTER_KEY')) {
+        const aiMasterKey = process.env.AI_PROVIDER_MASTER_KEY?.trim() || randomBytes(24).toString('hex');
+        nextLines.push(`AI_PROVIDER_MASTER_KEY=${aiMasterKey}`);
+        process.env.AI_PROVIDER_MASTER_KEY = aiMasterKey;
       }
       const finalText = nextLines.filter((l, i, arr) => i < arr.length - 1 || l !== '').join('\n') + '\n';
       writeFileSync(envPath, finalText, 'utf8');

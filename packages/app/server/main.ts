@@ -1,13 +1,148 @@
 import 'reflect-metadata';
+import { randomBytes } from 'node:crypto';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NestFactory, Reflector } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { loadAppEnv, resolveDevEnvConfig } from '../scripts/env.mjs';
 
-const __appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const __currentDir = path.dirname(fileURLToPath(import.meta.url));
+const __appRoot = existsSync(path.join(__currentDir, '../package.json'))
+  ? path.resolve(__currentDir, '..')
+  : path.resolve(__currentDir, '../..');
 loadAppEnv(__appRoot);
+if (!process.env.ADMIN_ENV_FILE_PATH) {
+  process.env.ADMIN_ENV_FILE_PATH = path.join(__appRoot, '.env');
+}
 const DEV_ENV = resolveDevEnvConfig();
+const CLIENT_DIST_DIR = path.join(__appRoot, 'dist');
+
+const STATIC_MIME_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.eot': 'application/vnd.ms-fontobject',
+  '.ttf': 'font/ttf',
+  '.map': 'application/json; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+function tryServeSpaStatic(reqPath: string, method: string | undefined, res: any): boolean {
+  if (method !== 'GET' && method !== 'HEAD') return false;
+  const indexHtml = path.join(CLIENT_DIST_DIR, 'index.html');
+  if (!existsSync(indexHtml)) return false;
+
+  const normalizedPath = decodeURIComponent((reqPath || '/').split('?')[0]);
+  if (normalizedPath === '/api' || normalizedPath.startsWith('/api/')) return false;
+
+  const relPath = normalizedPath.replace(/^\/+/, '');
+  const candidate = relPath ? path.resolve(CLIENT_DIST_DIR, relPath) : indexHtml;
+  const isInsideDist = candidate === CLIENT_DIST_DIR || candidate.startsWith(CLIENT_DIST_DIR + path.sep);
+
+  let targetFile = indexHtml;
+  if (isInsideDist && relPath && existsSync(candidate)) {
+    try {
+      if (statSync(candidate).isFile()) {
+        targetFile = candidate;
+      }
+    } catch {
+      targetFile = indexHtml;
+    }
+  }
+
+  const ext = path.extname(targetFile).toLowerCase();
+  const contentType = STATIC_MIME_TYPES[ext] || 'application/octet-stream';
+  const cacheControl =
+    targetFile === indexHtml ? 'no-cache' : 'public, max-age=31536000, immutable';
+  const body = readFileSync(targetFile);
+  res.writeHead(200, {
+    'Content-Type': contentType,
+    'Content-Length': body.byteLength,
+    'Cache-Control': cacheControl,
+  });
+  if (method === 'HEAD') {
+    res.end();
+  } else {
+    res.end(body);
+  }
+  return true;
+}
+
+function ensureProductionSecretsPersisted() {
+  if (process.env.NODE_ENV !== 'production' && process.env.NODE_ENV !== 'staging') {
+    return;
+  }
+  const missingJwt = !process.env.JWT_SECRET?.trim();
+  const missingMasterKey =
+    !process.env.AI_PROVIDER_MASTER_KEY?.trim() && !process.env.ADMIN2_CONTEXT_HMAC_SECRET?.trim();
+  if (!missingJwt && !missingMasterKey) {
+    return;
+  }
+
+  const envPath = process.env.ADMIN_ENV_FILE_PATH || path.join(__appRoot, '.env');
+  const existing = existsSync(envPath) ? readFileSync(envPath, 'utf8') : '';
+  const lines = existing ? existing.split(/\r?\n/) : [];
+  const fileValues: Record<string, string> = {};
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eqIdx = trimmed.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const k = trimmed.slice(0, eqIdx).trim();
+    const v = trimmed.slice(eqIdx + 1).trim();
+    if (v) fileValues[k] = v;
+  }
+
+  const generated: Record<string, string> = {};
+  if (missingJwt) {
+    if (fileValues.JWT_SECRET) {
+      process.env.JWT_SECRET = fileValues.JWT_SECRET;
+    } else {
+      generated.JWT_SECRET = randomBytes(24).toString('hex');
+    }
+  }
+  if (missingMasterKey) {
+    if (fileValues.AI_PROVIDER_MASTER_KEY) {
+      process.env.AI_PROVIDER_MASTER_KEY = fileValues.AI_PROVIDER_MASTER_KEY;
+    } else {
+      generated.AI_PROVIDER_MASTER_KEY = randomBytes(24).toString('hex');
+    }
+  }
+
+  const keysToPersist = Object.keys(generated);
+  if (keysToPersist.length === 0) return;
+
+  try {
+    const nextLines = [...lines];
+    for (const [k, v] of Object.entries(generated)) {
+      nextLines.push(`${k}=${v}`);
+    }
+    const finalText = nextLines.filter((l, i, arr) => i < arr.length - 1 || l !== '').join('\n') + '\n';
+    writeFileSync(envPath, finalText, 'utf8');
+    for (const [k, v] of Object.entries(generated)) {
+      process.env[k] = v;
+    }
+    console.log(
+      `[Admin 2.0 Server] Generated & persisted missing secret(s) (${keysToPersist.join(', ')}) to ${envPath}`,
+    );
+  } catch (err: any) {
+    console.warn(
+      `[Admin 2.0 Server] Could not write generated secrets to ${envPath}: ${err?.message || err}`,
+    );
+  }
+}
 import pg from 'pg';
 import {
   Module,
@@ -42,7 +177,7 @@ import {
   DEFAULT_ERROR_CODE_HTTP_STATUS,
   isBusinessException,
 } from '@stm/admin-common';
-import { PluginBootstrapper } from './bootstrapper';
+import { PluginBootstrapper } from './bootstrapper.js';
 
 const PORT = parseInt(DEV_ENV.serverPort, 10);
 const CLIENT_DEV_PORT = parseInt(DEV_ENV.clientPort, 10);
@@ -138,6 +273,58 @@ export async function bootstrap(options: { listen?: boolean | number } = {}) {
   ) {
     throw new Error('[Admin 2.0 Server] 严禁使用硬编码默认数据库密码，请使用安装向导设置的账号凭据');
   }
+
+  const { backendPlugins, frontendPlugins } = await PluginBootstrapper.resolvePluginsFromConfig();
+
+  let dbReachable = false;
+  let coreTablesReady = false;
+  let probeErr: any = null;
+
+  if (adminUser) {
+    const probeHost = (process.env.DB_HOST || '').trim() || '127.0.0.1';
+    const probePort = parseInt(process.env.DB_PORT || '5432', 10) || 5432;
+    const probeDb = (process.env.DB_NAME || '').trim() || 'admin2_dev';
+    const probePool = new pg.Pool({
+      host: probeHost,
+      port: probePort,
+      user: adminUser,
+      password: adminPassword,
+      database: probeDb,
+    });
+    try {
+      await probePool.query('SELECT 1');
+      dbReachable = true;
+      const tblRes = await probePool.query(
+        "SELECT to_regclass('public.admin_tenants') IS NOT NULL AS ready",
+      );
+      coreTablesReady = Boolean(tblRes.rows?.[0]?.ready);
+    } catch (err: any) {
+      probeErr = err;
+    } finally {
+      await probePool.end();
+    }
+  }
+
+  if (!dbReachable) {
+    if (options.listen === false) {
+      throw probeErr || new Error('[Admin 2.0 Server] Missing required database credentials (DB_ADMIN_USER / DB_USER)');
+    }
+    const reason = !adminUser
+      ? '尚未配置数据库连接凭据'
+      : probeErr?.message || probeErr || 'database unreachable';
+    console.warn(
+      `\x1b[33m[Admin 2.0 Server] 未检测到可用数据库 (${reason})，已进入「首次安装向导」降级模式\x1b[0m`,
+    );
+    return startSetupOnlyFallbackServer(options, backendPlugins, frontendPlugins);
+  }
+
+  if (!coreTablesReady && options.listen !== false) {
+    console.warn(
+      '\x1b[33m[Admin 2.0 Server] 检测到数据库为空库或缺少内核表结构，已进入「首次安装向导」降级模式\x1b[0m',
+    );
+    return startSetupOnlyFallbackServer(options, backendPlugins, frontendPlugins);
+  }
+
   if (process.env.NODE_ENV === 'production') {
     if (!adminUser || !adminPassword) {
       throw new Error('[Admin 2.0 Server] 生产环境缺少必须的数据库凭据 (DB_ADMIN_USER / DB_ADMIN_PASSWORD)');
@@ -146,6 +333,7 @@ export async function bootstrap(options: { listen?: boolean | number } = {}) {
       throw new Error('[Admin 2.0 Server] 生产环境缺少受限/调度数据库口令 (DB_APP_PASSWORD / DB_SCHEDULER_PASSWORD 或 DB_ADMIN_PASSWORD)');
     }
   }
+
   const validatedAdminDb = assertM13DbConfig({
     host: process.env.DB_HOST,
     port: process.env.DB_PORT,
@@ -175,8 +363,6 @@ export async function bootstrap(options: { listen?: boolean | number } = {}) {
     purpose: 'scheduler',
   });
 
-  const { backendPlugins, frontendPlugins } = await PluginBootstrapper.resolvePluginsFromConfig();
-
   const adminPool = new pg.Pool({
     host: validatedAdminDb.host,
     port: validatedAdminDb.port,
@@ -184,25 +370,6 @@ export async function bootstrap(options: { listen?: boolean | number } = {}) {
     password: adminPassword,
     database: validatedAdminDb.database,
   });
-
-  let dbReachable = false;
-  try {
-    await adminPool.query('SELECT 1');
-    dbReachable = true;
-  } catch (probeErr: any) {
-    if (options.listen === false) {
-      await adminPool.end();
-      throw probeErr;
-    }
-    console.warn(
-      `\x1b[33m[Admin 2.0 Server] 未检测到可用数据库 (${probeErr?.message || probeErr})，已进入「首次安装向导」降级模式\x1b[0m`,
-    );
-  }
-
-  if (!dbReachable) {
-    await adminPool.end();
-    return startSetupOnlyFallbackServer(options, backendPlugins, frontendPlugins);
-  }
 
   try {
     await PluginBootstrapper.installPluginsSchema(adminPool, backendPlugins, frontendPlugins, {
@@ -212,6 +379,8 @@ export async function bootstrap(options: { listen?: boolean | number } = {}) {
   } finally {
     await adminPool.end();
   }
+
+  ensureProductionSecretsPersisted();
 
   const AppModule = PluginBootstrapper.createAppModule(backendPlugins, frontendPlugins, {
     controllers: [SystemController],
@@ -238,6 +407,8 @@ export async function bootstrap(options: { listen?: boolean | number } = {}) {
   const defaultOrigins = [
     `http://localhost:${CLIENT_DEV_PORT}`,
     `http://127.0.0.1:${CLIENT_DEV_PORT}`,
+    `http://localhost:${PORT}`,
+    `http://127.0.0.1:${PORT}`,
     'http://localhost:8088',
     'http://127.0.0.1:8088',
     'http://localhost:5173',
@@ -266,6 +437,19 @@ export async function bootstrap(options: { listen?: boolean | number } = {}) {
   );
 
   app.useGlobalInterceptors(new TransformInterceptor(app.get(Reflector)));
+
+  // Serve built Vite SPA static bundle in single-process / production mode
+  const expressInstance = app.getHttpAdapter().getInstance() as any;
+  expressInstance?.use?.((req: Request, res: Response, next: any) => {
+    const reqPath = (req.path || req.url || '/').split('?')[0];
+    if (reqPath === '/api' || reqPath.startsWith('/api/')) {
+      return next();
+    }
+    if (tryServeSpaStatic(reqPath, req.method, res)) {
+      return;
+    }
+    return next();
+  });
 
   if (typeof options.listen === 'number') {
     await app.listen(options.listen, SERVER_HOST);
@@ -333,6 +517,11 @@ async function startSetupOnlyFallbackServer(
       }
       const pathname = (req.url || '/').split('?')[0];
       try {
+        if ((req.method === 'GET' || req.method === 'HEAD') && pathname !== '/api' && !pathname.startsWith('/api/')) {
+          if (tryServeSpaStatic(pathname, req.method, res)) {
+            return;
+          }
+        }
         if (req.method === 'GET' && pathname === '/api/health') {
           sendJson(res, 200, {
             code: 200,
@@ -370,6 +559,8 @@ async function startSetupOnlyFallbackServer(
                   console.error('[Admin 2.0 Server] 热切换启动失败:', bootErr);
                 }
               });
+              // Close lingering browser keep-alive sockets so port rebind happens immediately
+              setTimeout(() => server?.closeAllConnections?.(), 100);
             });
           }
           return;

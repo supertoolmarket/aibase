@@ -40,11 +40,22 @@ function refreshCookieName(): string {
   return process.env.REFRESH_COOKIE_NAME || 'admin2_refreshToken';
 }
 
-function refreshCookieOptions() {
-  const isProd = process.env.NODE_ENV === 'production';
+function isSecureCookieRequest(req?: Request): boolean {
+  if (process.env.COOKIE_SECURE === 'true') return true;
+  if (process.env.COOKIE_SECURE === 'false') return false;
+  if (!req) return process.env.NODE_ENV === 'production';
+  if (req.secure) return true;
+  const forwardedProto = String(req.headers?.['x-forwarded-proto'] || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  return forwardedProto === 'https';
+}
+
+function refreshCookieOptions(req?: Request) {
   return {
     httpOnly: true,
-    secure: isProd,
+    secure: isSecureCookieRequest(req),
     sameSite: 'lax' as const,
     path: '/api/auth',
     maxAge: 7 * 24 * 60 * 60 * 1000,
@@ -135,7 +146,7 @@ export class AuthController {
       throw new BusinessException('FORBIDDEN', '首次登录必须修改初始密码后才能进入租户');
     }
     const r = await this.#auth.enterTenant(user.accountId, dto.tenantId, reqMeta(req));
-    res.cookie(refreshCookieName(), r.refreshToken, refreshCookieOptions());
+    res.cookie(refreshCookieName(), r.refreshToken, refreshCookieOptions(req));
     const perms = await runWithSecurityContext(
       {
         accountId: user.accountId,
@@ -183,7 +194,7 @@ export class AuthController {
     if (oldRefreshToken) {
       await this.#auth.logout(oldRefreshToken, reqMeta(req), 'switch_tenant');
     }
-    res.cookie(refreshCookieName(), r.refreshToken, refreshCookieOptions());
+    res.cookie(refreshCookieName(), r.refreshToken, refreshCookieOptions(req));
     const perms = await runWithSecurityContext(
       {
         accountId: user.accountId,
@@ -216,7 +227,7 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const r = await this.#auth.refresh(req.cookies?.[refreshCookieName()], reqMeta(req));
-    res.cookie(refreshCookieName(), r.refreshToken, refreshCookieOptions());
+    res.cookie(refreshCookieName(), r.refreshToken, refreshCookieOptions(req));
     return { accessToken: r.accessToken };
   }
 

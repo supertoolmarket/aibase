@@ -6,17 +6,8 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev.mjs",
-    "dev:e2e": "SERVER_PORT=13008 WEB_PORT=18088 DB_NAME=aibase_e2e DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/aibase_e2e node scripts/dev.mjs",
-    "dev:server": "tsx server/main.ts",
-    "dev:client": "vite",
-    "seed": "tsx server/seed.ts",
-    "test:m300": "tsx server/test/m3-00-bootstrapper.spec.mjs",
-    "test:matrix": "tsx server/test/verify-tri-state-matrix.spec.mjs",
-    "test:api-patrol": "node --test server/test/api-patrol.e2e.spec.mjs",
-    "test:ui-patrol": "node --test server/test/ui-patrol.e2e.spec.mjs",
-    "test:setup-e2e": "node --test server/test/setup-cold-start.e2e.spec.mjs",
-    "build": "vite build",
-    "typecheck": "tsc --noEmit"
+    "build": "vite build && tsc -p tsconfig.server.json",
+    "start": "node scripts/start.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",

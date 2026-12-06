@@ -7,6 +7,7 @@
   "packageManager": "pnpm@10.34.4",
   "scripts": {
     "dev": "cd packages/app && node scripts/dev.mjs",
+    "start": "cd packages/app && node scripts/start.mjs",
     "build": "pnpm -r --workspace-concurrency=1 run build",
     "test:unit": "node packages/core/test/tenant-context.spec.mjs && node plugins/sample/test/sample-plugin.spec.mjs"
   }

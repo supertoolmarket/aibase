@@ -56,8 +56,13 @@ cp packages/app/.env.example packages/app/.env
 
 ```bash
 pnpm build
-pnpm dev
+pnpm start
 ```
+
+- `pnpm build` compiles workspace packages, the frontend SPA (`packages/app/dist/`), and the Node.js server (`packages/app/dist-server/`).
+- `pnpm start` runs the compiled server (`node dist-server/server/main.js`) in production mode on `http://localhost:3008` and serves the built frontend directly (use `pnpm dev` for local Vite + `tsx watch` development).
+
+Open `http://localhost:3008` (or your configured port) in your browser and follow the **5-step Setup Wizard** to configure PostgreSQL, choose single-tenant or multi-tenant mode, and create your own administrator account (no demo/test accounts are created by default).
 
 ---
 
