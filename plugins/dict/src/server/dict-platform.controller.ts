@@ -1,7 +1,3 @@
-/**
- * dict-platform.controller.ts — 平台运营专用全局字典模板与条目维护控制器
- * 由 PlatformOperatorGuard 严格守护，仅限平台超管执行
- */
 
 import {
   Controller,
@@ -30,7 +26,6 @@ export class DictPlatformController {
   constructor(private readonly dictService: DictService) {}
 
   // ==========================================================================
-  // 1. 平台全局字典类型端点
   // ==========================================================================
 
   @Get('types')
@@ -100,7 +95,6 @@ export class DictPlatformController {
   }
 
   // ==========================================================================
-  // 2. 平台全局字典条目端点
   // ==========================================================================
 
   @Get('types/:id/items')

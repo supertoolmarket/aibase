@@ -1,7 +1,3 @@
-/**
- * M2-03 单元测试套件：声明式插槽引擎与动态路由合流
- * 严格对齐 plans/admin2.0/M2-03/02.单元测试方案.md 中的 18 项标准化测试
- */
 
 import './setup-env.mjs';
 import assert from 'node:assert/strict';
@@ -41,9 +37,6 @@ import {
   clearAccessToken,
 } from '../dist/index.js';
 
-/**
- * 真实测试渲染容器辅助函数
- */
 function renderToContainer(element) {
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -68,7 +61,6 @@ console.log('\n=== 开始执行 M2-03 声明式插槽引擎与动态路由合流
 let passedCount = 0;
 
 // ============================================================================
-// 1. 公共契约测试 (M2-03-CONTRACT)
 // ============================================================================
 
 // [M2-03-CONTRACT-001]
@@ -97,7 +89,6 @@ let passedCount = 0;
 }
 
 // ============================================================================
-// 2. 插件注册中心与生命周期测试 (M2-03-REGISTRY)
 // ============================================================================
 
 // [M2-03-REGISTRY-001]
@@ -105,7 +96,6 @@ let passedCount = 0;
   console.log('测试 [M2-03-REGISTRY-001]: 双作用域隔离与资源池结构化提取...');
   const registry = new ExtensionRegistry();
 
-  // 注册应用级静态扩展
   registry.registerStaticExtension({
     navItems: [{ code: 'static_menu', label: '静态菜单', path: '/static' }],
     routes: [{ path: '/static', component: () => React.createElement('div', null, 'Static Page') }],
@@ -128,7 +118,6 @@ let passedCount = 0;
     ],
   });
 
-  // 建立会话与租户作用域后，注册租户级动态扩展
   registry.setScope('session-101', 'tenant-acme');
   const token = registry.getScopeGeneration();
   const regOk = registry.registerDynamicExtension({
@@ -163,24 +152,20 @@ let passedCount = 0;
     navItems: [{ code: 'core_menu', label: '核心菜单', path: '/core' }],
   });
 
-  // 1. 处于租户 A，捕获初始代数与作用域闭包
   registry.setScope('session-101', 'tenant-A');
   const scopeA = registry.getScopeState();
   const tokenA = scopeA.generation;
   const scopedRegistrarA = registry.createScopedRegistrar();
   assert.ok(scopedRegistrarA, '成功创建租户 A 绑定的注册闭包');
 
-  // 注册租户 A 的动态扩展
   scopedRegistrarA({ navItems: [{ code: 'menu_A', label: '菜单 A', path: '/a' }] });
   assert.equal(registry.getNavItems().length, 2, '租户 A 下包含静态与动态菜单');
 
-  // 2. 模拟切换至租户 B
   registry.setScope('session-101', 'tenant-B');
   const scopeB = registry.getScopeState();
   assert.notEqual(scopeB.generation, tokenA, '切换租户必须递增代数');
   assert.equal(registry.getNavItems().length, 1, '旧租户 A 的动态菜单已被即刻清退');
 
-  // 3. 模拟租户 A 先前发起的在途异步加载现在返回，尝试写入
   const staleWriteOk = registry.registerDynamicExtension(
     { navItems: [{ code: 'menu_A_late', label: '迟到的菜单 A', path: '/a-late' }] },
     tokenA,
@@ -190,7 +175,6 @@ let passedCount = 0;
   assert.equal(staleScopedOk, false, '旧租户绑定的注册闭包也被强力拦截');
   assert.equal(registry.getNavItems().length, 1, '租户 B 上下文未受旧租户迟到数据污染');
 
-  // 4. 当前有效代数的合法写入正常接受
   const validWriteOk = registry.registerDynamicExtension(
     { navItems: [{ code: 'menu_B', label: '菜单 B', path: '/b' }] },
     scopeB.generation,
@@ -198,7 +182,6 @@ let passedCount = 0;
   assert.equal(validWriteOk, true, '携带当前代数的注册顺利接受');
   assert.equal(registry.getNavItems().length, 2, '当前租户合法扩展就绪');
 
-  // 5. 验证自定义注册中心实例绑定与同步失效机制（Point 2）
   const originalPost = apiClient.post;
   const initialAuthState = useAuthStore.getState();
   const initialToken = getAccessToken();
@@ -219,11 +202,9 @@ let passedCount = 0;
     customReg.setScope('sess-custom', 'tenant-custom');
     assert.equal(customReg.getScopeState().tenantId, 'tenant-custom');
 
-    // 触发切租户动作，在途同步使自定义注册中心失效
     const inFlight = useAuthStore.getState().switchTenant('tenant-new');
     assert.equal(customReg.getScopeState().tenantId, null, '自定义注册中心实例同步获得失效保障');
 
-    // 解析切换请求并等待动作完整结束
     resolveSwitch({
       accessToken: 'valid-new-token',
       tenant: { id: 'tenant-new', name: '新租户' },
@@ -258,11 +239,9 @@ let passedCount = 0;
   }, registry.getScopeGeneration());
   assert.equal(registry.getNavItems().length, 1);
 
-  // 主动退出登录：清除作用域
   registry.setScope(null, null);
   assert.equal(registry.getNavItems().length, 0, '退出登录必须全量清退动态扩展');
 
-  // 在无会话态下尝试动态写入
   const unauthedWriteOk = registry.registerDynamicExtension({
     navItems: [{ code: 'ghost', label: '未授权项', path: '/ghost' }],
   }, 1);
@@ -272,7 +251,6 @@ let passedCount = 0;
 }
 
 // ============================================================================
-// 3. 子图切分流水线排序测试 (M2-03-PIPELINE)
 // ============================================================================
 
 // [M2-03-PIPELINE-001]
@@ -282,9 +260,7 @@ let passedCount = 0;
     { id: 'default-X', component: 'DefaultCompX' },
   ];
   const extensionItems = [
-    // 插件 A：有权项
     { id: 'plugin-A', component: 'CompA', requiresPermission: ['sys:test:view'] },
-    // 插件 B：显式声明当前用户缺失的权限，并试图替换 default-X
     {
       id: 'plugin-B',
       component: 'CompB',
@@ -292,11 +268,9 @@ let passedCount = 0;
       targetId: 'default-X',
       requiresPermission: ['sys:super:manage'],
     },
-    // 插件 C：全员公开项（未声明权限）
     { id: 'plugin-C', component: 'CompC' },
   ];
 
-  // 当前用户仅持有 ['sys:test:view']
   const result = resolveSlotPipeline(defaultItems, extensionItems, {
     permissions: ['sys:test:view'],
   });
@@ -307,7 +281,6 @@ let passedCount = 0;
   assert.ok(ids.includes('plugin-C'), '公开项 plugin-C 正常保留');
   assert.ok(!ids.includes('plugin-B'), '未授权项 plugin-B 必须被初筛完全剔除且不重新混入');
 
-  // 统一权限判定语义验证（any 语义：多权限码满足其一即放行）
   assert.equal(isPermissionAllowed(['p1', 'p2'], ['p1']), true, '任一满足即放行');
   assert.equal(isPermissionAllowed(['p1', 'p2'], ['p3']), false, '均不满足时拦截');
   console.log('  ✓ 通过: 第一阶段初筛剔除无权项并有效保护原默认项防误替');
@@ -321,11 +294,8 @@ let passedCount = 0;
     { id: 'target-X', component: 'OriginalX' },
   ];
   const extensionItems = [
-    // 插件 1 先声明替换 target-X
     { id: 'replace-1', component: 'CompR1', order: 'replace', targetId: 'target-X' },
-    // 插件 2 后声明替换 target-X (胜出项)
     { id: 'replace-2', component: 'CompR2', order: 'replace', targetId: 'target-X' },
-    // 插件 3 声明位于 target-X 之后
     { id: 'item-after', component: 'CompAfter', order: 'after', targetId: 'target-X' },
   ];
 
@@ -344,7 +314,6 @@ let passedCount = 0;
 // [M2-03-PIPELINE-003]
 {
   console.log('测试 [M2-03-PIPELINE-003]: 相对拓扑排序：前后定位与循环破环...');
-  // 场景 A：非环前后定位
   const linearItems = [
     { id: 'B', component: 'CompB' },
     { id: 'A', component: 'CompA', order: 'before', targetId: 'B' },
@@ -353,14 +322,12 @@ let passedCount = 0;
   const linearResult = resolveSlotPipeline([], linearItems).map((i) => i.id);
   assert.deepEqual(linearResult, ['A', 'B', 'C'], '严格满足 before 与 after 相对约束');
 
-  // 场景 B：环形依赖破环保持环外依赖 (D, A, B：A 与 B 相互前置成环，D 要求在 B 之后)
   const cyclicItems = [
     { id: 'D', component: 'CompD', order: 'after', targetId: 'B' },
     { id: 'A', component: 'CompA', order: 'before', targetId: 'B' },
     { id: 'B', component: 'CompB', order: 'before', targetId: 'A' },
   ];
   const cyclicResult = resolveSlotPipeline([], cyclicItems).map((i) => i.id);
-  // 预期：环在 [A, B] 中依最早声明序破环输出 A, B；且下游有效约束 B -> D 坚决保持，D 位于 B 之后
   assert.deepEqual(cyclicResult, ['A', 'B', 'D'], '局部破环同时严格保持环外有效依赖约束');
   console.log('  ✓ 通过: 相对拓扑排序精准排布且环形依赖稳定破环');
   passedCount++;
@@ -372,7 +339,6 @@ let passedCount = 0;
   const defaultItems = [
     { id: 'M', component: 'CompM' },
   ];
-  // 包含缺失目标 before/after 及孤立替换项 replace
   const unorderedExtensions = [
     { id: 'B', component: 'CompB', order: 'after', targetId: 'A' },
     { id: 'A', component: 'CompA', order: 'after', targetId: 'NON_EXISTENT_Z' },
@@ -390,7 +356,6 @@ let passedCount = 0;
 }
 
 // ============================================================================
-// 4. 声明式插槽容器测试 (M2-03-SLOT)
 // ============================================================================
 
 // [M2-03-SLOT-001]
@@ -518,7 +483,6 @@ let passedCount = 0;
 }
 
 // ============================================================================
-// 5. 异常隔离边界与自愈测试 (M2-03-ERROR)
 // ============================================================================
 
 // [M2-03-ERROR-001]
@@ -578,7 +542,6 @@ let passedCount = 0;
     return React.createElement('div', null, 'Sibling');
   }
 
-  // 场景一：故障解除后局部点击重试
   const { container, root, cleanup } = renderToContainer(
     React.createElement(
       'div',
@@ -598,7 +561,6 @@ let passedCount = 0;
   );
   assert.equal(siblingMountCount, 1, '兄弟组件挂载一次');
 
-  // 解除故障并点击重试
   shouldFail = false;
   const retryBtn = container.querySelector('[data-testid="slot-retry-btn-test-controlled"]');
   assert.ok(retryBtn, '重试按钮就绪');
@@ -610,7 +572,6 @@ let passedCount = 0;
   assert.ok(healthyContent, '重试后插槽成功恢复为正常内容');
   assert.equal(siblingMountCount, 1, '局部重试不引起兄弟组件重复卸载重建');
 
-  // 场景二：实体切换独立自愈（无需点击重试）
   shouldFail = true;
   act(() => {
     root.render(
@@ -635,7 +596,6 @@ let passedCount = 0;
     '实体 1 再次处于错误卡片态',
   );
 
-  // 关键自愈测试：不点击重试，直接切换到无故障实体 2
   shouldFail = false;
   act(() => {
     root.render(
@@ -687,7 +647,6 @@ let passedCount = 0;
   assert.ok(latestBridge, '桥接接口正常获取');
   const tokenA = latestBridge.currentToken;
 
-  // 正向对照：使用当前代数调用异步错误上报
   act(() => {
     latestBridge.reportAsyncError(new Error('Async Failed in Entity A'), tokenA);
   });
@@ -696,7 +655,6 @@ let passedCount = 0;
     '当前代数的异步错误成功触发插槽错误态',
   );
 
-  // 切换实体至 B（代数在子组件渲染前同步递增，视图自愈）
   act(() => {
     root.render(
       React.createElement(
@@ -712,7 +670,6 @@ let passedCount = 0;
   const tokenB = latestBridge.currentToken;
   assert.notEqual(tokenB, tokenA, '实体切换后代数必须递增');
 
-  // 过期对照：先前实体 A 的异步任务此时迟到返回，使用旧 tokenA 上报
   act(() => {
     latestBridge.reportAsyncError(new Error('Late rejection from Entity A'), tokenA);
   });
@@ -721,7 +678,6 @@ let passedCount = 0;
     '过期代数迟到报错被自动静默丢弃，实体 B 绝不被污染破坏',
   );
 
-  // 合法新代数对照：实体 B 自身的合法异步任务报错成功触发处理
   act(() => {
     latestBridge.reportAsyncError(new Error('Async Failed in Entity B'), tokenB);
   });
@@ -774,7 +730,6 @@ let passedCount = 0;
   });
   assert.equal(navigatedTo, '/', '点击返回能够正常平滑退出故障路由');
 
-  // 验证故障恢复：导航到工作台页面后，错误态顺利重置，正常呈现工作台视图
   act(() => {
     root.render(
       React.createElement(
@@ -802,37 +757,29 @@ let passedCount = 0;
 }
 
 // ============================================================================
-// 6. 动态路由合流与守卫测试 (M2-03-ROUTE)
 // ============================================================================
 
 // [M2-03-ROUTE-001]
 {
   console.log('测试 [M2-03-ROUTE-001]: 动态路由合流与微内核核心静态路由防覆盖...');
   const pluginRoutes = [
-    // 试图覆盖根路径
     { path: '/', component: () => 'Hacked Root' },
-    // 试图覆盖带尾部斜杠的核心成员路径
     { path: '/system/members/', component: () => 'Hacked Members' },
-    // 正常且合法的插件路由
     { path: '/custom-feat', component: () => 'Original Feat' },
-    // 试图重复注册同名路径
     { path: '/custom-feat/', component: () => 'Duplicate Feat' },
   ];
 
   const { mergedRoutes, conflicts } = mergeRoutes(CORE_STATIC_ROUTES, pluginRoutes, []);
 
-  // 1. 核心路由防篡改断言
   const rootRoute = mergedRoutes.find((r) => r.path === '/');
   assert.notEqual(rootRoute?.component(), 'Hacked Root', '根路径核心路由绝对不可被插件覆盖');
 
   const memberRoute = mergedRoutes.find((r) => r.path === '/system/members');
   assert.notEqual(memberRoute?.component(), 'Hacked Members', '核心系统路由不可被插件覆盖');
 
-  // 2. 插件同名路径决胜断言（先注册胜出）
   const customFeatRoute = mergedRoutes.find((r) => r.path === '/custom-feat');
   assert.equal(customFeatRoute?.component(), 'Original Feat', '重复插件路由首个注册者胜出');
 
-  // 3. 冲突告警记录断言
   assert.ok(conflicts.some((c) => c.includes('Security Violation')), '记录试图篡改核心路由的安全告警');
   assert.ok(conflicts.some((c) => c.includes('Duplicate Route Conflict')), '记录重复注册插件路由的告警');
   console.log('  ✓ 通过: 核心静态路由防覆盖与重复路径决胜断言成立');
@@ -843,13 +790,9 @@ let passedCount = 0;
 {
   console.log('测试 [M2-03-ROUTE-002]: 多菜单关联路由权限继承与冲突决胜...');
   const pluginRoutes = [
-    // A: 显式声明特定权限
     { path: '/r-explicit', requiresPermission: ['perm-a'], component: () => 'Explicit' },
-    // B: 显式全员公开
     { path: '/r-public', requiresPermission: [], component: () => 'Public' },
-    // C: 未声明，但关联多个权限一致的菜单
     { path: '/r-consistent', component: () => 'Consistent' },
-    // D: 未声明，且关联的多个菜单权限冲突
     { path: '/r-conflict', component: () => 'Conflict' },
   ];
 
@@ -876,12 +819,10 @@ let passedCount = 0;
   assert.equal(r4?.disabledReason, 'conflict');
   assert.ok(conflicts.some((c) => c.includes('Permission Conflict')), '记录权限冲突安全告警');
 
-  // 严格权限集合等价性断言（防止重复元素漏判冲突）
   assert.equal(arePermissionsEqual(['P1', 'P2'], ['P1', 'P1']), false, '集合大小不同必定判定为不相等（防止漏判冲突）');
   assert.equal(arePermissionsEqual(['P1', 'P1'], ['P1']), true, '重复声明去重后大小与成员一致判定为相等');
   assert.equal(arePermissionsEqual(['P1', 'P2'], ['P2', 'P1']), true, '元素顺序不同但成员一致判定为相等');
 
-  // 超级管理员通配符访问冲突禁用路由同样被坚决拦截
   const { container: cConflict, cleanup: cleanConflict } = renderToContainer(
     React.createElement(RouterOutlet, {
       currentPath: '/r-conflict',
@@ -903,20 +844,16 @@ let passedCount = 0;
 // [M2-03-ROUTE-003]
 {
   console.log('测试 [M2-03-ROUTE-003]: 关联菜单清零后依赖路由 403 禁用锁死与原子发布...');
-  // 依赖菜单继承的插件路由
   const pluginRoute = { path: '/dynamic-feature', component: () => 'Dynamic Feature' };
   const dynamicMenu = { code: 'dyn_menu', label: '动态特性', path: '/dynamic-feature', requiresPermission: ['sys:special:feature'] };
 
-  // 1. 初始状态：菜单存在，路由安全继承
   const stateBefore = mergeRoutes(CORE_STATIC_ROUTES, [pluginRoute], [dynamicMenu]);
   const rBefore = stateBefore.mergedRoutes.find((r) => r.path === '/dynamic-feature');
   assert.deepEqual(rBefore?.requiresPermission, ['sys:special:feature']);
 
-  // 2. 模拟切租户或注销菜单，动态菜单被注销清零 []
   const stateAfter = mergeRoutes(CORE_STATIC_ROUTES, [pluginRoute], []);
   const rAfter = stateAfter.mergedRoutes.find((r) => r.path === '/dynamic-feature');
 
-  // 核心断言：失去所有关联菜单后，坚决不退化为公开项，自动锁死为 403 禁用
   assert.equal(
     rAfter?.disabled,
     true,
@@ -924,14 +861,12 @@ let passedCount = 0;
   );
   assert.equal(rAfter?.disabledReason, 'zero_menus');
 
-  // 3. 在真实 RouterOutlet 中以普通员工及超管身份渲染验证原子零放行
   let mountedComponent = false;
   function MonitoredPluginComp() {
     mountedComponent = true;
     return React.createElement('div', null, 'Leaked Content');
   }
 
-  // 普通员工身份
   const { container, cleanup } = renderToContainer(
     React.createElement(RouterOutlet, {
       currentPath: '/dynamic-feature',
@@ -950,7 +885,6 @@ let passedCount = 0;
   );
   cleanup();
 
-  // 超级管理员通配符 * 身份：依然坚决拦截
   let mountedByAdmin = false;
   function MonitoredAdminComp() {
     mountedByAdmin = true;
@@ -996,7 +930,6 @@ let passedCount = 0;
     },
   ];
 
-  // 场景 A：普通受限员工小王（无 sys:plugin:demo 权限）访问
   const { container: cUser, cleanup: cleanUser } = renderToContainer(
     React.createElement(RouterOutlet, {
       currentPath: '/demo-plugin',
@@ -1011,7 +944,6 @@ let passedCount = 0;
   );
   cleanUser();
 
-  // 场景 B：超管李肖（通配符 *）访问，并验证面包屑
   const { container: cAdmin, cleanup: cleanAdmin } = renderToContainer(
     React.createElement(RouterOutlet, {
       currentPath: '/demo-plugin',
@@ -1026,7 +958,6 @@ let passedCount = 0;
   );
   cleanAdmin();
 
-  // 场景 C：验证动态面包屑解析插件路由
   const breadcrumbs = resolveBreadcrumbs('/demo-plugin', [
     ...CORE_STATIC_ROUTES.map((r) => ({ code: r.path, label: r.path, path: r.path })),
     ...navItems,

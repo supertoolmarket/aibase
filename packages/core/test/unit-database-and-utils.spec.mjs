@@ -34,26 +34,23 @@ import {
 
 console.log('=== [CORE UNIT SUITE 1] Database, Schema, Scripts & Utilities ===');
 
-// 1. 测试 password.ts 全部分支
 assert.equal(await verifyPassword('plain', ''), false);
 assert.equal(await verifyPassword('', ''), false);
 
 const origPepper = process.env.PASSWORD_PEPPER;
 const origCost = process.env.BCRYPT_COST;
 try {
-  // 测试带 PEPPER 与自定义 COST (合法范围 4-15)
   process.env.PASSWORD_PEPPER = 'secret_pepper_123';
   process.env.BCRYPT_COST = '4';
   const hashedWithPepper = await hashPassword('MySecretPassword!');
   assert.equal(await verifyPassword('MySecretPassword!', hashedWithPepper), true);
   assert.equal(await verifyPassword('WrongPassword', hashedWithPepper), false);
 
-  // 测试非数字或非法 COST 回退默认
   process.env.BCRYPT_COST = 'invalid_cost';
   const hashedDefaultCost = await hashPassword('Pass');
   assert.equal(await verifyPassword('Pass', hashedDefaultCost), true);
 
-  process.env.BCRYPT_COST = '20'; // 超出 15
+  process.env.BCRYPT_COST = '20';
   const hashedHighCost = await hashPassword('Pass2');
   assert.equal(await verifyPassword('Pass2', hashedHighCost), true);
 
@@ -67,14 +64,12 @@ try {
 }
 console.log('✓ password.ts 100% 测试通过');
 
-// 2. 测试 id.ts
 for (const [key, prefix] of Object.entries(ID_PREFIXES)) {
   const id = generateId(prefix);
   assert.ok(id.startsWith(`${prefix}_`), `Prefix mismatch for ${key}`);
 }
 console.log('✓ id.ts 100% 测试通过');
 
-// 3. 测试 schema.ts 外键 thunk 与 extraConfig 100% 执行
 for (const exported of Object.values(schema)) {
   if (exported && typeof exported === 'object') {
     const fks = exported[Symbol.for('drizzle:PgInlineForeignKeys')];
@@ -93,7 +88,6 @@ for (const exported of Object.values(schema)) {
 }
 console.log('✓ schema.ts 100% 外键与约束 thunk 执行通过');
 
-// 4. 测试 apply-admin2-schema.mjs
 const mockQueries = [];
 const mockApplyClient = {
   query: async (sql) => {
@@ -104,7 +98,6 @@ const mockApplyClient = {
 await apply(mockApplyClient);
 assert.ok(mockQueries.length > 0);
 
-// 测试 Client 自动实例化及各类环境变量覆盖分支
 const origPgClient = pg.Client;
 const origEnv = { ...process.env };
 try {
@@ -117,7 +110,6 @@ try {
     end = async () => {};
   };
 
-  // 分支 1：主线默认模式全量环境变量覆盖
   delete process.env.M13_DB_ISOLATION;
   process.env.DB_HOST = '127.0.0.1';
   process.env.DB_PORT = '5432';
@@ -126,7 +118,6 @@ try {
   process.env.DB_NAME = 'custom_db';
   await apply();
 
-  // 分支 2：主线默认模式回退 DB_USER / DB_PASSWORD 与默认值
   delete process.env.DB_HOST;
   delete process.env.DB_PORT;
   delete process.env.DB_KERNEL_USER;
@@ -136,12 +127,10 @@ try {
   delete process.env.DB_NAME;
   await apply();
 
-  // 分支 3：缺少显式凭据时拒绝使用默认口令兜底
   delete process.env.DB_USER;
   delete process.env.DB_PASSWORD;
   await assert.rejects(() => apply(), /缺少数据库密码/);
 
-  // 分支 4：显式开启 M13 隔离守卫模式
   process.env.M13_DB_ISOLATION = 'true';
   process.env.DB_HOST = '127.0.0.1';
   process.env.DB_PORT = '55432';
@@ -165,7 +154,6 @@ try {
   process.env = origEnv;
 }
 
-// 测试异常抛出保护
 const failingApplyClient = {
   query: async () => {
     throw new Error('APPLY_QUERY_FAIL');
@@ -175,7 +163,6 @@ await assert.rejects(async () => {
   await apply(failingApplyClient);
 }, /APPLY_QUERY_FAIL/);
 
-// 测试 checkAndRunApplyCli
 assert.equal(checkAndRunApplyCli(undefined), null);
 assert.equal(checkAndRunApplyCli('other.mjs'), null);
 const origExit = process.exit;
@@ -192,7 +179,6 @@ try {
 }
 console.log('✓ apply-admin2-schema.mjs 100% 测试通过');
 
-// 5. 测试 verify-admin2-schema.mjs 全部分支
 assert.equal(normalizeType(null), 'unknown');
 assert.equal(normalizeType(undefined), 'unknown');
 assert.equal(normalizeType(''), 'unknown');
@@ -239,7 +225,6 @@ assert.ok(parsed.colComments.has('test_tbl.col1'));
 assert.ok(parsed.tables['unseen_tbl']);
 assert.ok(parsed.tables['unseen_tbl2']);
 
-// verify mock 各类错误分支
 const mockVerifyClientErrors = {
   query: async (q, params) => {
     if (q.includes('FROM information_schema.tables')) {
@@ -279,12 +264,10 @@ const resMissingTables = await verify({ client: mockVerifyClientErrors, silent: 
 assert.equal(resMissingTables.success, false);
 assert.ok(resMissingTables.errors.length > 0);
 
-// throwOnError 分支
 await assert.rejects(async () => {
   await verify({ client: mockVerifyClientErrors, silent: true, throwOnError: true });
 }, /DDL_VERIFY_FAILED/);
 
-// checkAndRunVerifyCli 分支
 assert.equal(checkAndRunVerifyCli(undefined), null);
 assert.equal(checkAndRunVerifyCli('other.mjs'), null);
 let verifyExitCode = null;
@@ -358,7 +341,6 @@ try {
 }
 console.log('✓ verify-admin2-schema.mjs 100% 测试通过');
 
-// 6. 测试 internal-security-context.ts
 const mockDbWithSecret = {
   query: async () => ({ rows: [{ secret: 'existing_secret_123' }] }),
 };
@@ -384,7 +366,6 @@ const mockDbInsertSecret = {
 const sec2 = await ensureInternalContextSecret(mockDbInsertSecret);
 assert.equal(sec2, 'newly_generated_secret');
 
-// Fail-Closed 分支：插入后仍然查不到 secret
 const mockDbFailClosed = {
   query: async () => ({ rows: [] }),
 };
@@ -415,7 +396,6 @@ runWithSecurityContext({ accountId: 'scoped_acc' }, () => {
 });
 console.log('✓ internal-security-context.ts 100% 测试通过');
 
-// 7. 测试 kernel-tokens.ts & kernel-database.module.ts
 assert.equal(typeof KERNEL_PG_POOL, 'symbol');
 assert.equal(typeof KERNEL_DRIZZLE, 'symbol');
 
@@ -425,7 +405,6 @@ const mockPoolForModule = {
 const kernelDbModule = new KernelDatabaseModule(mockPoolForModule);
 await kernelDbModule.onModuleInit();
 
-// onModuleInit 错误处理分支
 const failingPoolForModule = {
   query: async () => { throw new Error('POOL_INIT_FAIL'); },
 };
@@ -435,12 +414,11 @@ await assert.rejects(async () => {
 }, /POOL_INIT_FAIL/);
 console.log('✓ kernel-tokens & kernel-database.module 100% 测试通过');
 
-// 8. 测试 plugin-extension-service.ts
 const extService = new PluginExtensionService();
 const dummyPluginA = { name: 'plugin_A' };
 const dummyPluginB = { name: 'plugin_B' };
 extService.registerPlugin(dummyPluginA);
-extService.registerPlugin({ name: 'plugin_A', version: '2' }); // 覆盖
+extService.registerPlugin({ name: 'plugin_A', version: '2' });
 assert.equal(extService.getPlugins().length, 1);
 extService.registerPlugin(dummyPluginB);
 assert.equal(extService.getPlugins().length, 2);
@@ -484,7 +462,6 @@ await extService.dispatchSaveEntityExtensions('member', 'tnt_1', 'e_1', undefine
 const loaded = await extService.dispatchLoadEntityExtensions('member', 'tnt_1', 'e_1', mockHookClient);
 assert.equal(loaded.extraField, 'val1');
 
-// 额外测试直接返回扁平对象的 load 钩子
 const flatHookPlugin = {
   name: 'flat_plugin',
   onLoadEntityExtensions: async () => ({ flatField: 'flatVal' }),
@@ -493,7 +470,6 @@ extService.setPlugins([flatHookPlugin]);
 const loadedFlat = await extService.dispatchLoadEntityExtensions('member', 'tnt_1', 'e_1', mockHookClient);
 assert.equal(loadedFlat.flatField, 'flatVal');
 
-// 额外测试返回 null 或非对象的 load 钩子
 const nullHookPlugin = {
   name: 'null_plugin',
   onLoadEntityExtensions: async () => null,
@@ -506,7 +482,6 @@ extService.setPlugins([nullHookPlugin, strHookPlugin]);
 await extService.dispatchLoadEntityExtensions('member', 'tnt_1', 'e_1', mockHookClient);
 console.log('✓ plugin-extension-service.ts 100% 测试通过');
 
-// 9. 测试 plugin-extension-store.ts
 const defaultSecEx = new SecurityViolationException();
 assert.equal(defaultSecEx.getStatus ? defaultSecEx.getStatus() : 403, 403);
 assert.equal(defaultSecEx.code, 'FORBIDDEN_ENTITY_TABLE');
@@ -535,28 +510,23 @@ const extStore = new PluginExtensionStoreImpl({
 });
 assert.ok(getInternalStoreClient(extStore));
 
-// 非法表名标识符
 await assert.rejects(async () => {
   await extStore.findOne('invalid;table');
 }, (err) => err.code === 'INVALID_TABLE_IDENTIFIER');
 
-// 黑名单核心表拦截
 await assert.rejects(async () => {
   await extStore.findOne('admin_accounts');
 }, (err) => err.code === 'FORBIDDEN_ENTITY_TABLE');
 
-// 未授权表拦截
 await assert.rejects(async () => {
   await extStore.findOne('unauthorized_tbl');
 }, (err) => err.code === 'FORBIDDEN_ENTITY_TABLE');
 
-// insert: 非法列名与合法执行
 await assert.rejects(async () => {
   await extStore.insert('allowed_tbl', { 'bad;col': 1 });
 }, (err) => err.code === 'INVALID_COLUMN_IDENTIFIER');
 await extStore.insert('allowed_tbl', { col_a: 'hello' });
 
-// update: 空 patch 跳过与非法列名与合法执行
 await extStore.update('allowed_tbl', {}, { tenant_id: 'tamper', id: 'tamper' }); // keys.length === 0
 await assert.rejects(async () => {
   await extStore.update('allowed_tbl', {}, { 'bad;col': 1 });
@@ -577,7 +547,6 @@ mockStoreClient.query = async (sql, params) => {
   return { rows: [{ id: 'row_1', name: 'demo' }] };
 };
 
-// findMany 全分支: entityScoped false, criteria 包含数组与单值, orderBy ASC/DESC, 非法 orderBy
 await extStore.findMany('allowed_tbl', {
   entityScoped: false,
   tenant_id: 'ignored',
@@ -608,11 +577,9 @@ await assert.rejects(async () => {
 }, (err) => err.code === 'INVALID_COLUMN_IDENTIFIER');
 console.log('✓ plugin-extension-store.ts 100% 测试通过');
 
-// 10. 测试 plugin-schema-installer.ts
 PluginSchemaInstaller.clearRegistry();
 assert.equal(PluginSchemaInstaller.getPluginTables('any').size, 0);
 
-// assertIdempotentPluginDdl 异常拦截分支
 const installerClient = {
   query: async () => ({ rows: [] }),
 };
@@ -630,7 +597,6 @@ await assert.rejects(async () => {
   });
 }, /缺少 IF NOT EXISTS/);
 
-// 正向安装: 自定义 targetSchema, postInstallSql, 调度表, 显式 options
 const installedQueries = [];
 const mockInstallerClient = {
   query: async (sql, params) => {
@@ -691,7 +657,6 @@ const resInstall = await PluginSchemaInstaller.installPluginSchema(
 assert.ok(installedQueries.length > 0);
 assert.ok(PluginSchemaInstaller.getPluginTables('full_custom_plugin').has('custom_schema.t1'));
 
-// 测试缺失函数授权报错 (L551)
 await assert.rejects(async () => {
   await PluginSchemaInstaller.installPluginSchema(
     mockInstallerClient,
@@ -705,7 +670,6 @@ await assert.rejects(async () => {
   );
 }, /未在 functionGrants 中声明权限归属/);
 
-// 测试重载函数多于 1 个时写裸名报错 (L548 : undefined 分支)
 await assert.rejects(async () => {
   await PluginSchemaInstaller.installPluginSchema(
     mockInstallerClient,
@@ -722,7 +686,6 @@ await assert.rejects(async () => {
   );
 }, /未在 functionGrants 中声明权限归属/);
 
-// 测试 schedulerRole === runtimeRole 以及 sch_ 表名前缀兜底与正则匹配 (L361, L410, L487, L538, L559)
 await PluginSchemaInstaller.installPluginSchema(
   mockInstallerClient,
   {
@@ -744,14 +707,12 @@ await PluginSchemaInstaller.installPluginSchema(
   },
 );
 
-// 测试空 schemaSql 与显式 tables
 await PluginSchemaInstaller.installPluginSchema(mockInstallerClient, {
   pluginName: 'empty_sql_plugin',
   schemaSql: '',
   tables: ['explicit_table_1'],
 });
 
-// 测试 plugin-schema-installer.ts 剩余分支:
 // 1. $ not followed by tag (e.g. $1)
 // 2. CREATE TEMP TABLE ... continue (m[0] includes TEMP)
 // 3. hasLockTokenCol = false (rowCount = 0)
@@ -800,23 +761,21 @@ await PluginSchemaInstaller.installPluginSchema(
 
 console.log('✓ plugin-schema-installer.ts 100% 测试通过');
 
-// 11. 测试 tenant-context.service.ts 剩余词法与 DML 分支
-// Unicode 标识符与字符串各类 UESCAPE 边界
 tokenizeSql(`U&"ident" UESCAPE '!'`);
-tokenizeSql(`U&"ident" UESCAPE `); // UESCAPE 无单引号
-tokenizeSql(`U&"ident" UESCAPE 'unclosed`); // 未闭合
-tokenizeSql(`U&"ident" UESCAPE 'toolong'`); // 长度不是 1
+tokenizeSql(`U&"ident" UESCAPE `);
+tokenizeSql(`U&"ident" UESCAPE 'unclosed`);
+tokenizeSql(`U&"ident" UESCAPE 'toolong'`);
 tokenizeSql(`U&'str' UESCAPE '!'`);
 tokenizeSql(`U&'str' UESCAPE `);
 tokenizeSql(`U&'str' UESCAPE 'unclosed`);
 tokenizeSql(`U&'str' UESCAPE 'toolong'`);
 tokenizeSql(`$$unterminated_dollar`);
-tokenizeSql(`E'it''s escaped'`); // E-string 内部连续单引号
-tokenizeSql(`SELECT set_config = 1;`); // set_config 紧跟 '=' 而非 '('，不抛异常
-tokenizeSql(`SELECT set_config`); // set_config 为最后一个 token (nextToken 为 undefined)
+tokenizeSql(`E'it''s escaped'`);
+tokenizeSql(`SELECT set_config = 1;`);
+tokenizeSql(`SELECT set_config`);
 
 validateTenantQuerySql('SELECT set_config = 1;');
-validateTenantQuerySql('SELECT set_config;'); // nextToken 为 undefined，不抛异常
+validateTenantQuerySql('SELECT set_config;');
 
 assert.throws(() => {
   validateTenantQuerySql('SELECT set_config(1, 2);');

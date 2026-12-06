@@ -6,7 +6,6 @@ import {
 export async function runDashboardUnitTests() {
   console.log('[M0-UT] Running Dashboard & CustomFields Unit Tests (M0-UT-027 ~ M0-UT-029)...');
 
-  // M0-UT-027: CustomFieldConfig 字段类型与校验规则元数据校验
   {
     const fieldConfig = {
       name: 'deptBudget',
@@ -21,7 +20,6 @@ export async function runDashboardUnitTests() {
     console.log('    ✓ M0-UT-027 passed');
   }
 
-  // M0-UT-028: defineAdminExtension 插槽配置助手纯函数校验
   {
     const extConfig = defineAdminExtension({
       actionBarItems: [
@@ -44,7 +42,6 @@ export async function runDashboardUnitTests() {
     assert.equal(extConfig.actionBarItems.length, 1);
     assert.equal(extConfig.pageBlocks.length, 1);
 
-    // 校验工厂函数输入模式：defineAdminExtension(() => config)
     const factoryConfig = defineAdminExtension(() => ({
       actionBarItems: [
         {
@@ -61,7 +58,6 @@ export async function runDashboardUnitTests() {
     console.log('    ✓ M0-UT-028 passed');
   }
 
-  // M0-UT-029: 三大前端插槽位置声明语法校验 (before / after / replace)
   {
     const orders = ['before', 'after', 'replace'];
     for (const ord of orders) {

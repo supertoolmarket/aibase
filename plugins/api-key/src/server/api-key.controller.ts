@@ -35,8 +35,6 @@ export class ApiKeyController {
     return u.tenantId;
   }
 
-  // ---- 开放应用 CRUD ----
-
   @RequirePermissions('api-key:app:view')
   @Get('apps')
   async listApps(@CurrentUser() u: RequestContext) {
@@ -76,8 +74,6 @@ export class ApiKeyController {
     await this.apiKeyService.deleteApp(tenantId, id);
     return { success: true };
   }
-
-  // ---- 密钥凭据管理 ----
 
   @RequirePermissions('api-key:key:view')
   @Get('apps/:appId/keys')

@@ -49,7 +49,6 @@ const CLIENT_DEV_PORT = parseInt(DEV_ENV.clientPort, 10);
 const SERVER_HOST = DEV_ENV.serverHost;
 const startTime = Date.now();
 
-// 1. 系统与健康检查控制器
 @Controller()
 export class SystemController {
   @Public()
@@ -79,8 +78,6 @@ export class SystemController {
   }
 }
 
-
-// 3. 统一响应包装拦截器
 export class TransformInterceptor implements NestInterceptor {
   private readonly reflector: Reflector;
   constructor(reflector: Reflector) {
@@ -178,10 +175,8 @@ export async function bootstrap(options: { listen?: boolean | number } = {}) {
     purpose: 'scheduler',
   });
 
-  // 1. 消费 admin.config.ts 配置文件解析并加载插件
   const { backendPlugins, frontendPlugins } = await PluginBootstrapper.resolvePluginsFromConfig();
 
-  // 2. 使用特权账号执行调度 7 表与各插件 Schema 特权安装（幂等建表、行级安全策略、受限账号赋权）
   const adminPool = new pg.Pool({
     host: validatedAdminDb.host,
     port: validatedAdminDb.port,
@@ -218,7 +213,6 @@ export async function bootstrap(options: { listen?: boolean | number } = {}) {
     await adminPool.end();
   }
 
-  // 3. 动态装配宿主 AppModule 并启动 Nest 应用
   const AppModule = PluginBootstrapper.createAppModule(backendPlugins, frontendPlugins, {
     controllers: [SystemController],
   });
@@ -232,8 +226,6 @@ export async function bootstrap(options: { listen?: boolean | number } = {}) {
   app.useBodyParser('json', { limit: apiBodyLimit });
   app.useBodyParser('urlencoded', { limit: apiBodyLimit, extended: true });
 
-  // 默认不信任反向代理，防止私网客户端直连时伪造 X-Forwarded-For 规避限流与风控
-  // 生产环境部署在真实反向代理背后时，显式通过 TRUST_PROXY 环境变量配置受信任代理 IP/CIDR
   if (process.env.TRUST_PROXY) {
     (app.getHttpAdapter().getInstance() as any).set?.('trust proxy', process.env.TRUST_PROXY);
   } else {

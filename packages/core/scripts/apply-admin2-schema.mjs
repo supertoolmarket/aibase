@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-/**
- * admin2/packages/core/scripts/apply-admin2-schema.mjs
- *
- * 将 admin2/packages/core/database/schema.sql 结构变更应用到目标数据库 (默认 admin2_dev)
- */
 import pg from 'pg';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

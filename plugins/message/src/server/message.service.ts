@@ -153,7 +153,6 @@ export class MessageService {
         [tenantId, accountId, messageId],
       );
       if (res.rowCount === 0) {
-        // 校验记录是否存在
         const check = await client.query(
           `SELECT 1 FROM admin_message_recipients WHERE tenant_id = $1 AND recipient_account_id = $2 AND message_id = $3`,
           [tenantId, accountId, messageId],

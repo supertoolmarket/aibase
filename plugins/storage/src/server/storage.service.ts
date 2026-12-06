@@ -121,7 +121,6 @@ export class StorageService implements StorageProviderSPI {
   }
 
   // ==========================================================================
-  // 管理端业务方法
   // ==========================================================================
 
   async put(tenantId: string, input: PutInput, dbClient?: pg.PoolClient | pg.Pool): Promise<StorageObjectMeta> {
@@ -143,7 +142,6 @@ export class StorageService implements StorageProviderSPI {
     const id = generateId('obj');
     const sanitizedOriginal = this.sanitizeName(input.filename);
     const datePath = new Date().toISOString().slice(0, 7).replace('-', '');
-    // 强制嵌入唯一对象主键 ID，保证物理存储键全局唯一，彻底消除覆盖已有文件的可能 (Finding 2)
     const objectKey = input.objectKey
       ? `${input.bucket}/${datePath}/${id}_${this.sanitizeName(input.objectKey)}`
       : `${input.bucket}/${datePath}/${id}_${sanitizedOriginal}`;
@@ -156,9 +154,7 @@ export class StorageService implements StorageProviderSPI {
 
     const expiresAt = input.expiresAt ? new Date(input.expiresAt) : null;
 
-    // 先在数据库中校验/预留，再执行二进制保存；若失败则补偿删除本次唯一对象 (Finding 2 & 9)
     return this.withClient(tenantId, async (client) => {
-      // 1. 先行校验目标 objectKey 在本租户下未被占用
       const existing = await client.query(
         `SELECT 1 FROM admin_storage_objects WHERE tenant_id = $1 AND object_key = $2`,
         [tenantId, objectKey],
@@ -208,7 +204,6 @@ export class StorageService implements StorageProviderSPI {
         const result = await client.query(sql, params);
         return mapObjectRow(result.rows[0]);
       } catch (dbErr) {
-        // 数据库插入冲突或失败，补偿删除本次唯一生成的底层对象，保护已有文件零损坏
         await this.adapter.remove({
           id,
           tenantId,
@@ -415,7 +410,6 @@ export class StorageService implements StorageProviderSPI {
   }
 
   // ==========================================================================
-  // StorageProviderSPI 微内核标准契约实现
   // ==========================================================================
 
   async upload(
@@ -493,20 +487,16 @@ export class StorageService implements StorageProviderSPI {
     if (!record) {
       return { valid: false, reason: '文件记录不存在或不属于当前租户' };
     }
-    // 检查是否已过期
     if (record.meta?.expiresAt && new Date(record.meta.expiresAt).getTime() <= Date.now()) {
       return { valid: false, reason: '文件凭据已超期过期' };
     }
-    // 检查创建人归属
     if (ctx.userId && record.creator && record.creator !== ctx.userId) {
       return { valid: false, reason: '文件上传者与当前操作人不匹配' };
     }
-    // 检查用途匹配
     if (ctx.purpose && record.meta?.purpose && record.meta.purpose !== ctx.purpose) {
       return { valid: false, reason: `附件用途不匹配 (预期: ${ctx.purpose}, 实际: ${record.meta.purpose})` };
     }
 
-    // 检查是否已被绑定至其他业务实体 (Finding 4)
     return this.withClient(ctx.tenantId, async (client) => {
       const boundRes = await client.query(
         `SELECT target_type, target_id FROM admin_storage_attachments WHERE tenant_id = $1 AND object_id = $2`,
@@ -532,7 +522,6 @@ export class StorageService implements StorageProviderSPI {
     if (!ids || ids.length === 0) return;
     return this.withClient(ctx.tenantId, async (client) => {
       for (const objectId of ids) {
-        // 1. 加锁复核文件存在性与有效期，防并发冲突与悬挂孤儿附件
         const objRes = await client.query(
           `SELECT id, tenant_id, expires_at FROM admin_storage_objects
            WHERE tenant_id = $1 AND id = $2 FOR UPDATE;`,
@@ -546,7 +535,6 @@ export class StorageService implements StorageProviderSPI {
           throw new BusinessException('BAD_REQUEST', `附件对象已过期，无法绑定: ${objectId}`, 400);
         }
 
-        // 2. 加锁复核是否已被绑定至其他实体 (Finding 4)
         const boundRes = await client.query(
           `SELECT target_type, target_id FROM admin_storage_attachments
            WHERE tenant_id = $1 AND object_id = $2 FOR UPDATE;`,
@@ -555,13 +543,11 @@ export class StorageService implements StorageProviderSPI {
         if (boundRes.rowCount && boundRes.rowCount > 0) {
           const b = boundRes.rows[0];
           if (b.target_type === target.targetType && b.target_id === target.targetId) {
-            // 相同目标幂等放行
             continue;
           }
           throw new BusinessException('CONFLICT', `附件已被绑定至其他业务实体 (${b.target_type}:${b.target_id})，禁止跨实体重复绑定`, 409);
         }
 
-        // 3. 幂等插入绑定（利用唯一索引去重）
         const attId = generateId('att');
         await client.query(
           `INSERT INTO admin_storage_attachments (
@@ -573,7 +559,6 @@ export class StorageService implements StorageProviderSPI {
           [attId, ctx.tenantId, objectId, target.targetType, target.targetId, target.purpose || null],
         );
 
-        // 4. 清理 expires_at 转换为永久存储
         await client.query(
           `UPDATE admin_storage_objects SET expires_at = NULL, updated_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2 AND expires_at IS NOT NULL;`,
           [ctx.tenantId, objectId],

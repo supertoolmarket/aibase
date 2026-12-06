@@ -228,7 +228,6 @@ export function Header({
   const [generationToken, setGenerationToken] = React.useState<number>(0);
 
   React.useEffect(() => {
-    // 切换租户时，主动中止旧租户在途异步请求并推进代数
     abortControllerRef.current.abort();
     abortControllerRef.current = new AbortController();
     setGenerationToken((prev) => prev + 1);
@@ -304,7 +303,6 @@ export function Header({
                           {renderBreadcrumbDropdownMenu(crumb.dropdownItems!)}
                         </DropdownMenu>
                       ) : (
-                        // 无可用子页面时的纯分组节点，严格作为纯文本渲染
                         <span
                           data-testid="breadcrumb-group-node"
                           className="text-xs text-muted-foreground font-normal cursor-default select-none"
@@ -313,7 +311,6 @@ export function Header({
                         </span>
                       )
                     ) : (
-                      // 实体页面路由节点，允许点击平滑跳转
                       <BreadcrumbLink
                         data-testid="breadcrumb-link-node"
                         href={crumb.path}

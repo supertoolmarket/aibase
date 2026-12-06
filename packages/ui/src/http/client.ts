@@ -4,10 +4,6 @@ import { createTokenRefresher, shouldAttemptRefresh, shouldPreRefresh } from './
 
 declare module 'axios' {
   export interface AxiosRequestConfig {
-    /**
-     * 可选/后台静默请求（如收起的侧边面板预取、头部状态检查等）设为 true 时，
-     * 收到 403 SUDO_REQUIRED 不触发全局整页 `admin:sudo-required` 劫持。
-     */
     suppressSudoPrompt?: boolean;
   }
 }
@@ -16,7 +12,6 @@ const TOKEN_KEY = 'admin2_accessToken';
 const SCOPE_EPOCH_KEY = 'admin2_scope_epoch';
 const SCOPE_CHANNEL_NAME = 'admin2_auth_scope_v1';
 
-// ── 宿主会话作用域代数与串行化协调器（保护 HttpOnly Refresh Cookie 并发安全）──
 let sessionScopeGeneration = 0;
 let sessionTransitionLocked = false;
 let sessionMutationQueue: Promise<unknown> = Promise.resolve();
@@ -89,16 +84,10 @@ export function subscribeSessionScopeInvalidation(
   };
 }
 
-/** 仅供单测注入或重置自定义刷新实现 */
 export function setCustomRefreshExecutor(fn: (() => Promise<string | null>) | null): void {
   customRefreshExecutor = fn;
 }
 
-/**
- * 同一宿主内将 refresh / switch-tenant / logout 串行结算：
- * 1. 入口同步递增作用域代数、上锁阻止新发刷新并通知跨标签页；
- * 2. 等待已有在途刷新完成后再执行 switch-tenant / logout，确保最终浏览器的 HttpOnly Refresh Cookie 恒定为最新会话。
- */
 export async function runSessionTransition<T>(
   kind: 'switch-tenant' | 'logout',
   fn: () => Promise<T>,
@@ -179,7 +168,6 @@ async function doRefreshAccessToken(): Promise<string | null> {
       token = typeof payload?.accessToken === 'string' ? payload.accessToken : null;
     }
 
-    // 关键作用域代数守卫：提交令牌前再次核对，严禁租户切换/登出期间在途旧刷新回写令牌
     if (!token || sessionTransitionLocked || genBefore !== sessionScopeGeneration) {
       return null;
     }
@@ -195,9 +183,6 @@ async function doRefreshAccessToken(): Promise<string | null> {
 
 export const refreshAccessToken = createTokenRefresher(doRefreshAccessToken);
 
-/**
- * 统一响应解包（保留原始 HTTP 状态码、响应头、204 与非 JSON 流）
- */
 export async function unwrapAdminEnvelopeResponse(
   res: Response,
   options?: { suppressSudoPrompt?: boolean },
@@ -252,9 +237,6 @@ export interface HostWcRequestAdapterOptions {
   onTokenUpdated?: (token: string) => void;
 }
 
-/**
- * 宿主统一 Web Component 网络请求适配器（单一 401 重放层 + 每 WC 独立取消信号 + 作用域代数防回写）
- */
 export function createHostWcRequestAdapter(options: HostWcRequestAdapterOptions) {
   const { signal, getToken, onTokenUpdated } = options;
   const readToken = () => getToken?.() || getAccessToken() || '';
@@ -325,7 +307,6 @@ export function createHostWcRequestAdapter(options: HostWcRequestAdapterOptions)
             if (typeof window !== 'undefined') {
               window.dispatchEvent(new CustomEvent('admin:sudo-required', { detail: { message: msg } }));
             }
-            // 以 AbortError 中止 WC 请求，由宿主 AppShell 集中渲染统一 Sudo 拦截页，避免 WC 弹出原生 alert
             throw new DOMException(msg, 'AbortError');
           }
         } catch (err) {
@@ -386,7 +367,6 @@ async function resolveUnauthorized(error: AxiosError, instance: AxiosInstance): 
   const config = error.config as RetryableConfig | undefined;
   const url = config?.url || '';
 
-  // 认证类入口端点（登录、MFA、注册、改密）本身的 401 严禁执行刷新令牌或整页跳转，直接向表单暴露业务错误
   const isAuthEndpoint =
     url.includes('/auth/login') ||
     url.includes('/auth/register') ||
@@ -417,7 +397,6 @@ async function resolveUnauthorized(error: AxiosError, instance: AxiosInstance): 
   }
 
   clearAccessToken();
-  // 仅当在明确的业务内页且不在根路径/登录页时才跳转，避免在根路径渲染 LoginPage 时被强跳 /login
   const currentPath = window.location.pathname;
   const isRootOrAuth =
     currentPath === '/' ||
@@ -447,7 +426,6 @@ apiClient.interceptors.request.use(async (config) => {
 
 apiClient.interceptors.response.use(
   (response) => {
-    // 兼容标准 ApiResponse: { code: 200, data, message }
     if (response.data && typeof response.data === 'object' && 'data' in response.data) {
       return response.data.data;
     }

@@ -95,7 +95,6 @@ const runId = 'org_t_' + Date.now().toString(36) + '_' + Math.random().toString(
 const tenantA = `${runId}_tA`;
 const tenantB = `${runId}_tB`;
 
-// 资源追踪以便在 afterAll 中逆序精确清理
 const trackedResources = {
   memberDepts: [],
   memberGroups: [],
@@ -128,7 +127,6 @@ const roleMembershipResolver = new RoleMembershipResolver(runtimePool, tenantCon
 const memberExtListener = new MemberExtensionListener(runtimePool, permissionService, tenantContextService);
 let dictService;
 
-// 注册插件（实例级直接绑定 memberExtListener，杜绝全局单例状态）
 pluginExtService.registerPlugin({
   ...orgBackendPlugin,
   onSaveEntityExtensions: async (entityType, ctx) => {
@@ -152,9 +150,6 @@ defaultKernelSpiRegistry.registerOrgRoleResolver(orgRoleService);
 try {
   await ensureInternalContextSecret(adminPool);
 
-  // 0. 安装或确保 Schema 结构幂等就绪（严禁 DROP 共享库物理表，保护开发态真实数据）
-
-  // 1. 安装 Schema
   await PluginSchemaInstaller.installPluginSchema(
     adminPool,
     {
@@ -181,7 +176,6 @@ try {
     },
   );
 
-  // 赋权受限运行账号对内核表的必要只读/行锁与函数执行权限
   await adminPool.query(`
     GRANT SELECT ON admin_tenants TO app_runtime_user;
     GRANT SELECT ON admin_accounts TO app_runtime_user;
@@ -193,7 +187,6 @@ try {
     GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO app_runtime_user;
   `);
 
-  // 创建测试租户 A 与 B
   for (const tid of [tenantA, tenantB]) {
     await adminPool.query(
       `INSERT INTO admin_tenants (id, name, slug) VALUES ($1, $2, $3) ON CONFLICT (id) DO NOTHING`,
@@ -202,7 +195,6 @@ try {
     trackedResources.tenants.push(tid);
   }
 
-  // 辅助函数：创建测试会话与安全上下文执行器
   async function createTestSession(accountId, tenantId, isPlatformOperator = false) {
     trackedResources.accounts.push(accountId);
     const sessionId = `sess_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -250,7 +242,6 @@ try {
     );
   }
 
-  // 辅助函数：创建测试账号与成员
   async function createTestMember(tenantId, memberId, name, accountId) {
     const accId = accountId || `acc_${memberId}`;
     await adminPool.query(
@@ -274,7 +265,6 @@ try {
     trackedResources.memberships.push(memberId);
   }
 
-  // 辅助函数：创建测试角色
   async function createTestRole(tenantId, roleId, code, name, isSuperAdmin = false, perms = []) {
     await adminPool.query(
       `INSERT INTO admin_roles (id, tenant_id, code, name, is_super_admin, status)
@@ -293,7 +283,6 @@ try {
     }
   }
 
-  // 预置基准成员
   const memberA1 = `${runId}_mA1`;
   const memberA2 = `${runId}_mA2`;
   const memberB1 = `${runId}_mB1`;
@@ -301,18 +290,15 @@ try {
   await createTestMember(tenantA, memberA2, 'Member A2');
   await createTestMember(tenantB, memberB1, 'Member B1');
 
-  // 预置基准角色
   const roleA1 = `${runId}_rA1`;
   const roleB1 = `${runId}_rB1`;
   await createTestRole(tenantA, roleA1, 'role_a1', 'Role A1', false, ['sys:user:view']);
   await createTestRole(tenantB, roleB1, 'role_b1', 'Role B1', false, ['sys:user:view']);
 
   // ============================================================================
-  // 套件一：特权安装、原生 SQL RLS 与复合外键单变量破坏测试 (TC-ORG-SCHEMA)
   // ============================================================================
   console.log('>>> [SUITE 1] 特权安装、原生 SQL RLS 与复合外键单变量破坏测试');
 
-  // 安全防线断言：微内核公共入口严禁导出内部连接提取器，Store 实例与原型零连接泄漏
   assert.equal(
     coreExports.getInternalStoreClient,
     undefined,
@@ -334,7 +320,6 @@ try {
     assert.notEqual(sampleStore[sym], adminPool, 'Store 原型 Symbol 严禁返回连接对象');
   }
 
-  // TC-ORG-SCHEMA-01：受限角色直接原生 SQL 验证 6 张表 RLS 读写强隔离
   console.log('  [TC-ORG-SCHEMA-01] 正在测试受限角色直接原生 SQL 验证 6 张表 RLS 强隔离...');
   const sessA_schema = await createTestSession(`acc_op_${tenantA.slice(-8)}`, tenantA);
   const runtimeClient = await runtimePool.connect();
@@ -346,7 +331,6 @@ try {
       [tenantA, sessA_schema.accountId, sessA_schema.sessionId, timestamp, token],
     );
 
-    // 1. 本租户合法 CRUD
     const deptId1 = `${runId}_dept_schema_1`;
     await runtimeClient.query(
       `INSERT INTO admin_departments (id, tenant_id, name, code, path, sort_order)
@@ -361,7 +345,6 @@ try {
     );
     assert.equal(selDept.rows.length, 1, '合法租户上下文必须能读取本租户数据');
 
-    // 2. 跨租户 INSERT 违规阻断 (42501)
     await runtimeClient.query('SAVEPOINT sp_cross');
     let crossInsertBlocked = false;
     try {
@@ -376,8 +359,6 @@ try {
     }
     assert.equal(crossInsertBlocked, true, '跨租户 INSERT 必须被 RLS 策略抛出 42501 拦截');
 
-    // 3. 跨租户 UPDATE/DELETE 0 影响
-    // 在 tenantB 预置一条部门
     const deptB_pre = `${runId}_dept_b_pre`;
     await adminPool.query(
       `INSERT INTO admin_departments (id, tenant_id, name, code, path, sort_order)
@@ -403,7 +384,6 @@ try {
     runtimeClient.release();
   }
 
-  // 4. 未签名伪造非空租户变量阻断
   const fakeClient = await runtimePool.connect();
   try {
     await fakeClient.query('BEGIN');
@@ -425,7 +405,6 @@ try {
   }
   console.log('    ✓ TC-ORG-SCHEMA-01 验证通过！');
 
-  // TC-ORG-SCHEMA-02：10 条复合外键逐项单变量破坏与同租户对照测试
   console.log('  [TC-ORG-SCHEMA-02] 正在测试 10 条复合外键逐项单变量破坏与同租户对照...');
   const fkTests = [
     {
@@ -508,9 +487,7 @@ try {
 
   for (const t of fkTests) {
     if (t.pre) await t.pre();
-    // 正例对照
     await adminPool.query(t.goodSql);
-    // 单变量跨租户破坏负例
     let fkViolated = false;
     try {
       await adminPool.query(t.badSql);
@@ -521,7 +498,6 @@ try {
   }
   console.log('    ✓ TC-ORG-SCHEMA-02 验证通过！');
 
-  // TC-ORG-SCHEMA-03：部门主管复合外键列级置空验证
   console.log('  [TC-ORG-SCHEMA-03] 正在测试部门主管复合外键列级置空...');
   const headDeptId = `${runId}_dept_head_test`;
   const headMemberId = `${runId}_m_head_test`;
@@ -533,7 +509,6 @@ try {
   );
   trackedResources.depts.push(headDeptId);
 
-  // 删除主管成员
   await adminPool.query(`DELETE FROM admin_memberships WHERE id = $1`, [headMemberId]);
   const headCheck = await adminPool.query(
     `SELECT tenant_id, head_member_id FROM admin_departments WHERE id = $1`,
@@ -543,7 +518,6 @@ try {
   assert.equal(headCheck.rows[0].tenant_id, tenantA, '主管删除后 tenant_id 必须保持不变');
   console.log('    ✓ TC-ORG-SCHEMA-03 验证通过！');
 
-  // TC-ORG-SCHEMA-04：单成员主部门物理唯一约束 (Partial Unique Index)
   console.log('  [TC-ORG-SCHEMA-04] 正在测试单成员主部门物理唯一约束 (23505)...');
   await adminPool.query(
     `INSERT INTO admin_member_departments (tenant_id, member_id, dept_id, is_primary)
@@ -564,7 +538,6 @@ try {
   console.log('    ✓ TC-ORG-SCHEMA-04 验证通过！');
 
   // ============================================================================
-  // 套件二：部门树拓扑、并发防环与主部门替补测试 (TC-ORG-DEPT)
   // ============================================================================
   await runWithTenant(tenantA, async () => {
     console.log('\n>>> [SUITE 2] 部门树拓扑、并发防环与主部门替补测试');
@@ -594,7 +567,6 @@ try {
   assert.equal(grandChildDept.path, `/${rootDept.id}/${childDept.id}/${grandChildDept.id}/`);
   console.log('    ✓ TC-ORG-DEPT-01 验证通过！');
 
-  // TC-ORG-DEPT-02：防环路移动校验
   console.log('  [TC-ORG-DEPT-02] 正在测试防环路移动校验...');
   let selfMoveBlocked = false;
   try {
@@ -613,7 +585,6 @@ try {
   assert.equal(childMoveBlocked, true, '移动至子孙节点必须被拦截');
   console.log('    ✓ TC-ORG-DEPT-02 验证通过！');
 
-  // TC-ORG-DEPT-03：子树路径级联原子重算
   console.log('  [TC-ORG-DEPT-03] 正在测试子树路径级联原子重算...');
   const newParent = await deptService.create(
     tenantA,
@@ -630,7 +601,6 @@ try {
   assert.equal(reloadedGrandChild.path, `/${newParent.id}/${childDept.id}/${grandChildDept.id}/`);
   console.log('    ✓ TC-ORG-DEPT-03 验证通过！');
 
-  // TC-ORG-DEPT-04：部门删除与兼岗成员主部门自动替补顺序验证
   console.log('  [TC-ORG-DEPT-04] 正在测试部门删除兼岗成员主部门替补顺序...');
   const toDeleteDept = await deptService.create(
     tenantA,
@@ -649,7 +619,6 @@ try {
   const memberSubst = `${runId}_m_subst`;
   await createTestMember(tenantA, memberSubst, 'Member Subst');
 
-  // 为 memberSubst 设置 toDeleteDept 为主部门，substDept 为兼岗
   await adminPool.query(
     `INSERT INTO admin_member_departments (tenant_id, member_id, dept_id, is_primary, sort_order)
      VALUES ($1, $2, $3, true, 0), ($1, $2, $4, false, 1)
@@ -657,7 +626,6 @@ try {
     [tenantA, memberSubst, toDeleteDept.id, substDept.id],
   );
 
-  // 删除 toDeleteDept
   await deptService.delete(tenantA, toDeleteDept.id, { isSuperAdmin: true });
 
   const substAffCheck = await adminPool.query(
@@ -667,7 +635,6 @@ try {
   assert.equal(substAffCheck.rows[0].is_primary, true, '被删除部门为主部门时兼岗必须被提升为主部门');
   console.log('    ✓ TC-ORG-DEPT-04 验证通过！');
 
-  // TC-ORG-DEPT-05：含子部门拒绝删除外键防御
   console.log('  [TC-ORG-DEPT-05] 正在测试含子部门拒绝删除外键防御...');
   let delParentBlocked = false;
   try {
@@ -678,7 +645,6 @@ try {
   assert.equal(delParentBlocked, true, '含未迁移子部门的父节点禁止删除');
   console.log('    ✓ TC-ORG-DEPT-05 验证通过！');
 
-  // TC-ORG-DEPT-06：部门选择器分页与多已选 ids 优先回显
   console.log('  [TC-ORG-DEPT-06] 正在测试部门选择器分页与已选 ids 回显...');
   const optionsRes = await deptService.listOptions(tenantA, {
     ids: [grandChildDept.id],
@@ -691,20 +657,17 @@ try {
   console.log('    ✓ TC-ORG-DEPT-06 验证通过！');
 
   // ============================================================================
-  // 套件三：成员多重任职、主部门原子切换与退出测试 (TC-ORG-AFFILIATION)
   // ============================================================================
   console.log('\n>>> [SUITE 3] 成员多重任职、主部门原子切换与退出测试');
 
   const affMember = `${runId}_m_aff`;
   await createTestMember(tenantA, affMember, 'Affiliation Member');
 
-  // TC-ORG-AFFILIATION-01：首个任职自动成为主部门
   await deptService.addMember(tenantA, rootDept.id, affMember, '工程师', undefined, { isSuperAdmin: true });
   let affs = await memberExtListener.getMemberAffiliations(tenantA, affMember);
   assert.equal(affs.primaryDeptId, rootDept.id, '首次任职必须自动设为主部门');
   console.log('    ✓ TC-ORG-AFFILIATION-01 验证通过！');
 
-  // TC-ORG-AFFILIATION-02：后续兼岗默认非主部门
   await deptService.addMember(tenantA, newParent.id, affMember, '架构师', undefined, { isSuperAdmin: true });
   affs = await memberExtListener.getMemberAffiliations(tenantA, affMember);
   assert.equal(affs.primaryDeptId, rootDept.id, '后续兼岗默认不可挤占主部门');
@@ -712,13 +675,11 @@ try {
   assert.equal(secAff.isPrimary, false);
   console.log('    ✓ TC-ORG-AFFILIATION-02 验证通过！');
 
-  // TC-ORG-AFFILIATION-03：主部门显式原子切换
   await memberExtListener.setPrimaryDept(tenantA, affMember, newParent.id);
   affs = await memberExtListener.getMemberAffiliations(tenantA, affMember);
   assert.equal(affs.primaryDeptId, newParent.id, '切换后主部门必须更新为 targetDept');
   console.log('    ✓ TC-ORG-AFFILIATION-03 验证通过！');
 
-  // TC-ORG-AFFILIATION-04：有兼岗时直接移除主部门阻断
   let removePrimaryBlocked = false;
   try {
     await deptService.removeMember(tenantA, newParent.id, affMember);
@@ -728,15 +689,13 @@ try {
   assert.equal(removePrimaryBlocked, true, '有兼岗时直接移除主部门必须被阻断');
   console.log('    ✓ TC-ORG-AFFILIATION-04 验证通过！');
 
-  // TC-ORG-AFFILIATION-05：全量解除组织关系允许零部门
-  await deptService.removeMember(tenantA, rootDept.id, affMember); // 先移除兼岗
-  await deptService.removeMember(tenantA, newParent.id, affMember); // 移除最后唯一部门
+  await deptService.removeMember(tenantA, rootDept.id, affMember);
+  await deptService.removeMember(tenantA, newParent.id, affMember);
   affs = await memberExtListener.getMemberAffiliations(tenantA, affMember);
   assert.equal(affs.affiliations.length, 0, '解除全部任职后进入零部门状态');
   console.log('    ✓ TC-ORG-AFFILIATION-05 验证通过！');
 
   // ============================================================================
-  // 套件四：扁平用户组 CRUD 与成员维护测试 (TC-ORG-GROUP)
   // ============================================================================
   console.log('\n>>> [SUITE 4] 扁平用户组 CRUD 与成员维护测试');
 
@@ -757,9 +716,8 @@ try {
   assert.equal(dupGrpBlocked, true, '同租户用户组编码重复必须被拦截');
   console.log('    ✓ TC-ORG-GROUP-01 验证通过！');
 
-  // 成员维护与幂等
   await groupService.addMember(tenantA, group1.id, memberA1, { isSuperAdmin: true });
-  await groupService.addMember(tenantA, group1.id, memberA1, { isSuperAdmin: true }); // 重复幂等
+  await groupService.addMember(tenantA, group1.id, memberA1, { isSuperAdmin: true });
   let gMembers = await groupService.getMembers(tenantA, group1.id);
   assert.equal(gMembers.length, 1);
 
@@ -768,7 +726,6 @@ try {
   assert.equal(gMembers.length, 0);
   console.log('    ✓ TC-ORG-GROUP-02 验证通过！');
 
-  // 用户组删除级联
   await groupService.addMember(tenantA, group1.id, memberA1, { isSuperAdmin: true });
   await groupService.setRoles(tenantA, group1.id, [roleA1], { isSuperAdmin: true });
   await groupService.delete(tenantA, group1.id);
@@ -780,11 +737,9 @@ try {
   console.log('    ✓ TC-ORG-GROUP-03 验证通过！');
 
   // ============================================================================
-  // 套件五：全闭环反提权审计与授权守卫测试 (TC-ORG-SECURITY)
   // ============================================================================
   console.log('\n>>> [SUITE 5] 全闭环反提权审计与授权守卫测试');
 
-  // 创建高权角色与超管角色
   const highRole = `${runId}_r_high`;
   const superRole = `${runId}_r_super`;
   await createTestRole(tenantA, highRole, 'r_high', 'High Role', false, ['sys:danger:action']);
@@ -797,7 +752,6 @@ try {
   );
   trackedResources.depts.push(testSecDept.id);
 
-  // TC-ORG-SECURITY-02：动作一反提权：角色直接绑定权限闭包校验与正向对照
   let assignHighBlocked = false;
   try {
     await deptService.setRoles(tenantA, testSecDept.id, [highRole], {
@@ -809,7 +763,6 @@ try {
   }
   assert.equal(assignHighBlocked, true, '普通管理员授予自身未持有的角色必须被拦截');
 
-  // 正向对照
   await deptService.setRoles(tenantA, testSecDept.id, [highRole], {
     permissions: ['sys:danger:action'],
     isSuperAdmin: false,
@@ -818,7 +771,6 @@ try {
   assert.equal(deptRoles.length, 1);
   console.log('    ✓ TC-ORG-SECURITY-02 验证通过！');
 
-  // TC-ORG-SECURITY-03：动作二反提权：成员归属变更间接赋权校验
   let addMemberToHighDeptBlocked = false;
   try {
     await deptService.addMember(tenantA, testSecDept.id, memberA1, undefined, false, {
@@ -830,16 +782,13 @@ try {
   }
   assert.equal(addMemberToHighDeptBlocked, true, '拉入高权部门产生间接赋权必须被拦截');
 
-  // 正向对照
   await deptService.addMember(tenantA, testSecDept.id, memberA1, undefined, false, {
     permissions: ['sys:danger:action'],
     isSuperAdmin: false,
   });
   console.log('    ✓ TC-ORG-SECURITY-03 验证通过！');
 
-  // TC-ORG-SECURITY-04：动作三反提权：部门移动逐部门细粒度差集
   console.log('  [TC-ORG-SECURITY-04] 正在测试部门移动逐部门细粒度差集与角色恢复校验...');
-  // 场景 A：新父节点角色扩散
   const targetParentWithHighRole = await deptService.create(
     tenantA,
     { name: '高权父部门', code: `${runId}_p_high` },
@@ -866,14 +815,12 @@ try {
   }
   assert.equal(moveHighDiffBlocked, true, '移入高权父节点产生细粒度差集扩散必须被拦截');
 
-  // 正向对照
   await deptService.move(tenantA, lowSubDept.id, targetParentWithHighRole.id, 0, {
     permissions: ['sys:danger:action'],
     isSuperAdmin: false,
   });
   console.log('    ✓ TC-ORG-SECURITY-04 验证通过！');
 
-  // TC-ORG-SECURITY-05：动作四反提权：组织重新启用权限恢复校验
   await deptService.update(tenantA, testSecDept.id, { isActive: false }, { isSuperAdmin: true });
   let reactivateBlocked = false;
   try {
@@ -892,7 +839,6 @@ try {
   });
   console.log('    ✓ TC-ORG-SECURITY-05 验证通过！');
 
-  // TC-ORG-SECURITY-06：超管角色绝对隔离与防提权硬防护
   let superAssignBlocked = false;
   try {
     await deptService.setRoles(tenantA, testSecDept.id, [superRole], {
@@ -906,11 +852,9 @@ try {
   console.log('    ✓ TC-ORG-SECURITY-06 验证通过！');
 
   // ============================================================================
-  // 套件六：并发锁协议与读写互斥防逃逸测试 (TC-ORG-LOCK)
   // ============================================================================
   console.log('\n>>> [SUITE 6] 并发锁协议与读写互斥防逃逸测试');
 
-  // TC-ORG-LOCK-01：拓扑变更排他咨询锁防并发成环与阻塞证据验证
   console.log('  [TC-ORG-LOCK-01] 正在测试拓扑变更排他咨询锁阻塞证据...');
   const lockConn1 = await runtimePool.connect();
   const lockConn2 = await runtimePool.connect();
@@ -925,7 +869,6 @@ try {
     await lockConn1.query('BEGIN');
     await lockConn1.query("SELECT pg_advisory_xact_lock(hashtext('org_dept_tree_' || $1))", [tenantA]);
 
-    // conn2 尝试获取同一咨询锁（异步触发）
     let conn2Acquired = false;
     const conn2Promise = (async () => {
       await lockConn2.query('BEGIN');
@@ -934,10 +877,8 @@ try {
       await lockConn2.query('ROLLBACK');
     })();
 
-    // 等待 conn2 进入等待
     await new Promise((r) => setTimeout(r, 200));
 
-    // conn3 查询 pg_blocking_pids
     const blockRes = await lockConn3.query(
       `SELECT pg_blocking_pids($1) as pids`,
       [conn2Pid],
@@ -955,13 +896,11 @@ try {
   }
   console.log('    ✓ TC-ORG-LOCK-01 验证通过！');
 
-  // TC-ORG-LOCK-03：微内核成员表单真实入口加锁顺序与 NOWAIT 探针确凿证据
   console.log('  [TC-ORG-LOCK-03] 正在测试生产入口 MembersService.updateMember 加锁顺序与 NOWAIT 探针...');
   const barrierConnA = await adminPool.connect();
   const probeConnB = await adminPool.connect();
   const probeConnC = await adminPool.connect();
 
-  // 为操作者 memberA2 赋予超管角色以便通过生产入口权限解析
   const roleLockAdmin = `${runId}_r_lock_adm`;
   await createTestRole(tenantA, roleLockAdmin, 'r_lock_adm', 'Role Lock Admin', true, ['*']);
   await adminPool.query(
@@ -970,7 +909,6 @@ try {
   );
 
   try {
-    // 步骤一：制造容器锁屏障（对目标部门执行 SELECT ... FOR UPDATE 并保持）
     await barrierConnA.query('BEGIN');
     await barrierConnA.query(
       `SELECT id FROM admin_departments WHERE id = $1 FOR UPDATE`,
@@ -979,7 +917,6 @@ try {
     const barrierPidRes = await barrierConnA.query('SELECT pg_backend_pid() as pid');
     const barrierPid = barrierPidRes.rows[0].pid;
 
-    // 步骤二：调用真实生产入口 MembersService.updateMember 异步触发
     let updateMemberDone = false;
     let updateMemberErr = null;
     const sessLock = await createTestSession(`acc_${memberA2}`, tenantA, false);
@@ -1023,7 +960,6 @@ try {
       }
     })();
 
-    // 轮询直至确凿确认主连接正被 barrierConnA 阻塞于部门锁
     let isBlockedOnDept = false;
     for (let i = 0; i < 30; i++) {
       await new Promise((r) => setTimeout(r, 100));
@@ -1040,7 +976,6 @@ try {
     }
     assert.equal(isBlockedOnDept, true, 'MembersService.updateMember 必须处于部门锁等待中');
 
-    // 步骤三：第三连接 NOWAIT 探针核验（对目标成员尝试获取行锁）
     await probeConnB.query('BEGIN');
     let probeLockAcquired = false;
     try {
@@ -1060,11 +995,9 @@ try {
       '当生产调用在等待部门锁时，必须尚未持有成员行锁，第三连接 NOWAIT 探针必须能立即取得成员锁',
     );
 
-    // 步骤四：释放探针与屏障
     await probeConnB.query('ROLLBACK');
     await barrierConnA.query('COMMIT');
 
-    // 步骤五：主业务顺利提交
     await updatePromise;
     assert.equal(updateMemberErr, null, '屏障释放后 updateMember 必须正常成功');
     assert.equal(updateMemberDone, true);
@@ -1075,7 +1008,6 @@ try {
   }
   console.log('    ✓ TC-ORG-LOCK-03 验证通过！');
 
-  // TC-ORG-LOCK-04：单连接池 (max: 1) 场景零死锁测试（同事务受控复用连接）
   console.log('  [TC-ORG-LOCK-04] 正在测试单连接池 (max: 1) 场景下微内核成员保存与组织扩展授权校验零死锁...');
   const poolAppName = `single_pool_${runId}`;
   const singlePool = new pg.Pool({
@@ -1117,7 +1049,6 @@ try {
     });
     const singleMembersService = new MembersService(singleDb, singlePool, singlePermService, singleExtService);
 
-    // 1. 创建目标部门并绑定有效角色，确保必定触发角色授权范围校验
     const targetDeptRole = `${runId}_r_single_dept`;
     await createTestRole(tenantA, targetDeptRole, 'r_single_dept', 'Target Dept Role', false, ['custom:dept:read']);
     trackedResources.roles.push(targetDeptRole);
@@ -1134,7 +1065,6 @@ try {
       [tenantA, singleDeptId, targetDeptRole],
     );
 
-    // 2. 创建独立非超管操作人，并赋予成员更新、部门管理及该部门角色包含的权限（确保闭包校验通过）
     const opMember = `${runId}_m_single_op`;
     await createTestMember(tenantA, opMember, 'Single Pool Op');
 
@@ -1151,7 +1081,6 @@ try {
       [`ra_single_op_${opMember}`, tenantA, opMember, opRole],
     );
 
-    // 3. 拦截单连接池 PermissionService 确认授权校验函数被真实调用
     let validateExecuted = false;
     const origValidate = singlePermService.validateRolesGrantable.bind(singlePermService);
     singlePermService.validateRolesGrantable = async (...args) => {
@@ -1159,13 +1088,11 @@ try {
       return origValidate(...args);
     };
 
-    // 4. 目标更新成员
     const testSingleMember = `${runId}_m_single_pool`;
     await createTestMember(tenantA, testSingleMember, 'Single Pool Member');
 
     const sessSingle = await createTestSession(`acc_${opMember}`, tenantA, false);
 
-    // 5. 设置 4 秒有界超时，若发生连接池耗尽死锁强行终止死锁连接并快速报错，杜绝挂起
     const timeoutPromise = new Promise((_, reject) => {
       timeoutTimer = setTimeout(async () => {
         timedOut = true;
@@ -1227,11 +1154,9 @@ try {
   }
 
   // ============================================================================
-  // 套件七：正向权限聚合机制与微内核 SPI 测试 (TC-ORG-FORWARD)
   // ============================================================================
   console.log('\n>>> [SUITE 7] 正向权限聚合机制与微内核 SPI 测试');
 
-  // 构造成员：无任何直接角色，但部门有角色 R1，用户组有角色 R2
   const fwdMember = `${runId}_m_fwd`;
   await createTestMember(tenantA, fwdMember, 'Forward Member');
 
@@ -1258,7 +1183,6 @@ try {
   await groupService.setRoles(tenantA, fwdGroup.id, [fwdRoleGrp], { isSuperAdmin: true });
   await groupService.addMember(tenantA, fwdGroup.id, fwdMember, { isSuperAdmin: true });
 
-  // TC-ORG-FORWARD-01：微内核无直授角色、纯组织派生角色聚合验证
   console.log('  [TC-ORG-FORWARD-01] 正在测试微内核纯组织派生角色聚合...');
   const memberPerms = await permissionService.getMemberPermissions(fwdMember, tenantA);
   const roleIds1 = memberPerms.roles.map((r) => r.id);
@@ -1268,7 +1192,6 @@ try {
   assert.ok(memberPerms.permissions.includes('sys:group:inherited'));
   console.log('    ✓ TC-ORG-FORWARD-01 验证通过！');
 
-  // TC-ORG-FORWARD-03：完整路径有效性过滤（祖先停用全链路作废）
   console.log('  [TC-ORG-FORWARD-03] 正在测试祖先停用全链路作废...');
   await deptService.update(tenantA, fwdDept.id, { isActive: false }, { isSuperAdmin: true });
   const memberPermsAfterDeptDisabled = await permissionService.getMemberPermissions(fwdMember, tenantA);
@@ -1286,11 +1209,9 @@ try {
   console.log('    ✓ TC-ORG-FORWARD-03 验证通过！');
 
   // ============================================================================
-  // 套件八：逆向成员展开服务测试 (TC-ORG-REVERSE)
   // ============================================================================
   console.log('\n>>> [SUITE 8] 逆向成员展开服务测试');
 
-  // 构造 5 名成员组合
   const rRole = `${runId}_r_target`;
   await createTestRole(tenantA, rRole, 'r_target', 'Role Target', false, ['target:perm']);
 
@@ -1307,25 +1228,21 @@ try {
   await createTestMember(tenantA, mDisabled, 'M Disabled');
   await adminPool.query(`UPDATE admin_memberships SET status = 'disabled' WHERE id = $1`, [mDisabled]);
 
-  // M1 直授
   await adminPool.query(
     `INSERT INTO admin_role_assignments (id, tenant_id, member_id, role_id) VALUES ($1, $2, $3, $4)`,
     [`ra_${m1}`, tenantA, m1, rRole],
   );
 
-  // M2 用户组
   const rGroup = await groupService.create(tenantA, { name: 'RGroup', code: `${runId}_g_rev` }, { isSuperAdmin: true });
   trackedResources.groups.push(rGroup.id);
   await groupService.setRoles(tenantA, rGroup.id, [rRole], { isSuperAdmin: true });
   await groupService.addMember(tenantA, rGroup.id, m2, { isSuperAdmin: true });
 
-  // M3 部门
   const rDept = await deptService.create(tenantA, { name: 'RDept', code: `${runId}_d_rev` }, { isSuperAdmin: true });
   trackedResources.depts.push(rDept.id);
   await deptService.setRoles(tenantA, rDept.id, [rRole], { isSuperAdmin: true });
   await deptService.addMember(tenantA, rDept.id, m3, undefined, true, { isSuperAdmin: true });
 
-  // M4 三重重叠
   await adminPool.query(
     `INSERT INTO admin_role_assignments (id, tenant_id, member_id, role_id) VALUES ($1, $2, $3, $4)`,
     [`ra_${m4}`, tenantA, m4, rRole],
@@ -1333,13 +1250,11 @@ try {
   await groupService.addMember(tenantA, rGroup.id, m4, { isSuperAdmin: true });
   await deptService.addMember(tenantA, rDept.id, m4, undefined, true, { isSuperAdmin: true });
 
-  // M_disabled 授角色
   await adminPool.query(
     `INSERT INTO admin_role_assignments (id, tenant_id, member_id, role_id) VALUES ($1, $2, $3, $4)`,
     [`ra_${mDisabled}`, tenantA, mDisabled, rRole],
   );
 
-  // TC-ORG-REVERSE-01：精确集合与去重
   console.log('  [TC-ORG-REVERSE-01] 正在测试 resolveRoleMembers 4 类成员组合展开与剥离断言...');
   let expandedMembers = await roleMembershipResolver.resolveRoleMembers(rRole, tenantA);
   assert.equal(expandedMembers.length, 4, '必须精确展开 4 个有效成员');
@@ -1349,7 +1264,6 @@ try {
   assert.ok(expandedMembers.includes(m4));
   assert.equal(expandedMembers.includes(mDisabled), false, '停用成员必须被彻底过滤');
 
-  // 单来源剥离：停用 rDept
   await deptService.update(tenantA, rDept.id, { isActive: false }, { isSuperAdmin: true });
   let peeledMembers = await roleMembershipResolver.resolveRoleMembers(rRole, tenantA);
   assert.equal(peeledMembers.length, 3, '停用部门后仅部门来源的 M3 必须被剥离');
@@ -1361,7 +1275,6 @@ try {
   await deptService.update(tenantA, rDept.id, { isActive: true }, { isSuperAdmin: true });
   console.log('    ✓ TC-ORG-REVERSE-01 验证通过！');
 
-  // TC-ORG-REVERSE-05：resolveLeaderMember 主管逐级上溯判定全分支覆盖
   console.log('  [TC-ORG-REVERSE-05] 正在测试 resolveLeaderMember 主管上溯全分支...');
   const deptParent = await deptService.create(
     tenantA,
@@ -1377,19 +1290,15 @@ try {
   );
   trackedResources.depts.push(deptChild.id);
 
-  // 分支 A：直接命中
   const leaderA = await roleMembershipResolver.resolveLeaderMember(deptParent.id, tenantA);
   assert.equal(leaderA, m1);
 
-  // 分支 B：逐级上溯命中
   const leaderB = await roleMembershipResolver.resolveLeaderMember(deptChild.id, tenantA, { recursiveUp: true });
   assert.equal(leaderB, m1, '当前部门无主管开启 recursiveUp 必须找到上级主管');
 
-  // 分支 C：关闭上溯返回 null
   const leaderC = await roleMembershipResolver.resolveLeaderMember(deptChild.id, tenantA, { recursiveUp: false });
   assert.equal(leaderC, null);
 
-  // 分支 E：祖先停用中断
   await deptService.update(tenantA, deptParent.id, { isActive: false }, { isSuperAdmin: true });
   const leaderE = await roleMembershipResolver.resolveLeaderMember(deptChild.id, tenantA, { recursiveUp: true });
   assert.equal(leaderE, null, '祖先停用追溯必须安全中断返回 null');
@@ -1398,16 +1307,13 @@ try {
   console.log('    ✓ TC-ORG-REVERSE-05 验证通过！');
 
   // ============================================================================
-  // 套件九：前端插槽注入、N+1 批量加载与字典精准降级测试 (TC-ORG-SLOTS)
   // ============================================================================
   console.log('\n>>> [SUITE 9] 前端插槽注入、N+1 批量加载与字典精准降级测试');
 
-  // TC-ORG-SLOTS-03：扩展载荷缺省保留与显式空数组清空
   console.log('  [TC-ORG-SLOTS-03] 正在测试扩展载荷缺省保留与空数组清空...');
   const slotMember = `${runId}_m_slot`;
   await createTestMember(tenantA, slotMember, 'Slot Member');
 
-  // 验证防线：缺少 org:department:manage 权限时必须阻断
   await assert.rejects(
     memberExtListener.withClient(tenantA, async (client) => {
       await memberExtListener.saveMemberAffiliations(
@@ -1426,7 +1332,6 @@ try {
     '缺少 org:department:manage 权限必须抛出 FORBIDDEN',
   );
 
-  // 预置任职（以拥有 org:department:manage 权限身份执行）
   await memberExtListener.withClient(tenantA, async (client) => {
     await memberExtListener.saveMemberAffiliations(
       client,
@@ -1441,7 +1346,6 @@ try {
     );
   });
 
-  // 用例 A：缺省保留 (undefined)
   await memberExtListener.withClient(tenantA, async (client) => {
     await memberExtListener.saveMemberAffiliations(
       client,
@@ -1455,7 +1359,6 @@ try {
   let affCheck = await memberExtListener.getMemberAffiliations(tenantA, slotMember);
   assert.equal(affCheck.affiliations.length, 1, 'undefined 载荷必须完好保留原任职');
 
-  // 用例 B：显式清空 (affiliations: [])
   await memberExtListener.withClient(tenantA, async (client) => {
     await memberExtListener.saveMemberAffiliations(
       client,
@@ -1470,7 +1373,6 @@ try {
   assert.equal(affCheck.affiliations.length, 0, '空数组必须清空全部任职');
   console.log('    ✓ TC-ORG-SLOTS-03 验证通过！');
 
-  // TC-ORG-SLOTS-04：N+1 批量查询接口
   console.log('  [TC-ORG-SLOTS-04] 正在测试成员列表部门列 N+1 批量查询接口...');
   await memberExtListener.withClient(tenantA, async (client) => {
     await memberExtListener.saveMemberAffiliations(
@@ -1502,12 +1404,10 @@ try {
   assert.equal(batchRes[m2].primaryDeptId, newParent.id);
   console.log('    ✓ TC-ORG-SLOTS-04 验证通过！');
 
-  // TC-ORG-SLOTS-05：数据字典消费端探活接口与双层回退
   console.log('  [TC-ORG-SLOTS-05] 正在测试数据字典消费端探活接口与双层回退...');
   dictService = new DictService(runtimePool, tenantContextService);
   const dictController = new DictController(dictService);
 
-  // 平台预置一个共享字典 position（独占测试编码，杜绝污染或修改既有平台共享字典）
   const testPosCode = `${runId}_pos_code`;
   const platPosTypeId = `${runId}_plat_pos`;
   await adminPool.query(
@@ -1518,7 +1418,6 @@ try {
   );
   trackedResources.dictTypes.push(platPosTypeId);
 
-  // 1. 租户不存在私有，回退平台
   const probePlat = await dictController.getActiveType(
     { tenantId: tenantA, accountId: 'acc_test' },
     testPosCode,
@@ -1527,7 +1426,6 @@ try {
   assert.equal(probePlat.isPrivate, false, '私有不存在必须回退平台共享');
   assert.equal(probePlat.isEnabled, true);
 
-  // 2. 租户创建私有但停用
   const privTypeId = `${runId}_dict_priv_pos`;
   await adminPool.query(
     `INSERT INTO admin_dict_types (id, tenant_id, code, name, is_shared, is_enabled)
@@ -1544,7 +1442,6 @@ try {
   assert.equal(probePrivDisabled.isEnabled, false, '租户私有停用必须阻断回退平台');
   console.log('    ✓ TC-ORG-SLOTS-05 验证通过！');
 
-  // TC-ORG-SLOTS-07：弹窗内报错展示规范 (ModalAlert)
   console.log('  [TC-ORG-SLOTS-07] 正在测试 DeptManagePage 与 UserGroupManagePage 弹窗内 ModalAlert 呈现...');
   const deptRender = renderToContainer(React.createElement(DeptManagePage));
   assert.ok(deptRender.container.innerHTML.includes('部门管理'));
@@ -1555,7 +1452,6 @@ try {
   grpRender.cleanup();
   console.log('    ✓ TC-ORG-SLOTS-07 验证通过！');
 
-  // TC-ORG-SLOTS-08：MemberDeptColumn 代数屏障与请求在途迟到响应隔离测试
   console.log('  [TC-ORG-SLOTS-08] 正在测试 MemberDeptColumn 代数屏障与迟到响应隔离...');
   const origGet = apiClient.get;
   try {
@@ -1568,7 +1464,6 @@ try {
       if (typeof url === 'string' && url.includes('/org/members/affiliations-batch')) {
         callCount++;
         if (callCount === 1) {
-          // 请求 1 在途挂起
           return new Promise((resolve) => {
             req1Resolve = () =>
               resolve({
@@ -1580,7 +1475,6 @@ try {
           });
         }
         if (callCount === 2) {
-          // 请求 2 在途挂起
           return new Promise((resolve) => {
             req2Resolve = () =>
               resolve({
@@ -1595,35 +1489,29 @@ try {
       return origGet.call(apiClient, url, config);
     };
 
-    // 1. 渲染组件，触发请求 1
     const colRender = renderToContainer(React.createElement(MemberDeptColumn, { row: { id: testMemberId } }));
-    // 等待 scheduleFetch 宏任务调度触发
     await act(async () => {
       await new Promise((r) => setTimeout(r, 20));
     });
     assert.equal(callCount, 1, '必须已触发第 1 次批量请求 (旧请求在途)');
 
-    // 2. 中途触发失效，并重新请求 (请求 2 在途)
     await act(async () => {
       invalidateMemberDeptCache(testMemberId);
       await new Promise((r) => setTimeout(r, 20));
     });
     assert.equal(callCount, 2, '缓存失效后必须触发第 2 次批量请求');
 
-    // 3. 请求 2 先落地 (新响应落地)
     await act(async () => {
       req2Resolve?.();
       await new Promise((r) => setTimeout(r, 20));
     });
     assert.ok(colRender.container.innerHTML.includes('新部门架构部'), '新响应落地后页面必须显示新部门');
 
-    // 4. 请求 1 迟到响应落地 (旧响应迟到)
     await act(async () => {
       req1Resolve?.();
       await new Promise((r) => setTimeout(r, 20));
     });
 
-    // 核心断言：迟到的旧响应严禁覆盖已落地的新响应！
     assert.ok(
       colRender.container.innerHTML.includes('新部门架构部'),
       '迟到的旧响应必须被代数屏障丢弃，页面严禁被旧部门覆盖',

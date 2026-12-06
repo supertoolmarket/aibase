@@ -77,7 +77,6 @@ export const PendingTaskList: React.FC<PendingTaskListProps> = ({
     }
   }, [externalStalenessLevel]);
 
-  // M22 REQ-07-02: 挂载工作台待办局部业务上下文与筛选状态
   const currentFilters = useMemo(
     () => ({
       keyword,

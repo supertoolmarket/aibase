@@ -1,7 +1,3 @@
-/**
- * M2-02 单元测试环境初始化：注册 Happy-DOM 全局对象与 Web API
- * 确保 Radix UI 顶层加载时正确检测到 DOM 环境
- */
 
 import { GlobalWindow } from 'happy-dom';
 

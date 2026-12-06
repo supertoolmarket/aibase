@@ -41,7 +41,6 @@ export function startDevProcesses(options = {}) {
     REFRESH_COOKIE_NAME: refreshCookieName,
   };
 
-  // 1. 启动 API Server
   const serverProcess = spawnFn('pnpm', ['exec', 'tsx', 'watch', 'server/main.ts'], {
     cwd: targetRoot,
     env: sharedEnv,
@@ -62,7 +61,6 @@ export function startDevProcesses(options = {}) {
     }
   });
 
-  // 2. 启动 Vite 前端
   const clientProcess = spawnFn(
     'pnpm',
     ['exec', 'vite', '--host', clientHost, '--port', clientPort, '--strictPort'],
@@ -87,7 +85,6 @@ export function startDevProcesses(options = {}) {
     }
   });
 
-  // 3. 优雅退出处理
   const cleanup = () => {
     console.log('\n\x1b[33m[admin2-launcher] Stopping all Admin 2.0 processes...\x1b[0m');
     try {

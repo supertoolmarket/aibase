@@ -22,7 +22,6 @@ function DropdownMenuContent({
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
   React.useEffect(() => {
     return () => {
-      // 避免 DropdownMenu 关闭/销毁后残留 pointer-events: none
       if (document.body?.style?.pointerEvents === 'none') {
         document.body.style.pointerEvents = '';
       }

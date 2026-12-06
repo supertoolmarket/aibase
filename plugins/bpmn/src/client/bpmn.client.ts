@@ -8,7 +8,6 @@ import {
   WorkbenchBpmnDashboard,
 } from './WorkbenchBpmnBlocks.js';
 
-// ── 协同审批（审批中心）────────────────────────────────────────────────────────
 const ApprovalTodoPage = createBpmnWcPage('stm-bpmn-approval-todo', {
   refreshOnTopic: 'bpm:todo:update',
   orgPickerMode: 'runtime',
@@ -36,7 +35,6 @@ const ApprovalTaskHandlePage = createBpmnWcPage('stm-bpmn-approval-task', {
   },
 });
 
-// ── 流程中台：1. 流程编排 ─────────────────────────────────────────────────────
 const BpmnModelManagePage = createBpmnWcPage('stm-bpmn-process-manage', {
   orgPickerMode: 'manage',
   searchParamAttrs: ['code'],
@@ -45,7 +43,6 @@ const BpmnDmnDesignerPage = createBpmnWcPage('stm-bpmn-dmn-designer', {
   cardContainer: true,
 });
 
-// ── 流程中台：2. 调度运维 ─────────────────────────────────────────────────────
 const ProcessInstanceAdminPage = createBpmnWcPage('stm-bpmn-monitor', {
   orgPickerMode: 'monitor',
   cardContainer: true,
@@ -95,7 +92,6 @@ const BpmnVersionsPage = createBpmnWcPage('stm-bpmn-versions', {
 
 export const bpmnDashboardExtension = {
   routes: [
-    // 协同审批路由
     {
       path: '/bpm/todo',
       component: ApprovalTodoPage as any,
@@ -126,7 +122,6 @@ export const bpmnDashboardExtension = {
       component: ApprovalTaskHandlePage as any,
       requiresPermission: [],
     },
-    // 流程编排路由
     {
       path: '/bpm/models',
       component: BpmnModelManagePage as any,
@@ -137,7 +132,6 @@ export const bpmnDashboardExtension = {
       component: BpmnDmnDesignerPage as any,
       requiresPermission: ['bpmn:model:manage'],
     },
-    // 调度运维路由
     {
       path: '/bpm/monitor',
       component: ProcessInstanceAdminPage as any,
@@ -168,7 +162,6 @@ export const bpmnDashboardExtension = {
       component: BpmnVersionsPage as any,
       requiresPermission: ['bpmn:process:monitor'],
     },
-    // 兼容 Admin 1.0 & bpmn-ui stm-nav 路径别名
     { path: '/approval/todo', component: ApprovalTodoPage as any, requiresPermission: [] },
     { path: '/approval/launch', component: ApprovalLaunchPage as any, requiresPermission: [] },
     { path: '/approval/my', component: ApprovalMyPage as any, requiresPermission: [] },
@@ -195,7 +188,6 @@ export const bpmnDashboardExtension = {
     },
   ],
   navItems: [
-    // ── 协同审批 ──────────────────────────────────────────────────────────────
     {
       code: 'approval-center',
       label: '审批中心',
@@ -251,7 +243,6 @@ export const bpmnDashboardExtension = {
       order: 50,
     },
 
-    // ── 流程中台：1. 流程编排 ─────────────────────────────────────────────────
     {
       code: 'bpmn-design',
       label: '流程编排',
@@ -292,7 +283,6 @@ export const bpmnDashboardExtension = {
       requiresPermission: ['bpmn:model:manage'],
     },
 
-    // ── 流程中台：2. 调度运维 ─────────────────────────────────────────────────
     {
       code: 'bpmn-ops',
       label: '调度运维',

@@ -19,7 +19,6 @@ export class RealtimeService implements OnModuleDestroy {
   private readonly heartbeatTimer: NodeJS.Timeout;
 
   constructor() {
-    // 15 秒心跳保活注释包，防止 NAT / 反向代理超时静默切断连接
     this.heartbeatTimer = setInterval(() => {
       this.sendHeartbeat();
     }, 15000);
@@ -39,9 +38,6 @@ export class RealtimeService implements OnModuleDestroy {
     this.connections.clear();
   }
 
-  /**
-   * 三阶段安全连接挂载
-   */
   async connect(
     sessionId: string,
     accountId: string,
@@ -49,7 +45,6 @@ export class RealtimeService implements OnModuleDestroy {
     res: Response,
     verifySessionFn: () => Promise<boolean>,
   ): Promise<void> {
-    // 阶段一：不可投递挂载 (Pending)
     const conn: ClientConnection = {
       res,
       sessionId,
@@ -74,7 +69,6 @@ export class RealtimeService implements OnModuleDestroy {
       this.removeConnection(conn);
     });
 
-    // 阶段二：实库会话与主体复核
     let isValid = false;
     try {
       isValid = await verifySessionFn();
@@ -83,13 +77,11 @@ export class RealtimeService implements OnModuleDestroy {
       isValid = false;
     }
 
-    // 严格闭合竞态：若会话失效、或在挂载期间收到踢出事件已被置为 closed、或已被从连接池移除
     if (!isValid || conn.status !== 'pending' || !sessionSet.has(conn)) {
       this.closeConnection(conn);
       return;
     }
 
-    // 阶段三：激活投递与就绪握手 (Active)
     conn.status = 'active';
 
     try {
@@ -106,9 +98,6 @@ export class RealtimeService implements OnModuleDestroy {
     }
   }
 
-  /**
-   * 分发实时事件
-   */
   dispatch(event: RealtimeEvent): void {
     const raw = JSON.stringify(event);
     const byteLen = Buffer.byteLength(raw, 'utf8');
@@ -124,7 +113,6 @@ export class RealtimeService implements OnModuleDestroy {
     const isSessionKick =
       event.topic === 'session.kicked' || event.topic === 'realtime:session.kicked';
 
-    // 1. 严格受众判别与白名单枚举校验，严禁未知类型注入
     if (!event || !VALID_TARGET_TYPES.includes(event.targetType)) {
       this.logger.warn(`REALTIME_SECURITY_DROP: Unknown or invalid targetType [${event?.targetType}]. Dropped.`);
       return;
@@ -142,8 +130,6 @@ export class RealtimeService implements OnModuleDestroy {
       return;
     }
 
-    // 2. 会话踢出优先处理（覆盖 pending 与 active 两阶段，彻底解决建连撤销竞态）
-    // 严格按 targetType 分支匹配：session 仅精准匹配 sessionId；account 仅精准匹配 accountId；严禁 OR 扩大受众！
     if (isSessionKick) {
       if (event.targetType === 'session') {
         const targetSid = event.targetSessionId;
@@ -176,26 +162,22 @@ export class RealtimeService implements OnModuleDestroy {
       return;
     }
 
-    // 3. 常规业务事件定向分发（仅投递给 active 状态连接）
     for (const [, set] of this.connections.entries()) {
       for (const conn of Array.from(set)) {
         if (conn.status !== 'active') {
           continue;
         }
 
-        // 租户隔离校验
         if (!isSystemResync && conn.tenantId !== event.tenantId) {
           continue;
         }
 
-        // 目标主体定向校验（严格分支匹配，未知类型已被入口拦截，杜绝回退为广播）
         if (event.targetType === 'account') {
           if (conn.accountId !== event.targetAccountId) continue;
         } else if (event.targetType === 'session') {
           if (conn.sessionId !== event.targetSessionId) continue;
         }
 
-        // 投递事件
         try {
           conn.res.write(`event: ${event.topic}\ndata: ${raw}\n\n`);
         } catch (err: any) {
@@ -206,9 +188,6 @@ export class RealtimeService implements OnModuleDestroy {
     }
   }
 
-  /**
-   * 吊销/踢出会话对应的所有连接
-   */
   kickSession(sessionId: string, reason = 'session_revoked'): void {
     const set = this.connections.get(sessionId);
     if (!set) return;
@@ -228,9 +207,6 @@ export class RealtimeService implements OnModuleDestroy {
     }
   }
 
-  /**
-   * 节点全部活跃连接兜底广播（用于集群 PG 连接重连后的权威全量对账触发）
-   */
   dispatchAllActive(event: RealtimeEvent): void {
     this.dispatch(event);
   }

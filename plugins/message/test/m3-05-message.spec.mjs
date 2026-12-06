@@ -53,7 +53,6 @@ console.log('=== [M3-05 消息通知中心插件] 全套自动化单元测试 (5
 console.log('=== 落实独立临时测试库隔离 · 杜绝共享库破坏性清理 ===');
 console.log('================================================================================\n');
 
-// 1. 初始化特权连接池，创建独立临时测试库
 const initPool = new pg.Pool({
   host: 'localhost',
   port: 5432,
@@ -107,13 +106,11 @@ try {
     database: tempDbName,
   });
 
-  // 部署内核 Core 权威 Schema 与安全密钥
   const coreSchemaPath = new URL('../../../packages/core/database/schema.sql', import.meta.url);
   const coreSchemaSql = fs.readFileSync(coreSchemaPath, 'utf8');
   await adminPool.query(coreSchemaSql);
   await ensureInternalContextSecret(adminPool);
 
-  // 部署插件私有 Schema
   await PluginSchemaInstaller.installPluginSchema(
     adminPool,
     {
@@ -131,7 +128,6 @@ try {
 
   tenantContextService = new TenantContextService(runtimePool);
 
-  // 模拟 M3-03 RoleMembershipResolver
   const mockRoleMembershipResolver = {
     async resolveRoleMembers(roleRef, tenantId) {
       if (roleRef === 'role_dev') {
@@ -156,7 +152,6 @@ try {
   messageController = new MessageController(messageService, publisherService);
   archiveJobHandler = new MessageArchiveJobHandler(schedulerPool);
 
-  // 创建测试租户 A 与 B
   for (const tid of [tenantA, tenantB]) {
     await adminPool.query(
       `INSERT INTO admin_tenants (id, name, slug) VALUES ($1, $2, $3) ON CONFLICT (id) DO NOTHING`,
@@ -164,14 +159,12 @@ try {
     );
   }
 
-  // 创建测试账号与成员数据
   const testUsers = [
     { accountId: `${runId}_acc_1`, memberId: `${runId}_mem_1`, name: 'User 1' },
     { accountId: `${runId}_acc_2`, memberId: `${runId}_mem_2`, name: 'User 2' },
     { accountId: `${runId}_acc_dev1`, memberId: `${runId}_mem_dev1`, name: 'Dev 1' },
     { accountId: `${runId}_acc_dev2`, memberId: `${runId}_mem_dev2`, name: 'Dev 2' },
     { accountId: `${runId}_acc_rd_lead`, memberId: `${runId}_mem_rd_lead`, name: 'RD Lead' },
-    // 租户 B 用户
     { accountId: `${runId}_acc_B1`, memberId: `${runId}_mem_B1`, name: 'Tenant B User', tenantId: tenantB },
   ];
 
@@ -197,7 +190,6 @@ try {
     );
   }
 
-  // 辅助上下文执行函数
   async function runWithUser(u, fn) {
     const tid = u.tenantId || tenantA;
     return runWithSecurityContext(
@@ -220,11 +212,9 @@ try {
   const userB = testUsers[5];
 
   // ============================================================================
-  // 套件 1: 数据库与 DDL 安装测试 (M3-05-DB-*)
   // ============================================================================
   console.log('--- 1. 数据库结构与特权安装测试 (M3-05-DB-*) ---');
 
-  // M3-05-DB-001: 校验 6 表结构与索引
   {
     const res = await adminPool.query(
       `SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name LIKE 'admin_message%'`,
@@ -241,7 +231,6 @@ try {
     console.log('  ✓ M3-05-DB-001: 6 张私有持久化表全部安装完整');
   }
 
-  // M3-05-DB-002: 主表与收件人表级联删除约束
   {
     const testMsgId = `msg_test_cascade_${Date.now()}`;
     await adminPool.query(
@@ -255,16 +244,13 @@ try {
       [testMsgId, tenantA, user1.accountId, user1.memberId],
     );
 
-    // 删除主表记录
     await adminPool.query(`DELETE FROM admin_messages WHERE id = $1`, [testMsgId]);
 
-    // 校验收件人表自动级联删除
     const checkRcpt = await adminPool.query(`SELECT count(*)::int AS count FROM admin_message_recipients WHERE message_id = $1`, [testMsgId]);
     assert.equal(checkRcpt.rows[0].count, 0);
     console.log('  ✓ M3-05-DB-002: 主表与收件人表 ON DELETE CASCADE 级联约束健全');
   }
 
-  // M3-05-DB-003: 归档表与归档收件人表级联约束
   {
     const testArchId = `arch_test_cascade_${Date.now()}`;
     await adminPool.query(
@@ -286,11 +272,9 @@ try {
   }
 
   // ============================================================================
-  // 套件 2: 消息多模式投递与广播测试 (M3-05-DISP-*)
   // ============================================================================
   console.log('\n--- 2. 消息多模式投递与广播测试 (M3-05-DISP-*) ---');
 
-  // M3-05-DISP-001: 指定单人精准投递
   let singleMsgId = '';
   await runWithUser(user1, async () => {
     const res = await publisherService.publish(tenantA, { memberId: user1.memberId, accountId: user1.accountId }, {
@@ -307,7 +291,6 @@ try {
   });
   console.log('  ✓ M3-05-DISP-001: 单人精准投递成功');
 
-  // M3-05-DISP-002: 多人批量投递
   await runWithUser(user1, async () => {
     const res = await publisherService.publish(tenantA, { memberId: user1.memberId, accountId: user1.accountId }, {
       category: 'todo',
@@ -321,7 +304,6 @@ try {
   });
   console.log('  ✓ M3-05-DISP-002: 多人批量投递成功');
 
-  // M3-05-DISP-003: 角色广播展开 (集成 M3-03 Resolver)
   await runWithUser(user1, async () => {
     const res = await publisherService.publish(tenantA, { memberId: user1.memberId, accountId: user1.accountId }, {
       category: 'notification',
@@ -330,11 +312,10 @@ try {
       targetType: 'roles',
       targetIds: ['role_dev'],
     });
-    assert.equal(res.recipientCount, 2); // 展开为 dev1, dev2
+    assert.equal(res.recipientCount, 2);
   });
   console.log('  ✓ M3-05-DISP-003: 按角色广播展开 (2 名技术成员) 成功');
 
-  // M3-05-DISP-004: 部门广播展开 (含子树继承)
   await runWithUser(user1, async () => {
     const res = await publisherService.publish(tenantA, { memberId: user1.memberId, accountId: user1.accountId }, {
       category: 'announcement',
@@ -343,11 +324,10 @@ try {
       targetType: 'departments',
       targetIds: ['dept_rd'],
     });
-    assert.equal(res.recipientCount, 3); // 展开为 dev1, dev2, rd_lead
+    assert.equal(res.recipientCount, 3);
   });
   console.log('  ✓ M3-05-DISP-004: 按部门展开广播 (3 名研发人员) 成功');
 
-  // M3-05-DISP-005: 全租户广播
   await runWithUser(user1, async () => {
     const res = await publisherService.publish(tenantA, { memberId: user1.memberId, accountId: user1.accountId }, {
       category: 'announcement',
@@ -355,11 +335,10 @@ try {
       title: '全员放假通知',
       targetType: 'all',
     });
-    assert.equal(res.recipientCount, 5); // 租户 A 共 5 名成员
+    assert.equal(res.recipientCount, 5);
   });
   console.log('  ✓ M3-05-DISP-005: 全租户广播投递成功');
 
-  // M3-05-DISP-006: 组织架构 Resolver 缺失时优雅降级
   {
     const standalonePublisher = new MessagePublisherService(runtimePool, tenantContextService, undefined);
     await runWithUser(user1, async () => {
@@ -382,19 +361,15 @@ try {
   }
 
   // ============================================================================
-  // 套件 3: 消息查询、已读更新与未读计数测试 (M3-05-MSG-*)
   // ============================================================================
   console.log('\n--- 3. 消息查询、已读更新与未读计数测试 (M3-05-MSG-*) ---');
 
-  // M3-05-MSG-001: 个人未读数动态更新
   await runWithUser(user1, async () => {
-    // 截至目前 user1 共收到：DISP-001 (1) + DISP-002 (1) + DISP-005 (1) = 3 条未读
     const count = await messageService.getMyUnreadCount(tenantA, user1.accountId);
     assert.equal(count, 3);
   });
   console.log('  ✓ M3-05-MSG-001: 个人初始未读数准确对账 (3 条)');
 
-  // M3-05-MSG-002: 分页查询个人活跃消息
   await runWithUser(user1, async () => {
     const res = await messageService.listMyMessages(tenantA, user1.accountId, { page: 1, pageSize: 2 });
     assert.equal(res.total, 3);
@@ -403,7 +378,6 @@ try {
   });
   console.log('  ✓ M3-05-MSG-002: 分页查询个人消息列表成功');
 
-  // M3-05-MSG-003: 单条标为已读
   await runWithUser(user1, async () => {
     const success = await messageService.markAsRead(tenantA, user1.accountId, singleMsgId);
     assert.equal(success, true);
@@ -413,7 +387,6 @@ try {
   });
   console.log('  ✓ M3-05-MSG-003: 单条标为已读且未读数扣减');
 
-  // M3-05-MSG-004: 全部标为已读
   await runWithUser(user1, async () => {
     const updatedCount = await messageService.markAllAsRead(tenantA, user1.accountId);
     assert.equal(updatedCount, 2);
@@ -423,9 +396,7 @@ try {
   });
   console.log('  ✓ M3-05-MSG-004: 全部标为已读，未读计数归零');
 
-  // M3-05-MSG-005: 跨租户与跨用户越权防护
   await runWithUser(user2, async () => {
-    // user2 尝试标记只发给 user1 的单人消息 singleMsgId
     await assert.rejects(
       () => messageService.markAsRead(tenantA, user2.accountId, singleMsgId),
       (err) => {
@@ -435,23 +406,19 @@ try {
     );
   });
   await runWithUser(userB, async () => {
-    // 租户 B 用户尝试读取租户 A 的未读消息
     const bMessages = await messageService.listMyMessages(tenantB, userB.accountId, {});
-    assert.equal(bMessages.total, 0); // 绝对无法看到租户 A 的广播或消息
+    assert.equal(bMessages.total, 0);
   });
   console.log('  ✓ M3-05-MSG-005: 跨用户与跨租户越权防护拦截');
 
   // ============================================================================
-  // 套件 4: 历史消息归档调度事务测试 (M3-05-ARCH-*)
   // ============================================================================
   console.log('\n--- 4. 历史消息归档调度事务测试 (M3-05-ARCH-*) ---');
 
-  // M3-05-ARCH-001: 超期历史消息原子平移
   const oldMsgId1 = `msg_old_1_${Date.now()}`;
   const oldMsgId2 = `msg_old_2_${Date.now()}`;
   const freshMsgId = `msg_fresh_${Date.now()}`;
 
-  // 构造 2 条 100 天前消息，1 条已读，1 条未读
   await adminPool.query(
     `INSERT INTO admin_messages (id, tenant_id, category, type, title, created_at)
      VALUES ($1, $2, 'notification', 'old', 'Old Msg 1', clock_timestamp() - interval '100 days'),
@@ -468,12 +435,10 @@ try {
     [oldMsgId1, tenantA, user1.accountId, user1.memberId, oldMsgId2, freshMsgId],
   );
 
-  // 执行归档 (保留 90 天)
   const archiveResult = await archiveService.archiveExpiredMessages(90, 100);
   assert.ok(archiveResult.archivedMessagesCount >= 2);
   assert.ok(archiveResult.archivedRecipientsCount >= 2);
 
-  // 校验活跃表中已删除超期消息，新鲜消息仍然保留
   const checkActive = await adminPool.query(
     `SELECT id FROM admin_messages WHERE id IN ($1, $2, $3)`,
     [oldMsgId1, oldMsgId2, freshMsgId],
@@ -481,7 +446,6 @@ try {
   assert.deepEqual(checkActive.rows.map((r) => r.id), [freshMsgId]);
   console.log('  ✓ M3-05-ARCH-001: 超期消息原子平移至归档表，新鲜消息完好保留');
 
-  // M3-05-ARCH-002: 归档前后已读状态与时间戳无损对账
   {
     const archRows = await adminPool.query(
       `SELECT message_id, read_at FROM admin_message_archive_recipients WHERE message_id IN ($1, $2)`,
@@ -494,7 +458,6 @@ try {
   }
   console.log('  ✓ M3-05-ARCH-002: 归档已读状态与时间戳严格无损保留');
 
-  // M3-05-ARCH-003: 归档历史检索端点透明查询
   await runWithUser(user1, async () => {
     const archives = await messageService.listArchives(tenantA, user1.accountId, { page: 1, pageSize: 10 });
     assert.ok(archives.total >= 2);
@@ -504,7 +467,6 @@ try {
   });
   console.log('  ✓ M3-05-ARCH-003: 归档历史接口透明查询成功');
 
-  // M3-05-ARCH-004: 平台调度作业 MessageArchiveJobHandler.execute(ctx)
   {
     const jobResult = await archiveJobHandler.execute();
     assert.equal(jobResult.outcome, 'COMPLETED');
@@ -513,11 +475,9 @@ try {
   console.log('  ✓ M3-05-ARCH-004: 调度归档作业执行返回 COMPLETED 结果');
 
   // ============================================================================
-  // 套件 5: 前端插槽与组件渲染测试 (M3-05-UI-*)
   // ============================================================================
   console.log('\n--- 5. 前端插槽与组件渲染测试 (M3-05-UI-*) ---');
 
-  // M3-05-UI-001: 顶栏铃铛插槽 - 0 未读无 Badge（普通员工即使 permissions 为空也能正常渲染）
   {
     useAuthStore.setState({
       ready: true,
@@ -535,14 +495,12 @@ try {
   }
   console.log('  ✓ M3-05-UI-001: 铃铛 0 未读状态无红点 Badge');
 
-  // M3-05-UI-002: 顶栏铃铛插槽 - 结构与红点折叠
   {
     assert.ok(messageFrontendPlugin.extension.headerItems.length > 0);
     assert.equal(messageFrontendPlugin.extension.headerItems[0].id, 'message-notification-bell');
   }
   console.log('  ✓ M3-05-UI-002: 顶栏 Header 铃铛插槽声明合规');
 
-  // M3-05-UI-003: 通知中心内页路由与组件声明
   {
     assert.ok(messageFrontendPlugin.extension.routes.length > 0);
     assert.equal(messageFrontendPlugin.extension.routes[0].path, '/system/messages');
@@ -550,7 +508,6 @@ try {
   }
   console.log('  ✓ M3-05-UI-003: 通知中心内页路由与菜单导航注册健全');
 
-  // M3-05-UI-004: 通知中心页面组件渲染测试
   {
     useAuthStore.setState({
       ready: true,

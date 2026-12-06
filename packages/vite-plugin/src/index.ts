@@ -23,9 +23,7 @@ export interface AdminHostConfigFile {
 }
 
 export interface AdminVitePluginOptions {
-  /** 配置文件相对路径或绝对路径，缺省自动寻找 admin.config.ts / admin.config.js / admin.config.mjs */
   configFile?: string;
-  /** 静默模式：是否关闭控制台日志输出 */
   silent?: boolean;
 }
 
@@ -34,16 +32,10 @@ export interface ResolvedPluginEntry {
   importPath: string;
 }
 
-/**
- * 将文件路径转换为跨平台正斜杠标准格式
- */
 export function normalizePath(p: string): string {
   return p.replace(/\\/g, '/');
 }
 
-/**
- * 校验配置文件导出的结构是否符合契约
- */
 export function validateConfigContract(rawConfig: any, configFilePath: string): AdminHostConfigFile {
   if (rawConfig === null || typeof rawConfig !== 'object' || Array.isArray(rawConfig)) {
     throw new Error(
@@ -66,9 +58,6 @@ export function validateConfigContract(rawConfig: any, configFilePath: string): 
   return rawConfig as AdminHostConfigFile;
 }
 
-/**
- * 解析包标识符，分离包名与内部子路径
- */
 export function parsePackageSpecifier(specifier: string): { packageName: string; subpath: string } {
   const parts = specifier.split('/');
   if (specifier.startsWith('@')) {
@@ -85,9 +74,6 @@ export function parsePackageSpecifier(specifier: string): { packageName: string;
   }
 }
 
-/**
- * 解析单个插件声明的前端客户端安全入口
- */
 export function resolvePluginClientEntry(
   decl: AdminPluginDeclaration,
   projectRoot: string,
@@ -110,13 +96,11 @@ export function resolvePluginClientEntry(
     );
   }
 
-  // 分支 3：显式相对路径文件 (如 './src/demoExtensions.tsx' 或 '../plugins/foo/client.tsx')
   if (declaredPath.startsWith('.') || declaredPath.startsWith('/')) {
     const absPath = path.isAbsolute(declaredPath)
       ? declaredPath
       : path.resolve(configDir, declaredPath);
 
-    // 尝试直接匹配或补全常见扩展名
     const extensions = ['', '.tsx', '.ts', '.jsx', '.js', '.mjs'];
     let matchedPath: string | null = null;
     for (const ext of extensions) {
@@ -141,8 +125,6 @@ export function resolvePluginClientEntry(
 
   const { packageName, subpath } = parsePackageSpecifier(declaredPath);
 
-  // 分支 1：包含明确客户端子路径的 npm 包引入 (如 '@stm/admin-plugin-sample/client')
-  // 严格判定是否为客户端明确子路径，防止 '@company/client-management' 等包名被误判为子路径
   const isExplicitClientSubpath =
     subpath === 'client' ||
     subpath.startsWith('client/') ||
@@ -156,15 +138,12 @@ export function resolvePluginClientEntry(
     };
   }
 
-  // 分支 2：裸包名 (如 '@stm/admin-plugin-sample' 或 '@company/client-management')
-  // 严格按客户端 ESM 条件和 package.json 元数据校验其前端安全入口
   try {
     const req = createRequire(path.resolve(projectRoot, 'package.json'));
     let pkgJsonPath: string | null = null;
     try {
       pkgJsonPath = req.resolve(`${declaredPath}/package.json`);
     } catch {
-      // 部分现代包开启 exports 封装未导出 package.json，直接在 node_modules 中探寻物理 package.json
       const directPath = path.resolve(projectRoot, 'node_modules', declaredPath, 'package.json');
       if (fs.existsSync(directPath)) {
         pkgJsonPath = directPath;
@@ -208,7 +187,6 @@ export function resolvePluginClientEntry(
       }
     }
 
-    // 2. 尝试使用 CommonJS require.resolve 校验 `${declaredPath}/client`
     try {
       req.resolve(`${declaredPath}/client`);
       return {
@@ -219,7 +197,6 @@ export function resolvePluginClientEntry(
       // client entry not found
     }
 
-    // 强阻断防护：无法确认明确安全的前端客户端入口时，严禁回退至裸包名，杜绝将服务端代码引入浏览器
     throw new Error(
       `[admin-vite-plugin] Safe frontend client entry for plugin "${declaredPath}" could not be confirmed. A frontend plugin package must provide a "/client" subpath export or "admin.dashboard" field in package.json to prevent importing server code into the browser.`,
     );
@@ -230,37 +207,28 @@ export function resolvePluginClientEntry(
   }
 }
 
-/**
- * 严格对齐 @stm/admin-common slots.ts 契约的多形态导出归一化函数
- * 支持外部模块的 default 导出 (单对象/数组)、具名 extension 与具名 extensions
- */
 export function normalizeExtension(mod: any): any[] {
   if (!mod) return [];
 
-  // 1. 若自身为数组
   if (Array.isArray(mod)) {
     return mod.flatMap(normalizeExtension);
   }
 
-  // 2. 若存在 default 导出
   if (mod.default !== undefined) {
     const fromDef = normalizeExtension(mod.default);
     if (fromDef.length > 0) return fromDef;
   }
 
-  // 3. 若存在具名 extensions 导出
   if (mod.extensions !== undefined) {
     const fromExts = normalizeExtension(mod.extensions);
     if (fromExts.length > 0) return fromExts;
   }
 
-  // 4. 若存在具名 extension 导出
   if (mod.extension !== undefined) {
     const fromExt = normalizeExtension(mod.extension);
     if (fromExt.length > 0) return fromExt;
   }
 
-  // 5. 校验是否为具备 slots.ts 字段的有效扩展配置对象
   if (
     mod.navItems ||
     mod.routes ||
@@ -275,10 +243,6 @@ export function normalizeExtension(mod: any): any[] {
   return [];
 }
 
-/**
- * 生成虚拟模块 virtual:admin-extensions 的代码文本
- * 严格仅引入已解析的前端客户端入口模块，杜绝将宿主主配置文件或服务端代码带入浏览器
- */
 export function generateVirtualModuleCode(entries: ResolvedPluginEntry[]): string {
   const imports: string[] = [];
   const normalizers: string[] = [];
@@ -286,7 +250,6 @@ export function generateVirtualModuleCode(entries: ResolvedPluginEntry[]): strin
 
   entries.forEach((entry, idx) => {
     const varName = `__admin_ext_${idx}__`;
-    // 采用标准静态 import 引入客户端入口模块
     imports.push(`import * as ${varName} from ${JSON.stringify(entry.importPath)};`);
     normalizers.push(`...__normalizeExtension__(${varName})`);
     names.push(JSON.stringify(entry.pluginName));
@@ -358,9 +321,6 @@ export default extensions;
 `;
 }
 
-/**
- * 生成合法的安全空扩展代码
- */
 export function generateEmptyModuleCode(): string {
   return `// Generated by @stm/admin-vite-plugin (Empty fallback)
 export const extensions = [];
@@ -369,9 +329,6 @@ export default extensions;
 `;
 }
 
-/**
- * 嗅探配置文件物理路径
- */
 export function findConfigFile(root: string, customFile?: string): string | null {
   if (customFile) {
     const absCustom = path.isAbsolute(customFile) ? customFile : path.resolve(root, customFile);
@@ -395,9 +352,6 @@ export function findConfigFile(root: string, customFile?: string): string | null
   return null;
 }
 
-/**
- * Admin 2.0 Vite 构建插件核心工厂函数
- */
 export function adminPlugin(options: AdminVitePluginOptions = {}): Plugin {
   let projectRoot = process.cwd();
   let isBuild = false;
@@ -425,7 +379,6 @@ export function adminPlugin(options: AdminVitePluginOptions = {}): Plugin {
         return null;
       }
 
-      // 1. 查找配置文件
       const configFilePath = findConfigFile(projectRoot, options.configFile);
       resolvedConfigPath = configFilePath ? normalizePath(configFilePath) : null;
 
@@ -439,13 +392,11 @@ export function adminPlugin(options: AdminVitePluginOptions = {}): Plugin {
         return generateEmptyModuleCode();
       }
 
-      // 将配置文件本身以及上一轮有效缓存的所有间接依赖均预先加入当前监听树
       this.addWatchFile(configFilePath);
       for (const prevDep of watchedDependencies) {
         this.addWatchFile(prevDep);
       }
 
-      // 2. 加载并解析配置文件
       let loadedResult: { path: string; config: any; dependencies: string[] } | null = null;
       try {
         loadedResult = await loadConfigFromFile(
@@ -454,8 +405,6 @@ export function adminPlugin(options: AdminVitePluginOptions = {}): Plugin {
           projectRoot,
         );
       } catch (err: any) {
-        // 关键自愈防护：解析失败时绝不丢弃先前积累的 watchedDependencies！
-        // 确保开发者修复间接依赖的语法错误后，handleHotUpdate 仍可命中依赖并触发重载自愈！
         if (isBuild) {
           throw new Error(
             `[admin-vite-plugin] Fatal configuration error in "${configFilePath}": ${err.message}`,
@@ -465,7 +414,6 @@ export function adminPlugin(options: AdminVitePluginOptions = {}): Plugin {
         throw err;
       }
 
-      // 解析成功后，原子替换更新 watchedDependencies 依赖集合
       const nextDependencies = new Set<string>();
       nextDependencies.add(normalizePath(configFilePath));
       for (const dep of loadedResult!.dependencies) {
@@ -475,7 +423,6 @@ export function adminPlugin(options: AdminVitePluginOptions = {}): Plugin {
       }
       watchedDependencies = nextDependencies;
 
-      // 3. 契约校验
       const configObj = validateConfigContract(loadedResult!.config, configFilePath);
       const pluginsList = configObj.plugins || [];
       const rawExt = configObj.extensions;
@@ -486,12 +433,10 @@ export function adminPlugin(options: AdminVitePluginOptions = {}): Plugin {
           : [];
       const allDeclarations = [...pluginsList, ...extensionsList];
 
-      // 若显式为空配置（无插件且无扩展声明）
       if (allDeclarations.length === 0) {
         return generateEmptyModuleCode();
       }
 
-      // 4. 解析每个插件/扩展的前端安全入口
       const configDir = path.dirname(configFilePath);
       const entries: ResolvedPluginEntry[] = [];
 
@@ -508,7 +453,6 @@ export function adminPlugin(options: AdminVitePluginOptions = {}): Plugin {
         }
       }
 
-      // 5. 生成标准 ESM 虚拟代码（仅引用已安全解析的客户端入口文件，绝不将 admin.config.ts 引入浏览器）
       return generateVirtualModuleCode(entries);
     },
 
@@ -527,18 +471,15 @@ export function adminPlugin(options: AdminVitePluginOptions = {}): Plugin {
         const mod = ctx.server.moduleGraph.getModuleById(RESOLVED_VIRTUAL_MODULE_ID);
         if (mod) {
           ctx.server.moduleGraph.invalidateModule(mod);
-          // 返回失效模块节点，让更新沿依赖树自然冒泡至 App.tsx
           return [mod];
         }
         return [];
       }
 
-      // CRITICAL: 对于非配置文件及非依赖变动，严格返回 undefined，绝不干扰普通组件或样式的 HMR 链路
       return undefined;
     },
 
     configureServer(server: ViteDevServer) {
-      // 监听配置文件的增加与删除事件，落实完整的更新传播
       const handleFileEvent = (changedFile: string) => {
         const normFile = normalizePath(changedFile);
         const isTarget =
@@ -556,7 +497,6 @@ export function adminPlugin(options: AdminVitePluginOptions = {}): Plugin {
             );
           }
 
-          // 重新探查当前配置文件路径
           resolvedConfigPath = findConfigFile(projectRoot, options.configFile);
 
           const mod = server.moduleGraph.getModuleById(RESOLVED_VIRTUAL_MODULE_ID);
@@ -564,7 +504,6 @@ export function adminPlugin(options: AdminVitePluginOptions = {}): Plugin {
             server.moduleGraph.invalidateModule(mod);
             server.reloadModule(mod);
           } else {
-            // 若模块图尚未建立或已被清理，执行全量重载通知客户端
             server.ws.send({
               type: 'full-reload',
               path: '*',

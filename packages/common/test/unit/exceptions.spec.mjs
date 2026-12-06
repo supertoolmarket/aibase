@@ -9,7 +9,6 @@ import {
 export async function runExceptionsUnitTests() {
   console.log('[M0-UT] Running Exceptions Unit Tests (M0-UT-013 ~ M0-UT-017)...');
 
-  // M0-UT-013: BusinessException 基础构造与属性保持
   {
     const ex = new BusinessException(
       'ORDER_EXPIRED',
@@ -29,7 +28,6 @@ export async function runExceptionsUnitTests() {
     console.log('    ✓ M0-UT-013 passed');
   }
 
-  // M0-UT-014: BusinessException 缺省状态码时自动查表推导验证
   {
     const tests = [
       { code: 'AUTH_REQUIRED', expected: 401 },
@@ -52,14 +50,12 @@ export async function runExceptionsUnitTests() {
     console.log('    ✓ M0-UT-014 passed');
   }
 
-  // M0-UT-015: BusinessException 显式 httpStatus 优先级高于自动推导
   {
     const ex = new BusinessException('AUTH_REQUIRED', '认证失败但指定403', 403);
     assert.equal(ex.getHttpStatus(), 403, 'Explicit httpStatus must take precedence over mapping table');
     console.log('    ✓ M0-UT-015 passed');
   }
 
-  // M0-UT-016: StorageNotConfiguredException 继承关系与固定属性测试
   {
     const ex = new StorageNotConfiguredException();
     assert.ok(ex instanceof BusinessException);
@@ -70,13 +66,9 @@ export async function runExceptionsUnitTests() {
     console.log('    ✓ M0-UT-016 passed');
   }
 
-  // M0-UT-017: isBusinessException 守卫函数多维兼容性与反例收紧测试
   {
-    // 正例 1: 真实 BusinessException
     assert.equal(isBusinessException(new BusinessException('BIZ_ERR', 'msg')), true);
-    // 正例 2: 派生 StorageNotConfiguredException
     assert.equal(isBusinessException(new StorageNotConfiguredException()), true);
-    // 正例 3: 跨 Bundle 鸭子类型对象
     assert.equal(
       isBusinessException({
         [IS_BUSINESS_EXCEPTION]: true,
@@ -86,11 +78,8 @@ export async function runExceptionsUnitTests() {
       true,
     );
 
-    // 负例 4: 仅有标记，缺失 code 与 getHttpStatus
     assert.equal(isBusinessException({ [IS_BUSINESS_EXCEPTION]: true }), false);
-    // 负例 5: 缺失 getHttpStatus 函数
     assert.equal(isBusinessException({ isBusinessException: true, code: 'ERR' }), false);
-    // 负例 6: code 非字符串
     assert.equal(
       isBusinessException({
         [IS_BUSINESS_EXCEPTION]: true,
@@ -99,9 +88,7 @@ export async function runExceptionsUnitTests() {
       }),
       false,
     );
-    // 负例 7: 原生 Error
     assert.equal(isBusinessException(new Error('crash')), false);
-    // 负例 8: 各类非法/空值
     assert.equal(isBusinessException(null), false);
     assert.equal(isBusinessException(undefined), false);
     assert.equal(isBusinessException('error'), false);

@@ -5,9 +5,7 @@ export interface TableCellErrorBoundaryProps {
   columnId: string;
   rowId: string | number;
   children: React.ReactNode;
-  /** 可选自定义降级渲染函数 */
   fallback?: (props: { error: Error; reset: () => void; columnId: string; rowId: string | number }) => React.ReactNode;
-  /** 重试回调 */
   onReset?: () => void;
 }
 
@@ -17,10 +15,6 @@ interface TableCellErrorBoundaryState {
   generation: number;
 }
 
-/**
- * 单元格级局部错误边界组件
- * 专门包裹插件注入的自定义单元格渲染，确保单格崩溃绝不上抛波及同行动作列、其它行或整张表格。
- */
 export class TableCellErrorBoundary extends React.Component<
   TableCellErrorBoundaryProps,
   TableCellErrorBoundaryState
@@ -50,7 +44,6 @@ export class TableCellErrorBoundary extends React.Component<
   }
 
   componentDidUpdate(prevProps: TableCellErrorBoundaryProps): void {
-    // 当行标识发生变动，或行数据更新后自动复位错误状态自愈
     if (prevProps.rowId !== this.props.rowId && this.state.hasError) {
       this.reset();
     }
@@ -96,7 +89,6 @@ export class TableCellErrorBoundary extends React.Component<
       );
     }
 
-    // 利用局部 generation key 保证重试时子树强制重建
     return <React.Fragment key={generation}>{children}</React.Fragment>;
   }
 }

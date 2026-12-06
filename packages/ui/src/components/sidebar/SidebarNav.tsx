@@ -99,7 +99,6 @@ export function SidebarNav({
     );
   }, [tenants, tenantKeyword]);
 
-  // 合并内核基础菜单与插件扩展菜单（自动挂载分组并去重排布）
   const rawItems = React.useMemo(() => {
     return buildMergedNavTree(DEFAULT_CORE_NAV_ITEMS, customNavItems);
   }, [customNavItems]);
@@ -112,7 +111,6 @@ export function SidebarNav({
     currentTenant && (currentTenant.slug === 'platform' || (currentTenant as any).isSystem === true),
   );
 
-  // 先融合租户自定义菜单布局快照，再根据权限集合过滤修剪
   const menuTree = React.useMemo(() => {
     const layoutApplied = applyTenantMenuLayout(rawItems, menuLayout);
     return filterMenuByPermissions(layoutApplied, permissions, {
@@ -170,7 +168,6 @@ export function SidebarNav({
   const userInitial = userName.charAt(0).toUpperCase();
   const currentTenantName = currentTenant?.name || t('ui:shell.selectWorkspace', '选择工作空间');
 
-  // 渲染分组内的叶子项（对齐 Admin 1.0 NavItemRow）
   const renderLeafItem = (item: NavMenuItem) => {
     const isActive = currentPath === item.path;
     const label = resolveLabel(item);
@@ -206,7 +203,6 @@ export function SidebarNav({
     );
   };
 
-  // 渲染分组内的折叠二级目录（带精致左侧竖线缩进，对齐 Admin 1.0 Collapsible SubMenu）
   const renderCollapsibleItem = (item: NavMenuItem) => {
     const label = resolveLabel(item);
     const expanded = isDirExpanded(item);
@@ -274,10 +270,8 @@ export function SidebarNav({
     );
   };
 
-  // 渲染顶级区域分组（静态小号标题 + 内部叶子/折叠目录）
   const renderTopSection = (section: NavMenuItem) => {
     const sectionLabel = resolveLabel(section);
-    // 顶级分组允许 collapsible / defaultCollapsed（支持手动展开收起）
     if (section.collapsible || section.defaultCollapsed) {
       const expanded = isDirExpanded(section);
       return (

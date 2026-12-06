@@ -79,12 +79,10 @@ export class JobReconciliationService implements OnApplicationBootstrap, OnAppli
   async onApplicationBootstrap(): Promise<void> {
     if (process.env['JEST_WORKER_ID']) return;
 
-    // 1. 只读版本门控校验：强阻断检查，版本不匹配严禁运行
     await verifySchemaVersion(this.pool, {
       tablePrefix: ADMIN_SCHEDULER_TABLE_PREFIX,
     });
 
-    // 2. 作业发现与真实元数据注册（基于 @PlatformJob 与 PluginExtensionService）
     const taskDefStore = new PgTaskDefStore(this.pool, { tablePrefix: ADMIN_SCHEDULER_TABLE_PREFIX });
     const activePlugins: AdminBackendPlugin[] = this.pluginExtensionService?.getPlugins() || [];
     const activePluginNames: string[] = activePlugins.map((p) => p.name);
@@ -125,7 +123,6 @@ export class JobReconciliationService implements OnApplicationBootstrap, OnAppli
             }
             activeHandlerCodes.push(jobCode);
 
-            // 任务定义初次幂等 seed，绝不覆盖管理员已在线修改的频率或启停状态
             if (meta?.cronOrRepeat) {
               await taskDefStore.ensureDefault({
                 code: jobCode,
@@ -143,13 +140,11 @@ export class JobReconciliationService implements OnApplicationBootstrap, OnAppli
       }
     }
 
-    // 3. 启动对账屏障（对账失败抛出异常直接阻断启动，绝不吞没错误）
     const res = await this.reconcileDisabledPlugins(activePluginNames, activeHandlerCodes);
     this.logger.log(
       `[JobReconciliationService] 启动对账屏障完成: 停用任务 ${res.disabledTasks.length} 个, 恢复任务 ${res.restoredTasks.length} 个, 清理作业 ${res.purgedJobsCount} 个`,
     );
 
-    // 4. 屏障前置条件全部通过后，调度器作为唯一启动责任方启动后台轮询 Worker
     if (this.scheduler) {
       await this.scheduler.start();
       this.logger.log(`[JobReconciliationService] 调度运行时 Worker 成功启动 (前缀: ${ADMIN_SCHEDULER_TABLE_PREFIX})`);
@@ -169,34 +164,16 @@ export class JobReconciliationService implements OnApplicationBootstrap, OnAppli
     }
   }
 
-  /**
-   * 权威 7 表清单
-   */
   public getAuthoritativeTables(): string[] {
     return [...AUTHORITATIVE_SCHEDULER_TABLES];
   }
 
-  /**
-   * 判定任务是否处于有效可调度状态
-   * 铁律：enabled && !handler_cfg.plugin_missing && registry.has(code)
-   */
   public isEffectiveRunnable(taskDef: TaskDefRow, registeredHandlers: Set<string>): boolean {
     const isMissing = Boolean(taskDef.handler_cfg?.plugin_missing);
     const hasHandler = registeredHandlers.has(taskDef.handler_type || taskDef.code);
     return Boolean(taskDef.enabled && !isMissing && hasHandler);
   }
 
-  /**
-   * 启动时对账屏障：在调度器 Worker 线程启动前执行
-   * 1. 扫描所有 task_def；
-   * 2. 若对应插件已停用或 handler 不在 registry 中：
-   *    - 标记 handler_cfg.plugin_missing = true，清空 next_run_at；
-   *    - 保留原有 enabled 与 cron_or_repeat 配置，绝不覆写管理员意图；
-   *    - 彻底清除属于该任务的所有未执行作业（timer 周期作业、立即补跑作业、退避重试作业）；
-   * 3. 若插件已重新启用：
-   *    - 清除 plugin_missing 标记；
-   *    - 若原本 enabled = true，重新计算排程并恢复；若原本 enabled = false，保持禁用绝不意外自启。
-   */
   public async reconcileDisabledPlugins(
     activePluginNames: string[],
     activeHandlerTypes: string[],
@@ -205,7 +182,6 @@ export class JobReconciliationService implements OnApplicationBootstrap, OnAppli
     try {
       await client.query('BEGIN');
 
-      // 检查 admin_sch_task_def 是否存在
       const tableCheck = await client.query(
         `SELECT 1 FROM information_schema.tables WHERE table_name = 'admin_sch_task_def' LIMIT 1`,
       );
@@ -243,10 +219,6 @@ export class JobReconciliationService implements OnApplicationBootstrap, OnAppli
     }
   }
 
-  /**
-   * 单任务在线对账（频率调整、启停切换或恢复默认时触发）
-   * 严格复用微内核的持锁、退避与插件缺失处理规则，保证单责任方对账
-   */
   public async reconcileSingleTask(taskCode: string): Promise<void> {
     const client = await this.pool.connect();
     try {
@@ -279,9 +251,6 @@ export class JobReconciliationService implements OnApplicationBootstrap, OnAppli
     }
   }
 
-  /**
-   * 核心任务对账实体处理（启动与在线变更完全统一复用）
-   */
   private async reconcileTaskRecord(
     client: pg.PoolClient,
     task: TaskDefRow,
@@ -293,7 +262,6 @@ export class JobReconciliationService implements OnApplicationBootstrap, OnAppli
     const isHandlerActive = activeHandlersSet.has(handlerKey);
 
     if (!isPluginActive || !isHandlerActive) {
-      // 标记插件缺失，停用排程
       await client.query(
         `UPDATE admin_sch_task_def
          SET handler_cfg = coalesce(handler_cfg, '{}'::jsonb) || '{"plugin_missing": true}'::jsonb,
@@ -302,14 +270,12 @@ export class JobReconciliationService implements OnApplicationBootstrap, OnAppli
         [task.code],
       );
 
-      // 清除非 LOCKED 状态作业（保留正处于 LOCKED 状态的作业待其自然完成，杜绝破坏并发执行）
       const delRes = await client.query(
         `DELETE FROM admin_sch_job WHERE handler_type = $1 AND status != 'LOCKED'`,
         [handlerKey],
       );
       const purgedJobs = delRes.rowCount || 0;
 
-      // 对已停用插件遗留的持锁作业，设置取消与禁止重排标记，堵死过期复活路
       await client.query(
         `UPDATE admin_sch_job
          SET cancel_requested = true,
@@ -320,7 +286,6 @@ export class JobReconciliationService implements OnApplicationBootstrap, OnAppli
       );
       return { disabled: true, restored: false, purgedJobs };
     } else {
-      // 插件有效
       const wasMissing = Boolean(task.handler_cfg?.plugin_missing);
 
       if (task.enabled && task.cron_or_repeat) {
@@ -331,7 +296,6 @@ export class JobReconciliationService implements OnApplicationBootstrap, OnAppli
           this.logger.warn(
             `[JobReconciliationService] 任务 ${task.code} 频率表达式 "${task.cron_or_repeat}" 非法，无法计算下次触发时间，暂停该任务并安全清退待执行周期作业`,
           );
-          // 清空定义表下次执行时间
           await client.query(
             `UPDATE admin_sch_task_def
              SET handler_cfg = coalesce(handler_cfg, '{}'::jsonb) - 'plugin_missing',
@@ -339,7 +303,6 @@ export class JobReconciliationService implements OnApplicationBootstrap, OnAppli
              WHERE code = $1`,
             [task.code],
           );
-          // 安全清退已有待执行周期作业（排除持锁作业，杜绝启动后 Worker 领件执行非法频率遗留作业）
           const delRes = await client.query(
             `DELETE FROM admin_sch_job
              WHERE handler_type = $1
@@ -348,7 +311,6 @@ export class JobReconciliationService implements OnApplicationBootstrap, OnAppli
                AND status != 'LOCKED'`,
             [handlerKey, task.code, defaultJobId],
           );
-          // 若存在持锁作业，打上取消标记并清空 repeat，禁止重排复活
           await client.query(
             `UPDATE admin_sch_job
              SET cancel_requested = true,
@@ -371,8 +333,6 @@ export class JobReconciliationService implements OnApplicationBootstrap, OnAppli
           [nextRunIso, task.code],
         );
 
-        // 调度实体装配：按稳定的任务归属 (handler_cfg->>'__taskCode' 或固定 ID taskdef:${task.code}) 识别现存周期链
-        // 1. 彻底清理属于该任务的历史已取消 (cancel_requested = true) 作业，严禁作为有效周期链复用
         await client.query(
           `DELETE FROM admin_sch_job
            WHERE handler_type = $1
@@ -381,7 +341,6 @@ export class JobReconciliationService implements OnApplicationBootstrap, OnAppli
           [handlerKey, task.code, defaultJobId],
         );
 
-        // 2. 查询现存未取消的周期链作业
         const { rows: existingJobs } = await client.query(
           `SELECT id, status, waiting_reason, retries, lock_until, due_time, repeat
            FROM admin_sch_job
@@ -403,7 +362,6 @@ export class JobReconciliationService implements OnApplicationBootstrap, OnAppli
 
         let purged = 0;
         if (existingJobs.length > 0) {
-          // 选取现存周期链中最高优先级的活跃作业（优先未过期 LOCKED > RETRY_BACKOFF > READY）
           const activeJob = existingJobs[0];
           const isLocked =
             activeJob.status === 'LOCKED' &&
@@ -412,8 +370,6 @@ export class JobReconciliationService implements OnApplicationBootstrap, OnAppli
           const isBackoff = activeJob.waiting_reason === 'RETRY_BACKOFF';
 
           if (isLocked || isBackoff) {
-            // 持锁运行中（其他节点或换 ID 后的执行链）或失败退避重试中：
-            // 严格保留其执行状态、status、due_time 与 retries 重试预算，禁止另建固定 ID 导致双链！
             await client.query(
               `UPDATE admin_sch_job
                SET repeat = $1,
@@ -432,7 +388,6 @@ export class JobReconciliationService implements OnApplicationBootstrap, OnAppli
               ],
             );
           } else {
-            // 现存周期作业（包含锁已过期的作业）：原地恢复为干净可领取的 READY 状态，清理锁与取消标记
             await client.query(
               `UPDATE admin_sch_job
                SET repeat = $1,
@@ -465,7 +420,6 @@ export class JobReconciliationService implements OnApplicationBootstrap, OnAppli
             );
           }
 
-          // 清理属于该任务但多余的孤儿 timer（排除 activeJob，且严格排除持锁或退避作业）
           if (existingJobs.length > 1) {
             const delRes = await client.query(
               `DELETE FROM admin_sch_job
@@ -480,7 +434,6 @@ export class JobReconciliationService implements OnApplicationBootstrap, OnAppli
             purged = delRes.rowCount!;
           }
         } else {
-          // 现存周期链严格不存在任何作业：使用确定性固定 ID 初始化首条周期作业
           await client.query(
             `INSERT INTO admin_sch_job (id, handler_type, handler_cfg, status, is_timer, due_time, repeat, priority, category, app_module, cancel_requested)
              VALUES ($1, $2, $3, 'READY', true, $4, $5, $6, $7, $8, false)
@@ -513,7 +466,6 @@ export class JobReconciliationService implements OnApplicationBootstrap, OnAppli
         }
         return { disabled: false, restored: wasMissing, purgedJobs: purged };
       } else {
-        // 若原本已被禁用，清理属于该任务的非锁定定时作业，严格保持管理员禁用意图
         const delRes = await client.query(
           `DELETE FROM admin_sch_job
            WHERE handler_type = $1
@@ -522,7 +474,6 @@ export class JobReconciliationService implements OnApplicationBootstrap, OnAppli
              AND status != 'LOCKED'`,
           [handlerKey, task.code, `taskdef:${task.code}`],
         );
-        // 对遗留的持锁作业打上取消标记并清空 repeat，堵死过期复活路
         await client.query(
           `UPDATE admin_sch_job
            SET cancel_requested = true,
@@ -545,9 +496,6 @@ export class JobReconciliationService implements OnApplicationBootstrap, OnAppli
     }
   }
 
-  /**
-   * 手动立即补跑守护
-   */
   public async runNow(
     code: string,
     activePluginNames: string[],
@@ -569,7 +517,6 @@ export class JobReconciliationService implements OnApplicationBootstrap, OnAppli
       throw new BusinessException('PLUGIN_DISABLED_OR_HANDLER_MISSING', `插件已停用或作业处理器未注册: ${code}`, 400);
     }
 
-    // 写入立即作业
     const jobId = `runNow_${code}_${Date.now()}`;
     await this.pool.query(
       `INSERT INTO admin_sch_job (id, handler_type, status, is_timer, due_time, priority)
@@ -580,28 +527,22 @@ export class JobReconciliationService implements OnApplicationBootstrap, OnAppli
     return { jobId };
   }
 
-  /**
-   * 部署权威 7 表结构（复用 @stm/pg-scheduler 生产权威 DDL 与版本号初始化）并向受限运行账号精确赋权
-   */
   public static async installAuthoritativeSchema(
     clientOrPool: pg.PoolClient | pg.Pool,
     options: { runtimeRole?: string } = {},
   ): Promise<void> {
     const runtimeRole = options.runtimeRole || process.env.DB_APP_USER || process.env.DB_RUNTIME_USER || 'admin2_app_user';
 
-    // 1. 调用 pg-scheduler 官方安装器完成 7 表结构与版本号写入
     await createSchemaIfNeeded(clientOrPool, {
       tablePrefix: ADMIN_SCHEDULER_TABLE_PREFIX,
     });
 
-    // 2. 授权受限运行账号（SELECT, INSERT, UPDATE, DELETE）
     for (const table of AUTHORITATIVE_SCHEDULER_TABLES) {
       await clientOrPool.query(
         `GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "${table}" TO "${runtimeRole}";`,
       );
     }
 
-    // 3. 授权调度序列（如有）
     const seqs = await clientOrPool.query(
       `SELECT sequence_name FROM information_schema.sequences WHERE sequence_name LIKE '${ADMIN_SCHEDULER_TABLE_PREFIX}%'`,
     );

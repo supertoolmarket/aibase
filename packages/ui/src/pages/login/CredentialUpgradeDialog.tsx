@@ -57,7 +57,6 @@ export function CredentialUpgradeDialog({
       }
     },
     onSuccess: async () => {
-      // 成功路径：等待目标租户准入完成，全过程保持 submitting 提交锁定；若目标准入失败抛错，由表单捕获并内聚展示
       await onSuccess();
       reset();
     },

@@ -403,8 +403,6 @@ function setInputValue(input, val) {
     apiClient.post = async () => ({ outcome: 'SUCCESS' });
 
     // 4. Test switch toggling:
-    // Switch 0: enabled = true -> calls toggleEnabled(def, false) -> toast: 已停用任务
-    // Switch 1: enabled = false -> calls toggleEnabled(def, true) -> toast: 已启用任务
     const switches = container.querySelectorAll('button[role="switch"]');
     if (switches.length >= 2) {
       await act(async () => {
@@ -561,7 +559,6 @@ function setInputValue(input, val) {
       }
       apiClient.post = async () => ({ outcome: 'SUCCESS' });
 
-      // Test deadletter under canManage = false (renders 只读, line 586)
       await act(async () => {
         useAuthStore.setState({ isPlatformOperator: false, permissions: [] });
       });

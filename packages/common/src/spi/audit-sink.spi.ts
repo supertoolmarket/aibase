@@ -14,7 +14,6 @@ export interface AuditLogContext {
 }
 
 export interface AuditSinkSPI {
-  /** 记录系统业务操作日志 */
   logOperation(entry: {
     action: string;
     targetType: string;
@@ -28,7 +27,6 @@ export interface AuditSinkSPI {
     ctx: AuditLogContext;
   }): Promise<void>;
 
-  /** 记录用户登录/登出/踢出认证事件 */
   logLogin(entry: {
     eventType: 'LOGIN_SUCCESS' | 'LOGIN_FAILURE' | 'LOGOUT' | 'KICK_OUT';
     account: string;

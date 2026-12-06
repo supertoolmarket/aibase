@@ -2,7 +2,6 @@ import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import LanguageDetector from 'i18next-browser-languagedetector';
 
-// 统一直接从 @stm/admin-common 权威单一事实源加载，杜绝副本与同步漂移
 import zhCommon from '@stm/admin-common/locales/zh/common.json' with { type: 'json' };
 import zhUi from '@stm/admin-common/locales/zh/ui.json' with { type: 'json' };
 import zhValidation from '@stm/admin-common/locales/zh/validation.json' with { type: 'json' };

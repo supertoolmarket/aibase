@@ -73,11 +73,6 @@ export class PlatformSettingsController implements OnModuleInit {
     }
   }
 
-  /**
-   * 公开接口：登录页 / 注册页 / 安装状态读取平台配置（无需登录态）。
-   * - 单租户模式：默认读取唯一业务租户（租户设置）的 logo 与 brandTitle
-   * - 多租户模式：若传入 ?tenant=slug 则读取对应租户；否则读取平台系统租户（租户管理中的配置）
-   */
   @Public()
   @Get()
   async get(@Query('tenant') tenantSlug?: string) {
@@ -142,9 +137,6 @@ export class PlatformSettingsController implements OnModuleInit {
     return rows.length;
   }
 
-  /**
-   * 存储安全与防泄密配置（下载频次限流）。仅平台运营可改。
-   */
   @UseGuards(JwtAuthGuard)
   @Put('storage-security')
   async updateStorageSecurity(
@@ -167,9 +159,6 @@ export class PlatformSettingsController implements OnModuleInit {
     return { storageSecurity: { downloadRateLimit: limit } };
   }
 
-  /**
-   * 平台高级权限（sudo 提权需审批）。仅平台运营可改。
-   */
   @UseGuards(JwtAuthGuard)
   @Put('advanced-security')
   async updateAdvancedSecurity(
@@ -199,10 +188,6 @@ export class PlatformSettingsController implements OnModuleInit {
     return { advancedSecurity: resolution.value };
   }
 
-  /**
-   * 更新平台认证入口策略（登录方式 & 是否开放自助注册）。
-   * 多租户模式下仅平台运营可修改；单租户模式下允许持有系统设置/租户管理权限的管理员修改。
-   */
   @UseGuards(JwtAuthGuard, PermissionGuard)
   @RequirePermissions(['sys:tenant:manage', 'op:system-settings:edit'], { mode: 'any' })
   @Put()
@@ -264,10 +249,6 @@ export class PlatformSettingsController implements OnModuleInit {
     };
   }
 
-  /**
-   * 单租户 → 多租户 升级（系统设置页「升级多租户」）。
-   * 全流程原子事务包裹，提交后再更新内存缓存与写入审计日志。
-   */
   @UseGuards(JwtAuthGuard, PermissionGuard)
   @RequirePermissions(['sys:tenant:manage', 'op:system-settings:upgrade'], { mode: 'any' })
   @Post('upgrade')
@@ -431,9 +412,6 @@ export class PlatformSettingsController implements OnModuleInit {
     };
   }
 
-  // ===================== 平台运营（超管）管理 =====================
-
-  /** 列出全部活跃平台运营账号 */
   @UseGuards(JwtAuthGuard, PlatformOperatorGuard)
   @Get('operators')
   async listOperators() {
@@ -503,11 +481,6 @@ export class PlatformSettingsController implements OnModuleInit {
     });
   }
 
-  /**
-   * 设置/取消平台运营身份（仅平台运营可操作）
-   * 原子双写 accounts.isPlatformOperator 与系统租户 platform_operator 角色分配；
-   * 禁止移除最后 1 名运营官；开启 Sudo 双人审批时禁止降至 < 2 名；降权后立即吊销其全部会话。
-   */
   @UseGuards(JwtAuthGuard, PlatformOperatorGuard)
   @Put('operators')
   async setOperator(
@@ -648,7 +621,6 @@ export class PlatformSettingsController implements OnModuleInit {
       return acc;
     });
 
-    // 取消平台运营身份时立即吊销其全部会话，使旧 JWT 中的 isPlatformOperator 立即失效
     if (!isOperator && this.sessions) {
       await this.sessions.revokeByAccountExcept(accountId, null, 'operator_revoked');
     }
@@ -668,9 +640,6 @@ export class PlatformSettingsController implements OnModuleInit {
     return { ok: true, accountId, isOperator };
   }
 
-  // ===================== 平台全局账号治理 =====================
-
-  /** 账号列表（默认不含已删；includeDeleted=true 含已删） */
   @UseGuards(JwtAuthGuard, PlatformOperatorGuard)
   @Get('accounts')
   async listAccounts(@Query('includeDeleted') includeDeleted?: string) {
@@ -739,7 +708,6 @@ export class PlatformSettingsController implements OnModuleInit {
     });
   }
 
-  /** 软删除账号（禁登录、可恢复，并即时吊销其全部会话） */
   @UseGuards(JwtAuthGuard, PlatformOperatorGuard)
   @Delete('accounts/:id')
   async softDeleteAccount(@CurrentUser() user: RequestContext, @Param('id') id: string) {
@@ -765,7 +733,6 @@ export class PlatformSettingsController implements OnModuleInit {
     return { id, deleted: true };
   }
 
-  /** 恢复已软删账号 */
   @UseGuards(JwtAuthGuard, PlatformOperatorGuard)
   @Post('accounts/:id/restore')
   async restoreAccount(@CurrentUser() user: RequestContext, @Param('id') id: string) {
@@ -790,10 +757,6 @@ export class PlatformSettingsController implements OnModuleInit {
     return { id, restored: true };
   }
 
-  /**
-   * 永久物理清除账号（不可恢复）。
-   * 若账号在其他租户仍是活跃成员且未传 confirm=true，返回 409 CONFIRM_REQUIRED 及活跃成员名单。
-   */
   @UseGuards(JwtAuthGuard, PlatformOperatorGuard)
   @Delete('accounts/:id/purge')
   async purgeAccount(
@@ -837,7 +800,6 @@ export class PlatformSettingsController implements OnModuleInit {
       const memberIds = ms.map((m) => m.id);
       if (memberIds.length > 0) {
         await tx.delete(roleAssignments).where(inArray(roleAssignments.memberId, memberIds));
-        // 解耦清理可选插件表 admin_member_departments（若 org 插件已安装）
         const regDept = await tx.execute<{ exists: string | null }>(
           sql`SELECT to_regclass('admin_member_departments')::text AS exists`,
         );
@@ -850,7 +812,6 @@ export class PlatformSettingsController implements OnModuleInit {
           );
         }
       }
-      // 解耦清理未来 M4-04 Sudo 表（若已存在）
       for (const table of ['admin_sudo_requests', 'admin_sudo_sessions'] as const) {
         const reg = await tx.execute<{ exists: string | null }>(
           sql`SELECT to_regclass(${table})::text AS exists`,
@@ -878,7 +839,6 @@ export class PlatformSettingsController implements OnModuleInit {
     return { id, purged: true };
   }
 
-  /** 防误删校验：不能删自己、不能删平台运营（须先移除其身份） */
   private async assertAccountDeletable(accountId: string, actorAccountId: string) {
     const [acc] = await this.db
       .select()

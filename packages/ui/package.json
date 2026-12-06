@@ -1,7 +1,7 @@
 {
   "name": "@stm/admin-ui",
   "version": "0.1.0",
-  "description": "Admin 2.0 前端组件库与插件插槽容器渲染器",
+  "description": "AIBase shared React UI shell, layout, and component library",
   "private": true,
   "type": "module",
   "main": "dist/index.js",

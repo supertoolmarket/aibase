@@ -156,7 +156,6 @@ export function AppShell({
           {/* 主工作区滚动视口 */}
           <main className="flex-1 flex flex-col min-h-0 overflow-y-auto bg-muted/20 relative">
             {isSwitchingTenant ? (
-              // 租户切换在途加载视口：停止挂载旧租户业务组件与布局 Provider，物理阻断旧上下文
               <div
                 data-testid="tenant-switching-backdrop"
                 className="flex flex-1 h-full min-h-[400px] items-center justify-center p-6 select-none"
@@ -172,7 +171,6 @@ export function AppShell({
                 </div>
               </div>
             ) : upgradeRequired ? (
-              // 凭据升级待处理视口：停止挂载旧租户业务组件与布局 Provider，物理阻断副作用
               <div
                 data-testid="upgrade-pending-backdrop"
                 className="flex flex-1 h-full min-h-[400px] items-center justify-center p-6 select-none"
@@ -188,7 +186,6 @@ export function AppShell({
                 </div>
               </div>
             ) : tenantSwitchError ? (
-              // 租户切换失败专属展示态
               <TenantSwitchErrorView
                 errorMessage={tenantSwitchError}
                 targetTenantId={switchingTenantId}
@@ -197,14 +194,12 @@ export function AppShell({
                 isRetrying={isSwitchingTenant}
               />
             ) : sudoRequiredMsg && !isSystemTenant && currentPath !== '/security' ? (
-              // 集中式 Sudo 提权拦截页（与 403 ForbiddenView 风格完全一致，无需逐页单独判断）
               <ForbiddenView
                 sudoRequired
                 onGoToSecurity={() => (onNavigate ? onNavigate('/security') : spaNavigate('/security'))}
                 onBackToWorkbench={() => (onNavigate ? onNavigate('/') : spaNavigate('/'))}
               />
             ) : (
-              // 布局级 Provider 管道（基于租户唯一 ID 绑定 Key，确保切租户彻底重建）
               <LayoutProvidersWrapper
                 providers={customProviders}
                 tenantKey={currentTenant?.id}

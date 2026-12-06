@@ -17,7 +17,6 @@ export interface RequestContext {
   roles?: RoleBrief[];
   permissions?: string[];
   isSuperAdmin?: boolean;
-  /** 本租户内通过真实分配/继承角色拥有的原生权限（不含平台运营官自动提权） */
   tenantPermissions?: string[];
   tenantIsSuperAdmin?: boolean;
 }

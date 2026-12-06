@@ -37,18 +37,10 @@ export class FormAttachmentService {
     return undefined;
   }
 
-  /**
-   * 提交带附件的审批单据或任务推进
-   * 1. 外部受控事务接入协议：通过 withPluginSecurityContext 开启物理事务并获得 safeClient；
-   * 2. 调用 databaseService.runWithExternalTransaction 将 safeClient 登记入 txAls；
-   * 3. 在同一事务连接上原子执行主流程推进 action(tx) 与 StorageService.bindAttachments；
-   * 4. 若附件绑定失败，外部事务 100% 回滚，流程引擎变更与提交后通知被彻底抑制。
-   */
   async submitWithAttachments<T>(options: SubmitApprovalOptions): Promise<T> {
     const { tenantId, instanceId, attachmentIds, action } = options;
     const storage = this.getStorageProvider();
 
-    // 1. 存储插件缺失时的优雅降级判断
     if (attachmentIds && attachmentIds.length > 0 && !storage) {
       throw new BusinessException(
         'STORAGE_NOT_CONFIGURED',
@@ -57,7 +49,6 @@ export class FormAttachmentService {
       );
     }
 
-    // 2. 外部事务原子执行链路
     if (!this.tenantContextService || !this.databaseService) {
       throw new Error('[FormAttachmentService] TenantContextService 或 DatabaseService 未就绪');
     }
@@ -65,11 +56,9 @@ export class FormAttachmentService {
     const dbSvc = this.databaseService;
     return tenantCtx.withPluginSecurityContext(tenantId, async (safeClient) => {
       return dbSvc.runWithExternalTransaction(safeClient, async (tx) => {
-        // 步骤 A: 推进主流程/完成任务
         const actionResult = await action(tx);
         const resolvedInstanceId = instanceId || (actionResult as any)?.instanceId || (actionResult as any)?.id || '';
 
-        // 步骤 B: 绑定表单附件至流程实例 (同物理事务)
         if (attachmentIds && attachmentIds.length > 0 && storage) {
           try {
             await storage.bindAttachments(

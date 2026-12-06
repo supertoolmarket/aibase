@@ -109,11 +109,9 @@ export class OrgModule implements OnModuleInit, OnModuleDestroy {
   }
 
   onModuleInit() {
-    // 将自身实现的 OrgRoleResolverSPI（RBAC 正向继承）与 OrgContextSPI（组织成员/主管展开）登记至容器级 SPI 注册中心
     this.spiRegistry?.registerOrgRoleResolver(this.orgRoleService);
     this.spiRegistry?.registerOrgContext(this.roleMembershipResolver);
 
-    // 实例级绑定扩展监听器，杜绝跨应用进程级单例污染
     this.extensionService?.registerPlugin({
       name: 'org',
       displayName: '组织架构与部门人员',
@@ -180,7 +178,6 @@ export class OrgModule implements OnModuleInit, OnModuleDestroy {
   }
 
   onModuleDestroy() {
-    // 模块销毁时按提供者实例归属校验清理自身注册，杜绝跨容器误注销
     this.spiRegistry?.unregisterOrgRoleResolver(this.orgRoleService);
     this.spiRegistry?.unregisterOrgContext(this.roleMembershipResolver);
     this.extensionService?.unregisterPlugin('org');

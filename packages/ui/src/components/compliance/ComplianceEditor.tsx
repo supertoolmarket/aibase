@@ -21,7 +21,6 @@ export interface ComplianceView {
   tenantSelfService?: boolean;
 }
 
-/** 前端预置（与后端 compliance-presets.ts 对齐）：选择层级即批量套用 */
 const TIER_PRESET_SETTINGS: Record<'basic' | 'standard' | 'strict', EditableComplianceSettings> = {
   basic: {
     mfaRequired: false,
@@ -71,7 +70,6 @@ const TOGGLES: { key: keyof EditableComplianceSettings }[] = [
   { key: 'elevationRequired' },
 ];
 
-/** 可被租户继承/覆盖的设置项 */
 const INHERITABLE_TOGGLES = TOGGLES.filter((tg) => tg.key !== 'elevationRequired');
 
 export interface StrictGovernance {

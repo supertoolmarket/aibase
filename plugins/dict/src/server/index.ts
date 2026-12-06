@@ -1,6 +1,3 @@
-/**
- * src/server/index.ts — 后端服务端导出统一入口
- */
 
 export * from './dict.schema.js';
 export * from './dict.entities.js';

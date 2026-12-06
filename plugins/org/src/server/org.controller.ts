@@ -50,8 +50,6 @@ export class OrgController {
     };
   }
 
-  // ==================== 部门拓扑管理 ====================
-
   @Get('departments')
   @RequirePermissions('org:department:view')
   async listDepartments(
@@ -135,8 +133,6 @@ export class OrgController {
     return await this.deptService.delete(user.tenantId!, id, op);
   }
 
-  // ==================== 部门成员与角色 ====================
-
   @Get('departments/:id/members')
   @RequirePermissions('org:department:view')
   async listDepartmentMembers(
@@ -193,8 +189,6 @@ export class OrgController {
     const op = this.getOperator(user);
     return await this.deptService.setRoles(user.tenantId!, deptId, roleIds || [], op);
   }
-
-  // ==================== 用户组管理 ====================
 
   @Get('groups')
   @RequirePermissions('org:group:view')
@@ -300,8 +294,6 @@ export class OrgController {
     return await this.groupService.setRoles(user.tenantId!, groupId, roleIds || [], op);
   }
 
-  // ==================== 成员任职与扩展支持 ====================
-
   @Get('members/:memberId/affiliations')
   @RequirePermissions('org:department:view')
   async getMemberAffiliations(
@@ -344,13 +336,11 @@ export class OrgController {
   ) {
     const op = this.getOperator(user);
     await this.memberExtListener.withClient(user.tenantId!, async (client) => {
-      // 1. 严格统一锁规约：先获取租户组织树共享咨询锁
       await client.query(
         `SELECT pg_advisory_xact_lock_shared(hashtext('org_dept_tree_' || $1))`,
         [user.tenantId!],
       );
 
-      // 2. 收集涉及的目标部门及其全部祖先节点，按字典序升序加行排他锁
       const targetDeptIds: string[] = [];
       if (payload.primaryDeptId) targetDeptIds.push(payload.primaryDeptId);
       if (Array.isArray(payload.affiliations)) {
@@ -379,7 +369,6 @@ export class OrgController {
         );
       }
 
-      // 3. 校验目标成员存在性
       const memberLock = await client.query(
         `SELECT id FROM admin_memberships WHERE tenant_id = $1 AND id = $2`,
         [user.tenantId!, memberId],

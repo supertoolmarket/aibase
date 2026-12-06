@@ -1,4 +1,3 @@
 # @stm/admin-core
 
-Admin 2.0 微内核核心装配与生命周期管理服务。
-
+Core microkernel assembly, multi-tenant RLS, authentication, RBAC, and plugin lifecycle management for AIBase.

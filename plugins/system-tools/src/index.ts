@@ -1,7 +1,3 @@
-/**
- * src/index.ts — 系统工具与平台任务中心全栈插件入口
- * 统一导出 backendPlugin 与 frontendPlugin
- */
 
 import type { AdminBackendPlugin, AdminFrontendPlugin } from '@stm/admin-common';
 import { SystemToolsModule } from './server/system-tools.module.js';
@@ -32,7 +28,6 @@ export const systemToolsBackendPlugin: AdminBackendPlugin = {
   ],
 };
 
-// 导出标准规范契约命名，满足宿主 resolvePluginsFromConfig 统一包名解析
 export const backendPlugin: AdminBackendPlugin = systemToolsBackendPlugin;
 export const frontendPlugin: AdminFrontendPlugin = systemToolsFrontendPlugin;
 

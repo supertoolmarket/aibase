@@ -1,6 +1,3 @@
-/**
- * setup-env.mjs — 注册 Happy-DOM 全局对象与 Web API
- */
 
 import { GlobalWindow } from 'happy-dom';
 

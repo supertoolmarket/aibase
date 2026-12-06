@@ -27,10 +27,6 @@ export interface DataTableProps<T = any> {
   className?: string;
 }
 
-/**
- * 通用微内核数据表格组件
- * 支持多选受控、列排序联动、空数据友好插画、骨架屏加载以及单元格级 TableCellErrorBoundary 局部崩溃隔离。
- */
 export function DataTable<T extends Record<string, any> = any>({
   columns,
   data,
@@ -47,7 +43,6 @@ export function DataTable<T extends Record<string, any> = any>({
   const { i18n } = useTranslation();
   const langKey = (i18n.language || 'zh').slice(0, 2) as 'zh' | 'en' | 'ja';
   const resolvedEmptyText = emptyText ?? (DEFAULT_EMPTY_TEXT[langKey] || DEFAULT_EMPTY_TEXT.zh);
-  // 解析每行的唯一 key
   const getRowKey = React.useCallback(
     (row: T): string | number => {
       if (typeof rowKey === 'function') {
@@ -174,7 +169,6 @@ export function DataTable<T extends Record<string, any> = any>({
 
           <tbody className="divide-y divide-border/60">
             {loading ? (
-              // 骨架屏占位
               Array.from({ length: 5 }).map((_, rIdx) => (
                 <tr key={`skeleton-${rIdx}`} className="animate-pulse">
                   {columns.map((col, cIdx) => (
@@ -185,7 +179,6 @@ export function DataTable<T extends Record<string, any> = any>({
                 </tr>
               ))
             ) : data.length === 0 ? (
-              // 空态渲染
               <tr>
                 <td colSpan={columns.length} className="h-48 text-center p-6 text-muted-foreground">
                   <div className="flex flex-col items-center justify-center gap-2">
@@ -195,7 +188,6 @@ export function DataTable<T extends Record<string, any> = any>({
                 </td>
               </tr>
             ) : (
-              // 数据行渲染
               data.map((row, rIdx) => {
                 const rowId = getRowKey(row);
                 const isSelected = selectedKeySet.has(rowId);

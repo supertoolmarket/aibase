@@ -717,13 +717,6 @@ function OrgCcConfigModal({
   );
 }
 
-/**
- * 组织架构前端能力工厂（归属 @stm/admin-plugin-org）：
- * - 按当前 sessionId + tenantId + generation + AbortSignal 绑定作用域；
- * - 切租户开始、登出开始、会话失效或宿主卸载时同步关窗、abort 在途请求并拒绝迟到结果；
- * - 分别提供 starterPicker / approverPicker / reassignPicker / assignmentUIExtensions / ccEditor 契约适配；
- * - 显式区分 403 权限不足（弹窗内 Alert）与 Org 未装配（不注册能力工厂，由消费侧回退手工输入）。
- */
 export function createOrgIdentityPickerCapability(
   ctx: CapabilityScopeContext,
 ): OrgIdentityPickerCapability {
@@ -882,11 +875,6 @@ export function createOrgIdentityPickerCapability(
     titleFallback: '选择任务改派接收人',
   });
 
-  /**
-   * Admin 2.0 审批人宿主业务规则扩展集（与后端 AssignmentProviderService 1:1 对齐）：
-   * - 发起人本人（bpm6.starter）由引擎与设计器原生自带，不重复声明；
-   * - 指定成员（admin.users）、指定角色（admin.role）、指定用户组（admin.group）、发起人部门主管（admin.starterDeptHeads）。
-   */
   const assignmentUIExtensions: OrgAssignmentUIExtension[] = [
     {
       source: 'admin.users',

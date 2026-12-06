@@ -32,7 +32,6 @@ export function ExtensionProvider({
   scopeAligned = true,
   children,
 }: ExtensionProviderProps) {
-  // 采用 React 官方推荐的 useSyncExternalStore，消除初始化与首挂载 Effect 间的漏通知时间窗口
   const version = useSyncExternalStore(
     (callback) => registry.subscribe(callback),
     () => registry.getResourceVersion(),

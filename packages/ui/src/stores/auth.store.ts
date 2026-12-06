@@ -103,7 +103,6 @@ export interface AuthState {
   deploymentMode: 'singleTenant' | 'multiTenant';
   platformBranding: { logo: string | null; brandTitle: string | null } | null;
 
-  // M2-02 租户切换状态机扩展
   isSwitchingTenant: boolean;
   tenantSwitchError: string | null;
   targetTenantId: string | null;
@@ -170,7 +169,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   async cancelCredentialUpgrade() {
     const { currentTenant, sessionId, upgradeRequired } = get();
-    // 幂等防护：非升级要求状态（如已被 onSuccess 切换成功消费）直接忽略
     if (!upgradeRequired) {
       return;
     }
@@ -182,7 +180,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (currentTenant && sessionId) {
       try {
         const me = await apiGet<any>('/auth/me');
-        // 关键防护：请求返回后强校验当前状态未被并发操作（如已成功切换新租户）覆盖
         const latest = get();
         if (
           latest.upgradeRequired &&
@@ -206,7 +203,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             return;
           }
         } else {
-          // 已发生状态迁移（例如已成功进入新租户），彻底丢弃迟到响应
           return;
         }
       } catch {
@@ -214,13 +210,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       }
     }
 
-    // 再次确认仍处于 upgradeRequired 态，杜绝切租户成功后被误清退
     const latest = get();
     if (!latest.upgradeRequired) {
       return;
     }
 
-    // 没有原租户或恢复失败，退回租户选择态
     boundExtensionRegistry.setScope(null, null);
     set({
       upgradeRequired: false,
@@ -378,7 +372,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       setAccessToken(r.accessToken);
       const sid = get().sessionId || generateSessionId();
 
-      // 同步建立有效租户作用域
       boundExtensionRegistry.setScope(sid, r.tenant?.id || tenantId);
 
       set({
@@ -421,7 +414,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       return;
     }
 
-    // 1. 切换在途同步失效旧租户注册作用域，清退动态资源并阻断在途脏写
     boundExtensionRegistry.invalidateDynamicScope();
 
     set({
@@ -440,7 +432,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       setAccessToken(r.accessToken);
       const sid = get().sessionId || generateSessionId();
 
-      // 2. 成功后先建立新会话与租户作用域，再发布已认证状态，杜绝消费旧资源
       boundExtensionRegistry.setScope(sid, r.tenant?.id || tenantId);
 
       set({
@@ -524,7 +515,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   async logout() {
-    // 登出起点同步失效扩展作用域与全部前端能力实例（立即关窗、abort 在途查询、回收 WC 绑定），严禁等到 HTTP 结算后才清理
     boundExtensionRegistry.setScope(null, null);
     try {
       await runSessionTransition('logout', () => apiPost('/auth/logout'));

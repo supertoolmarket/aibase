@@ -1,7 +1,7 @@
 {
   "name": "@stm/admin-common",
   "version": "0.1.0",
-  "description": "Admin 2.0 公共类型定义、SPI扩展点与统一契约",
+  "description": "Shared contracts, DTOs, SPI interfaces, and exceptions for AIBase",
   "private": true,
   "type": "module",
   "main": "./dist/index.cjs",

@@ -29,7 +29,7 @@ export class ApiKeyCleanupJobHandler implements AdminPluginJobHandler {
   }
 
   async execute(ctx?: AdminPluginJobExecutionContext): Promise<AdminPluginJobExecutionResult> {
-    const retentionHours = 2; // 默认保留 2 小时
+    const retentionHours = 2;
 
     this.logger.log(`开始执行 API Key 超期清理作业 retentionHours=${retentionHours}`);
 
@@ -53,7 +53,6 @@ export class ApiKeyCleanupJobHandler implements AdminPluginJobHandler {
       };
     } catch (err: any) {
       this.logger.error(`API Key 超期清理作业执行失败: ${err?.message}`, err?.stack);
-      // 抛出错误以供调度器重试，严禁掩盖为 INVALIDATED (Finding 6)
       throw err;
     }
   }

@@ -337,7 +337,6 @@ describe('M4-05 租户菜单布局、DataScope 与字段三态权限', () => {
         (err) => err.code === 'FORBIDDEN' && err.httpStatus === 403,
       );
 
-      // updateMember 当 field:member:name 为 readonly 时忽略 dto.name，传给 SQL 的 $1 为 null
       const executedSqls = [];
       const mockPool = {
         connect: async () => ({

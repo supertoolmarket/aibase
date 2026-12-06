@@ -1,20 +1,4 @@
 #!/usr/bin/env node
-/**
- * admin2/packages/core/scripts/verify-admin2-schema.mjs
- *
- * Admin 2.0 专属 DDL 校验脚本：
- * 权威 DDL (admin2/packages/core/database/schema.sql) vs 实库 (admin2_dev)
- *
- * 校验内容（全量元数据深度比对）：
- *   1. 表集合：schema.sql 里的表 vs 库里的表（缺表 / 多余表）
- *   2. 列定义：每列的字段名、数据类型（text/varchar/bool/timestamptz/jsonb）、是否必填 (NOT NULL)
- *   3. 主键约束 (PRIMARY KEY)：每张表的主键定义是否一致
- *   4. 唯一约束与唯一索引 (UNIQUE / UNIQUE INDEX)：单列、复合唯一约束及显式唯一索引是否落在库上
- *   5. 外键约束 (FOREIGN KEY)：单列及跨租户复合外键、ON DELETE / ON UPDATE 级联动作是否 100% 吻合一致
- *   6. 中文注释：COMMENT ON TABLE / COLUMN 是否 100% 落在库上
- *
- * 退出码：0=全量一致；1=有差异
- */
 import pg from 'pg';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -101,7 +85,6 @@ export function parseSchemaSql(sql) {
     }
   }
 
-  // Parse CREATE UNIQUE INDEX (支持过滤条件 WHERE)
   for (const m of sql.matchAll(/CREATE\s+UNIQUE\s+INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?"?(\w+)"?\s+ON\s+"?(\w+)"?(?:\s+USING\s+\w+)?\s*\(([^)]+)\)(?:\s+WHERE\s+([^;]+))?/gi)) {
     const indexName = m[1];
     const tbl = m[2];
@@ -109,7 +92,6 @@ export function parseSchemaSql(sql) {
     const predicate = m[4] ? m[4].trim().replace(/\s+/g, ' ') : null;
     if (!tables[tbl]) tables[tbl] = { cols: {}, pks: [], uniques: [], uniqueIndexes: [], fks: [] };
     tables[tbl].uniqueIndexes.push({ name: indexName, cols, predicate });
-    // 只有无条件谓词的完整索引才可作为完整唯一约束
     if (!predicate && !tables[tbl].uniques.includes(cols)) {
       tables[tbl].uniques.push(cols);
     }
@@ -196,7 +178,6 @@ async function loadDbState(client) {
       cols: r.cols.split(',').map((s) => s.trim().replace(/"/g, '')).sort().join(','),
     }));
 
-    // 只有有效且无条件谓词的完整索引才合并为完整唯一约束
     for (const ui of uniqueIndexes) {
       if (ui.isValid && !ui.predicate && !uniques.includes(ui.cols)) {
         uniques.push(ui.cols);

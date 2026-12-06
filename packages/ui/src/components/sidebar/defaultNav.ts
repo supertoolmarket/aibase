@@ -1,9 +1,5 @@
 import type { NavMenuItem } from './filterMenuByPermissions.js';
 
-/**
- * 经典主干预设顶层大区（工作空间 / 协同审批 / 流程中台 / 系统管理）
- * 仅用于 buildMergedNavTree 挂载骨架；当某个大区下无任何叶子时会被 filterMenuByPermissions 自动剔除。
- */
 export const STANDARD_SECTION_PRESETS: NavMenuItem[] = [
   {
     code: 'workspace',
@@ -66,9 +62,6 @@ export const STANDARD_SECTION_PRESETS: NavMenuItem[] = [
   },
 ];
 
-/**
- * Admin 2.0 微内核内置基础导航菜单配置（纯净内核契约：顶层工作台与系统管理）
- */
 export const DEFAULT_CORE_NAV_ITEMS: NavMenuItem[] = [
   {
     code: 'workbench',
@@ -201,9 +194,6 @@ export const DEFAULT_CORE_NAV_ITEMS: NavMenuItem[] = [
   },
 ];
 
-/**
- * 递归扁平化菜单树中所有节点，传递父级 code 确保核心子菜单继承 parentCode
- */
 function flattenNavTree(nodes: NavMenuItem[], parentCode?: string): NavMenuItem[] {
   const result: NavMenuItem[] = [];
   for (const n of nodes) {
@@ -216,15 +206,10 @@ function flattenNavTree(nodes: NavMenuItem[], parentCode?: string): NavMenuItem[
   return result;
 }
 
-/**
- * 合并内核默认菜单树与插件动态/静态扩展菜单
- * 建立整树统一 code 索引，支持与声明顺序无关的 parentCode 层级挂载、整树全局去重与递归排序
- */
 export function buildMergedNavTree(
   coreItems: NavMenuItem[] = DEFAULT_CORE_NAV_ITEMS,
   customItems: NavMenuItem[] = [],
 ): NavMenuItem[] {
-  // 1. 扁平化提取核心菜单与扩展项全部节点（自动注入预设顶层大区容器）
   const allCoreNodes = flattenNavTree([...STANDARD_SECTION_PRESETS, ...coreItems]);
   const nodeMap = new Map<string, NavMenuItem>();
 
@@ -234,17 +219,14 @@ export function buildMergedNavTree(
     }
   }
 
-  // 若工作台尚未显式声明 parentCode，则归位到「工作空间」大区
   const wb = nodeMap.get('workbench');
   if (wb && !wb.parentCode) {
     nodeMap.set('workbench', { ...wb, parentCode: 'workspace' });
   }
-  // 将成员管理归入「组织管理」子目录，与部门管理、用户组同组呈现
   const sysMembers = nodeMap.get('system_members');
   if (sysMembers && (!sysMembers.parentCode || sysMembers.parentCode === 'system')) {
     nodeMap.set('system_members', { ...sysMembers, parentCode: 'org', order: 10 });
   }
-  // 角色权限与会话管理默认归入「安全权限」
   const sysRoles = nodeMap.get('system_roles');
   if (sysRoles && (!sysRoles.parentCode || sysRoles.parentCode === 'system')) {
     nodeMap.set('system_roles', { ...sysRoles, parentCode: 'sys-security', order: 10 });
@@ -253,7 +235,6 @@ export function buildMergedNavTree(
   if (sysSessions && (!sysSessions.parentCode || sysSessions.parentCode === 'system')) {
     nodeMap.set('system_sessions', { ...sysSessions, parentCode: 'sys-security', order: 20 });
   }
-  // 租户设置、菜单管理与系统设置默认归入「系统配置」
   const sysSettings = nodeMap.get('system_settings');
   if (sysSettings && (!sysSettings.parentCode || sysSettings.parentCode === 'system')) {
     nodeMap.set('system_settings', { ...sysSettings, parentCode: 'sys-config', order: 10 });
@@ -266,7 +247,6 @@ export function buildMergedNavTree(
   if (sysPlatformSettings && (!sysPlatformSettings.parentCode || sysPlatformSettings.parentCode === 'system')) {
     nodeMap.set('system_platform_settings', { ...sysPlatformSettings, parentCode: 'sys-config', order: 30 });
   }
-  // 审批中心平滑归入「工作空间」，确保协同审批整齐合拢
   const approvalCenter = nodeMap.get('approval-center');
   if (approvalCenter) {
     nodeMap.set('approval-center', { ...approvalCenter, parentCode: 'workspace', order: 20 });
@@ -283,7 +263,6 @@ export function buildMergedNavTree(
     }
   }
 
-  // 2. 建立拓扑关联（与注册输入顺序无关，支持任意深度的 parentCode）
   const rootItems: NavMenuItem[] = [];
   const parentChildrenMap = new Map<string, NavMenuItem[]>();
 
@@ -297,7 +276,6 @@ export function buildMergedNavTree(
     }
   }
 
-  // 3. 递归挂载子级并排序
   function attachChildrenAndSort(nodes: NavMenuItem[]): NavMenuItem[] {
     nodes.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
     for (const n of nodes) {

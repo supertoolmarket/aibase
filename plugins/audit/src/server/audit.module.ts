@@ -63,7 +63,6 @@ export async function createAuditDatabasePool(): Promise<pg.Pool> {
       throw new Error(`AUDIT_RUNTIME_ROLE_MISMATCH: 业务连接角色 (${row.rolname}) 与预期 (${appUser}) 不一致`);
     }
 
-    // 校验业务角色严禁直接或间接继承调度角色，且严禁具备清理函数执行权
     const inheritCheck = await client.query(`
       SELECT 
         EXISTS (
@@ -117,7 +116,6 @@ export async function createAuditSchedulerDatabasePool(): Promise<pg.Pool> {
       throw new Error(`AUDIT_SCHEDULER_ROLE_MISMATCH: 调度连接角色 (${row.rolname}) 与预期 (${schedulerUser}) 不一致`);
     }
 
-    // 校验调度角色严禁继承业务角色
     const reverseCheck = await client.query(`
       SELECT 
         EXISTS (
@@ -155,7 +153,6 @@ export async function createAuditSchedulerDatabasePool(): Promise<pg.Pool> {
     AuditRetentionJobHandler,
     AuditLogInterceptor,
     AuditExceptionFilter,
-    // 注册全局业务写操作请求拦截器
     {
       provide: APP_INTERCEPTOR,
       useClass: AuditLogInterceptor,
@@ -183,7 +180,6 @@ export class AuditModule implements OnModuleInit, OnApplicationShutdown {
   ) {}
 
   onModuleInit() {
-    // 接入当前应用实例的异常监听注册表，保持单一响应出口同时捕获 401/403 安全事件，杜绝跨应用实例静态污染
     if (this.listenerRegistry) {
       this.unregisterExceptionListener = this.listenerRegistry.register(
         (exception: unknown, host: ArgumentsHost) => {

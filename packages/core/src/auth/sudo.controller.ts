@@ -24,9 +24,6 @@ class DecideSudoRequestDto {
   comment?: string;
 }
 
-/**
- * Sudo 提权端点（仅平台运营）。
- */
 @UseGuards(JwtAuthGuard, PlatformOperatorGuard)
 @Controller('auth/sudo')
 export class SudoController {

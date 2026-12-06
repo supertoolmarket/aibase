@@ -42,11 +42,9 @@ export const ApiKeyManagePage: React.FC = () => {
     [t],
   );
 
-  // 字典分类状态（动态探活）
   const [dictCategories, setDictCategories] = useState<Array<{ value: string; label: string }> | null>(null);
   const categories = dictCategories ?? staticCategories;
 
-  // 创建应用弹窗
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [createForm, setCreateForm] = useState({
     name: '',
@@ -59,17 +57,14 @@ export const ApiKeyManagePage: React.FC = () => {
   const [createError, setCreateError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
-  // 凭证单次揭示弹窗
   const [secretReveal, setSecretReveal] = useState<{ appId: string; appSecret: string; title: string } | null>(null);
   const [copied, setCopied] = useState(false);
 
-  // 密钥列表与轮转弹窗
   const [keysModalApp, setKeysModalApp] = useState<ApiAppMeta | null>(null);
   const [keys, setKeys] = useState<ApiKeyMeta[]>([]);
   const [keysLoading, setKeysLoading] = useState(false);
   const [keysError, setKeysError] = useState<string | null>(null);
 
-  // 编辑应用弹窗
   const [editApp, setEditApp] = useState<ApiAppMeta | null>(null);
   const [editForm, setEditForm] = useState({
     name: '',
@@ -83,7 +78,6 @@ export const ApiKeyManagePage: React.FC = () => {
   const [editError, setEditError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
 
-  // 1. 动态探活数据字典（落实 Finding 13 & 方案第六章 & Codex Finding 7）
   const [categoryDisabled, setCategoryDisabled] = useState(false);
   const [dictError, setDictError] = useState<string | null>(null);
 
@@ -93,12 +87,10 @@ export const ApiKeyManagePage: React.FC = () => {
       const probeRes = await apiGet<any>('/dict/types/active/api_app_category');
       if (probeRes?.exists) {
         if (!probeRes.isEnabled) {
-          // 字典已停用，禁用分类并置空可选列表
           setCategoryDisabled(true);
           setDictCategories([]);
           return;
         }
-        // 字典已启用，通过通用消费端点获取条目
         setCategoryDisabled(false);
         const consumeRes = await apiGet<any>('/dict/consume/api_app_category');
         const rawItems: any[] = Array.isArray(consumeRes) ? consumeRes : [];
@@ -110,17 +102,14 @@ export const ApiKeyManagePage: React.FC = () => {
         );
         return;
       }
-      // 字典类型不存在，降级为静态分类
       setCategoryDisabled(false);
       setDictCategories(null);
     } catch (err: any) {
       const status = err.status || err.code;
       if (status === 404 || status === 'NOT_FOUND') {
-        // 404 或未装配 dict 插件时优雅降级为静态分类
         setCategoryDisabled(false);
         setDictCategories(null);
       } else {
-        // 区分 404 与网络/500 错误：网络或 500 服务端异常暴露错误，不静默伪装成静态分类
         setDictError(err.message);
       }
     }
@@ -184,7 +173,6 @@ export const ApiKeyManagePage: React.FC = () => {
       });
       fetchApps();
 
-      // 单次揭示生成的明文密钥
       setSecretReveal({
         appId: res.appId,
         appSecret: res.appSecret,
@@ -307,7 +295,6 @@ export const ApiKeyManagePage: React.FC = () => {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  // 数据表格列定义（编码先行：第一列固定为 appId ClientId）
   const columns: DataTableColumn<ApiAppMeta>[] = useMemo(
     () => [
       {

@@ -1,9 +1,9 @@
 /* ============================================
-   Tailwind CSS v4 主题变量 (shadcn/ui New York 精品级系统)
+   Tailwind CSS v4 Theme Variables (shadcn/ui New York)
    ============================================ */
 
 @theme {
-  /* ── 基础色板 (neutral / zinc) ── */
+  /* ── Base palette (neutral / zinc) ── */
   --color-background: hsl(0 0% 100%);
   --color-foreground: hsl(240 10% 3.9%);
 
@@ -13,35 +13,35 @@
   --color-popover: hsl(0 0% 100%);
   --color-popover-foreground: hsl(240 10% 3.9%);
 
-  /* ── 主色 (默认 Zinc 黑白) ── */
+  /* ── Primary (default Zinc) ── */
   --color-primary: hsl(240 5.9% 10%);
   --color-primary-foreground: hsl(0 0% 98%);
   --color-primary-border: hsl(240 5.9% 15%);
 
-  /* ── 次要色 ── */
+  /* ── Secondary ── */
   --color-secondary: hsl(240 4.8% 95.9%);
   --color-secondary-foreground: hsl(240 5.9% 10%);
   --color-secondary-border: hsl(240 5.9% 90%);
 
-  /* ── 柔和背景 ── */
+  /* ── Muted ── */
   --color-muted: hsl(240 4.8% 95.9%);
   --color-muted-foreground: hsl(240 3.8% 46.1%);
 
-  /* ── 强调色 ── */
+  /* ── Accent ── */
   --color-accent: hsl(240 4.8% 94%);
   --color-accent-foreground: hsl(240 5.9% 10%);
 
-  /* ── 破坏色 (red) ── */
+  /* ── Destructive (red) ── */
   --color-destructive: hsl(0 84.2% 60.2%);
   --color-destructive-foreground: hsl(0 0% 98%);
   --color-destructive-border: hsl(0 84.2% 55%);
 
-  /* ── 边框 & 输入 ── */
+  /* ── Border & Input ── */
   --color-border: hsl(240 5.9% 90%);
   --color-input: hsl(240 5.9% 90%);
   --color-ring: hsl(240 5.9% 10%);
 
-  /* ── 圆角半径（默认方正克制 0.3rem，支持动态注入） ── */
+  /* ── Radius (default 0.3rem, supports dynamic injection) ── */
   --radius: 0.3rem;
   --radius-sm: calc(var(--radius) - 2px);
   --radius-md: calc(var(--radius) - 1px);
@@ -49,7 +49,7 @@
   --radius-xl: calc(var(--radius) + 2px);
   --radius-2xl: calc(var(--radius) + 4px);
 
-  /* ── 侧边栏（精细微差色，打造 shadcn Inset 质感） ── */
+  /* ── Sidebar (subtle contrast for shadcn Inset) ── */
   --color-sidebar: hsl(0 0% 98%);
   --color-sidebar-background: hsl(0 0% 98%);
   --color-sidebar-foreground: hsl(240 5.3% 26.1%);
@@ -60,7 +60,7 @@
   --color-sidebar-border: hsl(240 5.9% 90%);
   --color-sidebar-ring: var(--color-ring);
 
-  /* ── 图表色板 ── */
+  /* ── Chart palette ── */
   --color-chart-1: hsl(12 76% 61%);
   --color-chart-2: hsl(173 58% 39%);
   --color-chart-3: hsl(197 37% 24%);
@@ -68,7 +68,7 @@
   --color-chart-5: hsl(27 87% 67%);
 }
 
-/* ── 暗色主题（深邃沉浸质感） ── */
+/* ── Dark theme ── */
 .dark {
   --color-background: hsl(240 10% 4%);
   --color-foreground: hsl(0 0% 98%);
@@ -101,7 +101,7 @@
   --color-input: hsl(240 3.7% 16%);
   --color-ring: hsl(240 4.9% 83.9%);
 
-  /* ── 暗色侧边栏 ── */
+  /* ── Dark sidebar ── */
   --color-sidebar: hsl(240 5.9% 6%);
   --color-sidebar-background: hsl(240 5.9% 6%);
   --color-sidebar-foreground: hsl(240 4.8% 85%);
@@ -120,10 +120,10 @@
 }
 
 /* =========================================================================
-   shadcn 官方色彩主题预设体系
+   shadcn Official Color Theme Presets
    ========================================================================= */
 
-/* ── 1. Blue (商务深蓝) ── */
+/* ── 1. Blue ── */
 [data-theme="blue"] {
   --color-primary: hsl(221.2 83.2% 53.3%);
   --color-primary-foreground: hsl(210 40% 98%);
@@ -141,7 +141,7 @@
   --color-sidebar-primary-foreground: hsl(222.2 47.4% 11.2%);
 }
 
-/* ── 2. Violet (优雅暗紫) ── */
+/* ── 2. Violet ── */
 [data-theme="violet"] {
   --color-primary: hsl(262.1 83.3% 57.8%);
   --color-primary-foreground: hsl(210 40% 98%);
@@ -159,7 +159,7 @@
   --color-sidebar-primary-foreground: hsl(210 40% 98%);
 }
 
-/* ── 3. Rose (现代玫瑰) ── */
+/* ── 3. Rose ── */
 [data-theme="rose"] {
   --color-primary: hsl(346.8 77.2% 49.8%);
   --color-primary-foreground: hsl(355.7 100% 97.3%);
@@ -177,7 +177,7 @@
   --color-sidebar-primary-foreground: hsl(355.7 100% 97.3%);
 }
 
-/* ── 4. Orange (活力暖橙) ── */
+/* ── 4. Orange ── */
 [data-theme="orange"] {
   --color-primary: hsl(24.6 95% 53.1%);
   --color-primary-foreground: hsl(60 9.1% 97.8%);
@@ -195,7 +195,7 @@
   --color-sidebar-primary-foreground: hsl(60 9.1% 97.8%);
 }
 
-/* ── 5. Green (清新墨绿) ── */
+/* ── 5. Green ── */
 [data-theme="green"] {
   --color-primary: hsl(142.1 76.2% 36.3%);
   --color-primary-foreground: hsl(355.7 100% 97.3%);
@@ -213,7 +213,7 @@
   --color-sidebar-primary-foreground: hsl(144.9 80.4% 10%);
 }
 
-/* ── 6. Slate (冷灰质感) ── */
+/* ── 6. Slate ── */
 [data-theme="slate"] {
   --color-primary: hsl(222.2 47.4% 11.2%);
   --color-primary-foreground: hsl(210 40% 98%);
@@ -231,7 +231,7 @@
   --color-sidebar-primary-foreground: hsl(222.2 47.4% 11.2%);
 }
 
-/* ── 7. Stone (暖灰石质) ── */
+/* ── 7. Stone ── */
 [data-theme="stone"] {
   --color-primary: hsl(24 9.8% 10%);
   --color-primary-foreground: hsl(60 9.1% 97.8%);
@@ -249,7 +249,7 @@
   --color-sidebar-primary-foreground: hsl(24 9.8% 10%);
 }
 
-/* ── 8. Amber (琥珀金黄) ── */
+/* ── 8. Amber ── */
 [data-theme="amber"] {
   --color-primary: hsl(37.7 92.1% 50.2%);
   --color-primary-foreground: hsl(24 9.8% 10%);
@@ -267,7 +267,7 @@
   --color-sidebar-primary-foreground: hsl(24 9.8% 10%);
 }
 
-/* 基础样式与重置 */
+/* Base styles and reset */
 * {
   border-color: var(--color-border);
 }

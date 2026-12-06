@@ -33,10 +33,6 @@ export interface SessionListItem {
   isMine: boolean;
 }
 
-/**
- * 会话治理服务（列表 / 我的设备 / 强制踢出）。
- * admin_sessions 无强制 RLS 租户列约束，授权边界前置在应用层（按 current_tenant_id 隔离）。
- */
 @Injectable()
 export class SessionAdminService {
   private readonly auditSink: AuditSinkSPI;
@@ -49,7 +45,6 @@ export class SessionAdminService {
     this.auditSink = audit || new NoopAuditSink();
   }
 
-  /** 会话列表（平台运营跨租户可按租户筛；租户管理员限本租户 current_tenant_id） */
   async list(ctx: RequestContext, q: ListSessionsDto): Promise<{ items: SessionListItem[]; total: number }> {
     const page = q.page ?? 1;
     const pageSize = q.pageSize ?? 20;
@@ -75,29 +70,24 @@ export class SessionAdminService {
     return this.query(ctx, conds, page, pageSize);
   }
 
-  /** 我的设备：本人全部会话（免管理权限点） */
   async listMine(ctx: RequestContext, page = 1, pageSize = 50): Promise<{ items: SessionListItem[]; total: number }> {
     return this.query(ctx, [eq(sessions.accountId, ctx.accountId)], page, pageSize);
   }
 
-  /** 强制踢出会话：授权边界 → 吊销与实时推送 → 审计日志 */
   async kick(ctx: RequestContext, sessionId: string, reason?: string): Promise<{ ok: true }> {
     const target = await this.sessions.findByIdGlobal(sessionId);
     if (!target) {
       throw new BusinessException('NOT_FOUND', `会话不存在: ${sessionId}`, 404);
     }
-    // 不可踢自己当前会话
     if (ctx.sessionId && ctx.sessionId === sessionId) {
       throw new BusinessException('BAD_REQUEST', '不能踢出当前会话，请使用登出', 400);
     }
-    // 授权边界：平台运营任意；租户管理员仅本租户会话（且必须具备非空租户上下文）
     if (!ctx.isPlatformOperator && (!ctx.tenantId || target.currentTenantId !== ctx.tenantId)) {
       throw new BusinessException('FORBIDDEN', '无权踢出其他租户的会话', 403);
     }
     return this.executeRevoke(ctx, sessionId, 'admin_kick', 'SESSION_KICKED', reason);
   }
 
-  /** 吊销本人其他设备会话（仅限本人非当前会话，无需管理权限点） */
   async revokeMine(ctx: RequestContext, sessionId: string, reason?: string): Promise<{ ok: true }> {
     const target = await this.sessions.findByIdGlobal(sessionId);
     if (!target) {
@@ -120,7 +110,7 @@ export class SessionAdminService {
     reason?: string,
   ): Promise<{ ok: true }> {
     const revoked = await this.sessions.revokeByAdmin(sessionId, revokeCode, ctx.accountId);
-    if (!revoked) return { ok: true }; // 已被吊销，幂等
+    if (!revoked) return { ok: true };
 
     await this.auditSink.logOperation({
       action: auditAction,
@@ -142,7 +132,6 @@ export class SessionAdminService {
     return { ok: true };
   }
 
-  /** 授权边界条件：平台运营（可选租户筛）/ 租户管理员（限本租户 current_tenant_id） */
   private boundaryConds(ctx: RequestContext, tenantFilter?: string) {
     if (ctx.isPlatformOperator) {
       return tenantFilter ? [eq(sessions.currentTenantId, tenantFilter)] : [];

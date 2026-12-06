@@ -18,33 +18,19 @@ export interface MemberOption {
 }
 
 export interface MemberSelectProps {
-  /** 已选成员 ID（单选为 string，多选为 string[]） */
   value?: string[] | string;
-  /** 选中值变化回调 */
   onChange?: (value: any, selectedOptions: MemberOption[]) => void;
-  /** 选中成员时的即时单次回调 */
   onSelectMember?: (member: MemberOption) => void;
-  /** 未选择时的占位文本 */
   placeholder?: string;
-  /** 是否禁用 */
   disabled?: boolean;
-  /** 是否只读 */
   readOnly?: boolean;
-  /** 样式类名 */
   className?: string;
-  /** 是否支持多选，默认 false */
   multiple?: boolean;
-  /** 是否支持一键清空（默认 true） */
   allowClear?: boolean;
-  /** 是否包含已停用/已离职成员（交接等治理场景使用） */
   includeDisabled?: boolean;
-  /** 排除不可选的成员 ID 列表（如已在当前群组的成员） */
   excludeIds?: string[];
-  /** 预置静态候选成员列表（若提供则优先本地过滤） */
   staticMembers?: MemberOption[];
-  /** 初始或回显已选成员元信息（解决异步按 ID 回显显示名称） */
   initialOptions?: MemberOption[];
-  /** 是否展示从组织架构树按部门选人的按钮（默认 true） */
   showTreeModal?: boolean;
 }
 
@@ -85,7 +71,6 @@ export function MemberSelect({
     return initMap;
   });
 
-  // 当外部传入新的 initialOptions 时同步补充到 selectedMap
   useEffect(() => {
     if (initialOptions && Array.isArray(initialOptions) && initialOptions.length > 0) {
       setSelectedMap((prev) => {
@@ -116,7 +101,6 @@ export function MemberSelect({
     return [];
   }, [value]);
 
-  // 分批流式获取候选成员（默认每批 20 人，避免万人级数据一次性渲染引发浏览器卡顿）
   const fetchMembers = useCallback(
     async (searchKey: string, pageNum: number, append: boolean) => {
       if (staticMembers) {
@@ -187,7 +171,6 @@ export function MemberSelect({
     return () => clearTimeout(timer);
   }, [open, fetchMembers, keyword]);
 
-  // 滚动触底加载下一批 (Infinite Scroll Pagination)
   const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
     if (el.scrollHeight - el.scrollTop - el.clientHeight < 35) {
@@ -199,7 +182,6 @@ export function MemberSelect({
     }
   };
 
-  // 点击外部收起
   useEffect(() => {
     if (!open) return;
     const handleOutside = (e: MouseEvent | TouchEvent) => {

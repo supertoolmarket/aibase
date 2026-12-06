@@ -12,7 +12,6 @@ export class ApiKeyRateLimiterService {
   async checkRateLimit(
     tokenHash: string,
   ): Promise<{ allowed: boolean; currentCount: number; limit: number; tenantId?: string; appId?: string }> {
-    // 通过受控安全函数由权威 Token Hash 执行计数并校验，内部计算 UTC 窗口，规避调用方跨租户篡改限额与时间 (Finding 5)
     const res = await this.pool.query(
       `SELECT * FROM admin_fn_check_api_rate_limit($1);`,
       [tokenHash],

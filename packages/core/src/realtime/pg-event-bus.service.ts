@@ -4,9 +4,6 @@ import { KERNEL_PG_POOL } from '../database/kernel-tokens.js';
 import { RealtimeService } from './realtime.service.js';
 import { type IRealtimeEventBus, type RealtimeEvent, VALID_TARGET_TYPES } from './realtime.types.js';
 
-/**
- * 实时事件运行时严格强校验（发布与订阅共用，彻底杜绝畸形受众退化为广播）
- */
 export function validateRealtimeEvent(event: any): { valid: true; event: RealtimeEvent } | { valid: false; reason: string } {
   if (!event || typeof event !== 'object') {
     return { valid: false, reason: '事件对象为空或非对象' };
@@ -74,9 +71,6 @@ export class PgEventBusService implements IRealtimeEventBus, OnModuleInit, OnMod
     }
   }
 
-  /**
-   * 生产者发布轻量级失效事件 (Non-blocking, < 1024 bytes)
-   */
   async publish(event: RealtimeEvent): Promise<void> {
     const validation = validateRealtimeEvent(event);
     if (!validation.valid) {
@@ -150,7 +144,6 @@ export class PgEventBusService implements IRealtimeEventBus, OnModuleInit, OnMod
       }
       this.logger.log('PostgreSQL LISTEN admin2_realtime established successfully.');
 
-      // 若为断线重连恢复，广播兜底对账事件
       if (this.reconnectAttempts > 0) {
         this.logger.log('Listener reconnected after outage. Emitting realtime:resync to trigger full reconciliation.');
         this.realtimeService.dispatchAllActive({
@@ -189,7 +182,7 @@ export class PgEventBusService implements IRealtimeEventBus, OnModuleInit, OnMod
     }
 
     this.reconnectAttempts++;
-    const delay = Math.min(1000 * Math.pow(2, this.reconnectAttempts), 30000); // 指数退避，最高 30 秒
+    const delay = Math.min(1000 * Math.pow(2, this.reconnectAttempts), 30000);
     this.logger.log(`Scheduling PG listener reconnect attempt #${this.reconnectAttempts} in ${delay}ms...`);
 
     this.reconnectTimer = setTimeout(async () => {

@@ -8,22 +8,17 @@ interface AttemptRecord {
   lastAttemptAt: number;
 }
 
-/**
- * 登录认证与 MFA 频率限制及防暴力破解服务
- * 规则：连续 5 次失败锁定 15 分钟，成功登录立即清除计数；并接入 PostgreSQL 持久化 LoginThrottleService。
- */
 @Injectable()
 export class RateLimiterService {
   private readonly logger = new Logger(RateLimiterService.name);
   private readonly records = new Map<string, AttemptRecord>();
 
   private readonly maxFailures = parseInt(process.env.AUTH_MAX_FAILURES || '5', 10);
-  private readonly lockoutMs = parseInt(process.env.AUTH_LOCKOUT_SECONDS || '900', 10) * 1000; // 默认 15 分钟
-  private readonly windowMs = 30 * 60 * 1000; // 30 分钟计数窗口
+  private readonly lockoutMs = parseInt(process.env.AUTH_LOCKOUT_SECONDS || '900', 10) * 1000;
+  private readonly windowMs = 30 * 60 * 1000;
 
   constructor(@Optional() private readonly throttle?: LoginThrottleService) {}
 
-  /** 联合校验（DB 持久化防爆破优先；无 DB 时降级使用内存限流） */
   async checkLimitAsync(identifier: string, ip?: string | null): Promise<void> {
     if (this.throttle?.hasDb?.()) {
       await this.throttle.assertNotLocked(this.throttle.hashKey(identifier), ip);
@@ -35,7 +30,6 @@ export class RateLimiterService {
     }
   }
 
-  /** 联合记录失败（有 DB 时以 PG 为唯一真实来源；无 DB 时降级使用内存计数） */
   async recordFailureAsync(identifier: string, ip?: string | null, accountId?: string | null): Promise<void> {
     if (this.throttle?.hasDb?.()) {
       await this.throttle.recordFailure(this.throttle.hashKey(identifier), ip, accountId);
@@ -47,7 +41,6 @@ export class RateLimiterService {
     }
   }
 
-  /** 联合重置（清除内存计数 + PG 持久化成功重置） */
   async clearFailureAsync(identifier: string, ip?: string | null): Promise<void> {
     this.clearFailure(identifier, ip);
     if (this.throttle) {
@@ -55,7 +48,6 @@ export class RateLimiterService {
     }
   }
 
-  /** 检查是否被限流或锁定，超限直接阻断抛错 */
   checkLimit(identifier: string, ip?: string | null): void {
     const now = Date.now();
     this.cleanExpired(now);
@@ -79,7 +71,6 @@ export class RateLimiterService {
     }
   }
 
-  /** 记录一次认证失败 */
   recordFailure(identifier: string, ip?: string | null): void {
     const now = Date.now();
     const keys = [this.idKey(identifier)];
@@ -103,13 +94,11 @@ export class RateLimiterService {
     }
   }
 
-  /** 认证成功：立即重置计数 */
   clearFailure(identifier: string, ip?: string | null): void {
     this.records.delete(this.idKey(identifier));
     if (ip) this.records.delete(this.ipKey(ip));
   }
 
-  /** 手动解锁账号（同步清除内存计数 + 异步写入 PG 成功记录以重置 DB 锁定窗口） */
   async unlock(identifier: string): Promise<boolean> {
     const key = this.idKey(identifier);
     const existed = this.records.has(key);

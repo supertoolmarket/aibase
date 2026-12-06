@@ -14,7 +14,6 @@ import {
 export async function runSpiUnitTests() {
   console.log('[M0-UT] Running SPI Unit Tests (M0-UT-006 ~ M0-UT-012)...');
 
-  // M0-UT-006: 所有 SPI Token 的全局 Symbol 唯一性校验
   {
     assert.equal(typeof AUDIT_SINK_SPI, 'symbol');
     assert.equal(typeof ORG_CONTEXT_SPI, 'symbol');
@@ -32,7 +31,6 @@ export async function runSpiUnitTests() {
     console.log('    ✓ M0-UT-006 passed');
   }
 
-  // M0-UT-007: NoopAuditSink 默认空实现安全静默行为测试
   {
     const sink = new NoopAuditSink();
     await assert.doesNotReject(async () => {
@@ -51,7 +49,6 @@ export async function runSpiUnitTests() {
     console.log('    ✓ M0-UT-007 passed');
   }
 
-  // M0-UT-008: NoopOrgMembershipProvider 成员查组织默认返回空层级
   {
     const provider = new NoopOrgMembershipProvider();
     const hierarchy = await provider.loadMemberOrgHierarchy('u-1', 't-1');
@@ -64,7 +61,6 @@ export async function runSpiUnitTests() {
     console.log('    ✓ M0-UT-008 passed');
   }
 
-  // M0-UT-009: NoopOrgMembershipProvider 组织查成员反向解析返回空数组
   {
     const provider = new NoopOrgMembershipProvider();
     const deptMembers = await provider.resolveMemberIdsByDepts(['d-1'], 't-1');
@@ -74,7 +70,6 @@ export async function runSpiUnitTests() {
     console.log('    ✓ M0-UT-009 passed');
   }
 
-  // M0-UT-010: StorageProviderSPI 接口完整性与参数结构校验
   {
     class MockStorage {
       async upload(file, ctx) {
@@ -108,7 +103,6 @@ export async function runSpiUnitTests() {
     console.log('    ✓ M0-UT-010 passed');
   }
 
-  // M0-UT-011: NoopStorageProvider 全 6 大方法统一严格业务阻断测试
   {
     const storage = new NoopStorageProvider();
     const methods = [
@@ -131,7 +125,6 @@ export async function runSpiUnitTests() {
     console.log('    ✓ M0-UT-011 passed');
   }
 
-  // M0-UT-012: MessageChannelSPI 标准通道发送参数校验及未配置通道阻断回执
   {
     const channel = new NoopMessageChannel();
     const res = await channel.sendMessage({
@@ -147,7 +140,6 @@ export async function runSpiUnitTests() {
     console.log('    ✓ M0-UT-012 passed');
   }
 
-  // M0-UT-012B: isNoopSpi 守卫与 NoopOrgMembershipProvider 完整方法集与 SUDO_APPROVAL_SPI 测试
   {
     const { isNoopSpi, SUDO_APPROVAL_SPI } = await import('../../dist/spi/index.js');
     assert.equal(isNoopSpi(null), false);

@@ -8,11 +8,7 @@ import type {
 } from '@stm/admin-common';
 import { NoopStorageProvider, NoopOrgMembershipProvider, NoopMessageChannel, isNoopSpi } from '@stm/admin-common';
 
-/** 组织角色解析器微内核 SPI 契约（独立负责 RBAC 正向权限继承） */
 export interface OrgRoleResolverSPI {
-  /**
-   * 解析指定成员在指定租户下的额外角色 ID 列表（包含用户组与部门祖先路径继承）
-   */
   resolveAdditionalRoleIds(memberId: string, tenantId: string): Promise<string[]>;
 }
 
@@ -46,10 +42,6 @@ export class KernelSpiRegistry {
     this.#orgContext = provider;
   }
 
-  /**
-   * 显式区分未装配（返回 undefined）与已装配但查询返回空结果 []。
-   * 若仅注册了 NoopOrgMembershipProvider，同样视为未装配。
-   */
   getOrgContext(): OrgContextSPI | undefined {
     if (!this.#orgContext || isNoopSpi(this.#orgContext) || this.#orgContext instanceof NoopOrgMembershipProvider) {
       return undefined;

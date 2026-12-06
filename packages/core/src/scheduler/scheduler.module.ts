@@ -22,7 +22,6 @@ export interface PlatformSchedulerModuleOptions {
 @Module({})
 export class PlatformSchedulerModule {
   public static forRoot(options: PlatformSchedulerModuleOptions = {}): DynamicModule {
-    // 强制使用受限运行账号连接池，绝不将内核特权连接池传入全局调度服务
     const isInternalPool = !options.schedulerPool;
     const restrictedPool =
       options.schedulerPool ||

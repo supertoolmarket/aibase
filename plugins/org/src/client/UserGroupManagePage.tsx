@@ -57,17 +57,14 @@ export function UserGroupManagePage() {
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'disabled'>('all');
   const [selectedGroup, setSelectedGroup] = useState<UserGroupItem | null>(null);
 
-  // 分页状态
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  // 弹窗状态
   const [editOpen, setEditOpen] = useState(false);
   const [isNew, setIsNew] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
   const [rolesOpen, setRolesOpen] = useState(false);
 
-  // 表单数据 (业务编码先行!)
   const [formData, setFormData] = useState({
     code: '',
     name: '',
@@ -75,7 +72,6 @@ export function UserGroupManagePage() {
     isActive: true,
   });
 
-  // 成员与角色状态
   const [groupMembers, setGroupMembers] = useState<GroupMemberItem[]>([]);
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
   const [membersLoading, setMembersLoading] = useState(false);
@@ -87,7 +83,6 @@ export function UserGroupManagePage() {
   const [roleSearch, setRoleSearch] = useState('');
   const [savingRoles, setSavingRoles] = useState(false);
 
-  // 弹窗内报错 (系统铁律 4: Modal 内聚 Alert)
   const [modalAlert, setModalAlert] = useState<{ variant: 'destructive' | 'warning'; message: string } | null>(null);
 
   const fetchGroups = useCallback(async () => {
@@ -139,7 +134,6 @@ export function UserGroupManagePage() {
     setPage(1);
   }, []);
 
-  // 新建/编辑操作
   const handleOpenCreate = () => {
     setIsNew(true);
     setFormData({ code: '', name: '', description: '', isActive: true });
@@ -201,7 +195,6 @@ export function UserGroupManagePage() {
     }
   };
 
-  // 成员维护
   const handleOpenMembers = async (group: UserGroupItem) => {
     setSelectedGroup(group);
     setModalAlert(null);
@@ -228,7 +221,6 @@ export function UserGroupManagePage() {
         ),
       );
       setSelectedMemberIds([]);
-      // 重新拉取最新组成员
       const memRes = await apiGet<GroupMemberItem[]>(`/org/groups/${selectedGroup!.id}/members`);
       setGroupMembers(Array.isArray(memRes) ? memRes : []);
       fetchGroups();
@@ -249,7 +241,6 @@ export function UserGroupManagePage() {
     }
   };
 
-  // 角色分配
   const handleOpenRoles = async (group: UserGroupItem) => {
     setSelectedGroup(group);
     setModalAlert(null);

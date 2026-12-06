@@ -1,9 +1,5 @@
 import { ComplianceTier, type ComplianceConfig } from './compliance.config.js';
 
-/**
- * 三级合规预置配置。
- * 设计依据：docs/v0.02/05-compliance-tiers.md §3.2。
- */
 export const COMPLIANCE_PRESETS: Record<ComplianceTier, ComplianceConfig> = {
   [ComplianceTier.BASIC]: {
     tier: ComplianceTier.BASIC,

@@ -29,7 +29,6 @@ export interface MessageSendResult {
 }
 
 export interface MessageChannelSPI {
-  /** 发送跨渠道消息 */
   sendMessage(payload: MessagePayload): Promise<MessageSendResult>;
 }
 

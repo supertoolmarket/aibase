@@ -30,9 +30,6 @@ interface ActiveSecurityTransactionRecord {
   isActive: boolean;
 }
 
-/**
- * 签发受控后台 Worker 能力凭证（基于微内核私有上下文密钥）
- */
 export function issueWorkerCapability(
   workerId: string,
   tenantId: string,
@@ -55,9 +52,6 @@ export function issueWorkerCapability(
   };
 }
 
-/**
- * 校验后台 Worker 能力凭证合法性（防伪造、过期、越权）
- */
 export function verifyWorkerCapability(
   capability: WorkerCapability,
   targetTenantId: string,
@@ -101,14 +95,6 @@ export interface SqlToken {
   raw?: string;
 }
 
-/**
- * 遵循 PostgreSQL 官方词法规则的高精度单遍 SQL 分词器：
- * 1. 自动过滤空白字符与单行注释 (--) 以及支持嵌套的块级注释 (/* ... *\/)；
- * 2. 识别并提取标准双引号标识符 ("...")，保留完整标识符语义；
- * 3. 识别并精确解码 Unicode 转义标识符 (U&"..." [ [空白/注释] UESCAPE 'c' ]) 与字符串；
- * 4. 识别标准字符串 ('...')、E-string 转义字符串 (E'...')、位串 (B'...') 与 Dollar-quoted 字符串 ($$...$$)；
- * 5. 将分号 (;)、圆括号 (())、关键字/未加引号单词 (WORD) 结构化分离，彻底避免正则误判。
- */
 export function tokenizeSql(sql: string): SqlToken[] {
   const tokens: SqlToken[] = [];
   let i = 0;
@@ -119,20 +105,17 @@ export function tokenizeSql(sql: string): SqlToken[] {
       const ch = sql[i];
       const next = sql[i + 1];
 
-      // 1. 空白字符
       if (/\s/.test(ch)) {
         i++;
         continue;
       }
 
-      // 2. 单行注释 --
       if (ch === '-' && next === '-') {
         i += 2;
         while (i < len && sql[i] !== '\n' && sql[i] !== '\r') i++;
         continue;
       }
 
-      // 3. 块注释 /* ... */ (支持嵌套)
       if (ch === '/' && next === '*') {
         i += 2;
         let depth = 1;
@@ -183,14 +166,12 @@ export function tokenizeSql(sql: string): SqlToken[] {
     const ch = sql[i];
     const next = sql[i + 1];
 
-    // 分号语句分隔符
     if (ch === ';') {
       tokens.push({ type: 'SEMI', value: ';' });
       i++;
       continue;
     }
 
-    // 圆括号 (函数调用及表达式)
     if (ch === '(') {
       tokens.push({ type: 'LPAREN', value: '(' });
       i++;
@@ -202,7 +183,6 @@ export function tokenizeSql(sql: string): SqlToken[] {
       continue;
     }
 
-    // Unicode 转义标识符 U&"..." [ [空白/注释] UESCAPE 'c' ]
     if ((ch === 'u' || ch === 'U') && next === '&' && sql[i + 2] === '"') {
       i += 3;
       let raw = '';
@@ -220,7 +200,6 @@ export function tokenizeSql(sql: string): SqlToken[] {
           i++;
         }
       }
-      // 检查后续是否存在 UESCAPE（允许中间穿插任意空白及嵌套注释）
       let esc = '\\';
       const savedI = i;
       skipWhitespaceAndComments();
@@ -247,7 +226,6 @@ export function tokenizeSql(sql: string): SqlToken[] {
       continue;
     }
 
-    // Unicode 转义字符串字面量 U&'...' [ [空白/注释] UESCAPE 'c' ]
     if ((ch === 'u' || ch === 'U') && next === '&' && sql[i + 2] === "'") {
       i += 3;
       let raw = '';
@@ -291,7 +269,6 @@ export function tokenizeSql(sql: string): SqlToken[] {
       continue;
     }
 
-    // 标准双引号标识符 "..."
     if (ch === '"') {
       i++;
       let ident = '';
@@ -313,7 +290,6 @@ export function tokenizeSql(sql: string): SqlToken[] {
       continue;
     }
 
-    // Dollar-quoted 字符串 $$...$$ 或 $tag$...$tag$
     if (ch === '$') {
       const match = sql.slice(i).match(/^\$([a-zA-Z0-9_]*)\$/);
       if (match) {
@@ -327,7 +303,6 @@ export function tokenizeSql(sql: string): SqlToken[] {
       }
     }
 
-    // E-string 扩展转义字面量 (E'...' / e'...'): 反斜杠转义
     if ((ch === 'e' || ch === 'E') && next === "'") {
       i += 2;
       let str = '';
@@ -352,7 +327,6 @@ export function tokenizeSql(sql: string): SqlToken[] {
       continue;
     }
 
-    // 标准单引号字符串字面量 ('...')、位串 (B'...') 与十六进制串 (X'...')
     if (ch === "'" || ((ch === 'b' || ch === 'B' || ch === 'x' || ch === 'X') && next === "'")) {
       if (ch !== "'") i++;
       i++;
@@ -375,7 +349,6 @@ export function tokenizeSql(sql: string): SqlToken[] {
       continue;
     }
 
-    // 单词 / 关键字 / 未加引号标识符
     if (/[a-zA-Z_$\u0080-\uffff]/.test(ch)) {
       let word = '';
       while (i < len && /[a-zA-Z0-9_$\u0080-\uffff]/.test(sql[i])) {
@@ -386,7 +359,6 @@ export function tokenizeSql(sql: string): SqlToken[] {
       continue;
     }
 
-    // 其他标点或操作符
     tokens.push({ type: 'OTHER', value: ch });
     i++;
   }
@@ -394,21 +366,12 @@ export function tokenizeSql(sql: string): SqlToken[] {
   return tokens;
 }
 
-/**
- * 严格校验受控租户事务中即将发送给数据库的 SQL：
- * 1. 严格禁止堆叠多语句 (批处理)；
- * 2. 仅允许数据操纵查询 (SELECT / INSERT / UPDATE / DELETE / WITH)；
- * 3. 严格禁止任何位置的原生事务控制指令 (COMMIT / ROLLBACK / BEGIN / SAVEPOINT / ABORT / SET TRANSACTION 等)；
- * 4. 严格禁止受控上下文中显式调用 set_config 篡改会话配置 (支持引号修饰、自定义 UESCAPE 与嵌套注释穿插)。
- */
 export function validateTenantQuerySql(rawSql: string): void {
   const tokens = tokenizeSql(rawSql);
   if (tokens.length === 0) {
     throw new BusinessException('FORBIDDEN', '受控租户上下文中禁止执行空查询');
   }
 
-  // 1. 严格禁止堆叠多语句 (批处理)
-  // 如果出现分号，且分号后面还有任何 token，则视为多语句
   for (let i = 0; i < tokens.length; i++) {
     if (tokens[i].type === 'SEMI') {
       if (i < tokens.length - 1) {
@@ -417,8 +380,6 @@ export function validateTenantQuerySql(rawSql: string): void {
     }
   }
 
-  // 2. 仅允许数据操纵查询 (SELECT / INSERT / UPDATE / DELETE / WITH)
-  // 支持括号包裹的复合查询（如 Drizzle 生成的 (SELECT ...) UNION (SELECT ...) 集合查询）
   let firstIdx = 0;
   while (tokens[firstIdx]?.type === 'LPAREN') {
     firstIdx++;
@@ -432,12 +393,10 @@ export function validateTenantQuerySql(rawSql: string): void {
     );
   }
 
-  // 3. 严格禁止原生事务控制指令及 set_config 篡改
   const TX_KEYWORDS = new Set(['COMMIT', 'ROLLBACK', 'BEGIN', 'SAVEPOINT', 'ABORT']);
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
 
-    // 检测 set_config 调用：任意标识符/单词名为 set_config，且紧随其后为 (
     if ((t.type === 'WORD' || t.type === 'IDENTIFIER') && t.value.toLowerCase() === 'set_config') {
       const nextToken = tokens[i + 1];
       if (nextToken && nextToken.type === 'LPAREN') {
@@ -445,7 +404,6 @@ export function validateTenantQuerySql(rawSql: string): void {
       }
     }
 
-    // 检测原生事务指令 (仅针对未加引号的 WORD 关键字，不拦截带引号的合法别名如 "pre-commit-check" 或 "commit")
     if (t.type === 'WORD') {
       const upper = t.value.toUpperCase();
       if (TX_KEYWORDS.has(upper)) {
@@ -485,8 +443,6 @@ const SAFE_ORM_METHOD_NAMES = new Set<string>();
           }
         } catch {}
       }
-      // 隔离 Drizzle 原生原型类，冻结 Drizzle 自身的原型对象，彻底阻断运行期对合法方法的覆盖修改；
-      // 同时明确排除 Object.prototype 与 Promise.prototype，彻底杜绝进程级副作用
       if (p !== obj && !Object.isFrozen(p)) {
         Object.freeze(p);
       }
@@ -515,7 +471,6 @@ const SAFE_ORM_METHOD_NAMES = new Set<string>();
     registerAndFreeze((rel as any).findMany());
     registerAndFreeze((rel as any).findFirst());
   }
-  // 补充 Drizzle 链式构建关键合法方法
   SAFE_ORM_METHOD_NAMES.add('set');
   SAFE_ORM_METHOD_NAMES.add('values');
   SAFE_ORM_METHOD_NAMES.add('onConflictDoUpdate');
@@ -523,16 +478,6 @@ const SAFE_ORM_METHOD_NAMES = new Set<string>();
   SAFE_ORM_METHOD_NAMES.add('returning');
 })();
 
-/**
- * 递归深度包装 Drizzle ORM 实例及所有子查询构造器 (select / insert / update / delete 等)：
- * 1. 彻底阻断任何沿 db 或 query-builder 访问 session.client 取得原生数据库连接的路径；
- * 2. 完整拦截属性读取、属性描述符探测 (getOwnPropertyDescriptor)、in 操作符 (has)、键枚举 (ownKeys) 及原型链追踪；
- * 3. 严禁向代理对象添加自定义方法以防止利用原始对象作为 this 逃逸；
- * 4. 封锁 queryConfig / rawQueryConfig 内部属性，禁止任何外部修改篡改查询文本；
- * 5. 开放 db.query 关系查询命名空间，并递归阻断其子对象上的 session / $client；
- * 6. 根实例禁用原生底层 execute()；
- * 7. 模块装载期自动快照原生 Drizzle 方法白名单与受信任函数引用，冻结 Drizzle 专有原型类；任何在查询前或原型链注入、覆盖白名单的方法，强制以 receiver 作为 this 调用，彻底杜绝利用 this 泄漏底层数据库上下文，且避免冻结第三方原型造成进程级副作用。
- */
 function wrapSafeOrm<T extends object>(obj: T, isRoot: boolean): T {
   if (!obj || (typeof obj !== 'object' && typeof obj !== 'function')) {
     return obj;
@@ -550,17 +495,12 @@ function wrapSafeOrm<T extends object>(obj: T, isRoot: boolean): T {
       if (prop === 'query' && !isRoot && typeof target.select !== 'function') {
         return undefined;
       }
-      // 阻断根实例上的 raw execute，防止通过原生 SQL 穿透行级隔离
       if (prop === 'execute' && typeof target.select === 'function') {
         throw new BusinessException('FORBIDDEN', '受限租户上下文禁止执行原生底层 SQL');
       }
       const val = Reflect.get(target, prop, receiver);
       if (typeof val === 'function') {
         return function (...args: any[]) {
-          // 核心防御：
-          // 1. 严格要求方法名在受控 SAFE_ORM_METHOD_NAMES 白名单中；
-          // 2. 严禁基于篡改或覆盖的方法分发：调用函数必须是 AUTHENTIC_DRIZZLE_METHODS 受信引用，或是 target 自身的自有方法 (如 class field execute)；
-          // 3. 任何外部注入、原型链覆盖 (如重写 select/findMany) 或 Object.prototype 扩展，强制以 receiver (安全代理) 作为 this 调用，彻底杜绝原始 ORM 对象与 session 泄露
           const isAuthentic =
             SAFE_ORM_METHOD_NAMES.has(prop as string) &&
             (AUTHENTIC_DRIZZLE_METHODS.has(val) ||
@@ -664,17 +604,6 @@ export function createSafeDrizzleProxy(db: NodePgDatabase<typeof schema>): NodeP
   return wrapSafeOrm(db, true);
 }
 
-/**
- * 递归深度快照并冻结 node-postgres 支持的所有参数值类型：
- * 1. Buffer -> Buffer.from(val) 独立内存副本；
- * 2. ArrayBuffer.isView (如 Uint8Array 等视图) -> Buffer.from(new Uint8Array(val.buffer, val.byteOffset, val.byteLength)) 独立驱动二进制副本；
- * 3. Date -> new Date(val.getTime()) 独立时间副本；
- * 4. Array -> 递归深度快照并 Object.freeze；
- * 5. Custom Object (含 toPostgres 方法) -> 基于原型 Object.create 深度克隆属性并 Object.freeze，完整保留 toPostgres 驱动序列化契约；
- * 6. Plain Object -> 递归属性深度快照并 Object.freeze；
- * 7. Primitives -> 原样返回 (JS 中基本类型本身不可变)。
- * 彻底杜绝调用方在查询排队期间异步修改 Buffer/Uint8Array/Date/嵌套对象破坏查询参数一致性。
- */
 export function cloneParameterValue(val: any): any {
   if (val === null || val === undefined) {
     return val;
@@ -700,17 +629,11 @@ export function cloneParameterValue(val: any): any {
     return Object.freeze(val.map(cloneParameterValue));
   }
   if (val && typeof val.toPostgres === 'function') {
-    // 依据 node-postgres 契约，在入队前传入与驱动等价的 prepareValue 处理函数，完整支持 #private 私有字段访问与嵌套自定义类型
     const prepare = (pg as any).utils.prepareValue;
     const serialized = val.toPostgres(prepare);
     return cloneParameterValue(serialized);
   }
   if (typeof val === 'object') {
-    // 严格遵循 node-postgres JSON 序列化规范：
-    // 1. 保留由 JSON.stringify 生成的完整 JSON 文本作为驱动参数，正确支持 toJSON() 返回标量、null 或数组的语义；
-    // 2. 天然忽略 Symbol 属性与非枚举属性，彻底免疫 Symbol 循环引用及非枚举 throwing getter 异常；
-    // 3. 完整保留 own __proto__ 属性且不污染 Object.prototype；
-    // 4. 深拷贝不可变快照，杜绝排队期间调用方原地篡改。
     const jsonStr = JSON.stringify(val);
     if (jsonStr === undefined) {
       return undefined;
@@ -724,14 +647,6 @@ export function snapshotQueryValues(values: any[]): readonly any[] {
   return Object.freeze(values.map(cloneParameterValue));
 }
 
-/**
- * 构造纯粹受控的 pg 客户端对象，仅向 Drizzle 暴露受校验的 query 方法：
- * 1. 一次性读取并快照 text 为非只写不可变数据属性，杜绝 getter 二次求值 TOCTOU 逃逸；
- * 2. 深度递归快照并冻结 values 参数及其所有元素 (Buffer/Date/嵌套数组/对象)，杜绝排队期间调用方异步篡改原参数，底层驱动仅接收不可变快照；
- * 3. 严格拒绝带有 submit 方法的自定义 Submittable 查询对象，防止绕过 extended 协议并暴露原始连接；
- * 4. 严格收敛传给底层驱动的查询对象，仅保留白名单安全字段，强制使用 extended 协议 (queryMode: 'extended')；
- * 5. 杜绝暴露 on()、connection 等可反向提取原始底层 client 的任何途径。
- */
 export function createSafeClient(
   client: pg.PoolClient,
   lifecycle?: {
@@ -748,7 +663,6 @@ export function createSafeClient(
     query: function (...args: any[]) {
       const rawInput = args[0];
 
-      // 1. 严格拒绝包含 submit 方法的自定义 Submittable 查询对象
       if (rawInput && typeof rawInput === 'object' && ('submit' in rawInput) && typeof (rawInput as any).submit === 'function') {
         throw new BusinessException('FORBIDDEN', '受控租户上下文中禁止使用自定义 Submittable 查询对象');
       }
@@ -757,7 +671,6 @@ export function createSafeClient(
       let rawValues: any[] | undefined = undefined;
       let callback: ((err: Error, result: any) => void) | undefined = undefined;
 
-      // 提取回调函数与原始参数
       if (typeof args[1] === 'function') {
         callback = args[1];
       } else if (Array.isArray(args[1])) {
@@ -769,15 +682,12 @@ export function createSafeClient(
         callback = args[2];
       }
 
-      // 如果未在 args[1] 传参，检查对象入参中的 values
       if (rawValues === undefined && rawInput && typeof rawInput === 'object' && Array.isArray((rawInput as any).values)) {
         rawValues = (rawInput as any).values;
       }
 
-      // 深度递归快照并冻结 values 数组及其所有元素，严禁向驱动透传调用方的可变原始引用
       const clonedValues = rawValues !== undefined ? snapshotQueryValues(rawValues) : undefined;
 
-      // 提取并校验 SQL 文本
       if (typeof rawInput === 'string') {
         sqlText = rawInput.trim();
       } else {
@@ -788,7 +698,6 @@ export function createSafeClient(
         validateTenantQuerySql(sqlText);
       }
 
-      // 白名单收敛安全的驱动查询配置
       const safeQueryConfig: Record<string, any> = {
         text: sqlText,
         queryMode: 'extended',
@@ -804,7 +713,6 @@ export function createSafeClient(
         if ((rawInput as any).rowMode !== undefined) safeQueryConfig.rowMode = (rawInput as any).rowMode;
       }
 
-      // 锁定 text 属性为不可配置不可篡改的数据属性
       Object.defineProperty(safeQueryConfig, 'text', {
         value: sqlText,
         writable: false,
@@ -812,7 +720,6 @@ export function createSafeClient(
         enumerable: true,
       });
 
-      // 调用底层驱动时只传递快照后的安全数组与安全配置，绝不传递 args.slice(1) 中的原始数组
       if (clonedValues !== undefined) {
         return callback
           ? (client.query as any).call(client, safeQueryConfig, clonedValues, callback)
@@ -847,16 +754,6 @@ function parseAuditStringArray(val: unknown, fieldName: string): string[] {
   );
 }
 
-/**
- * 租户上下文与数据库行级隔离 (RLS) 执行器
- * 核心安全保证：
- * 1. 强制绑定不可伪造的已认证请求主体 (RequestContext) 与活跃会话 (sessionId)；
- * 2. 严禁无主体调用，严禁调用方自行指定或伪造 accountId；
- * 3. 注入 clock_timestamp 实时推进的 60 秒物理有效期时间戳防重放；
- * 4. 严禁向外部回调暴露原生 pg.PoolClient，只交付 ORM 安全代理，防止截获参数；
- * 5. 严格闭环连接池生命周期管理，公开构造函数禁止任何外部伪造连接池注入以防止截获签名；
- * 6. 严密审计运行角色的最小特权与 RLS 表所有权，严禁使用超级用户、BYPASSRLS 或受保护表所有者角色运行。
- */
 @Injectable()
 export class TenantContextService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(TenantContextService.name);
@@ -888,13 +785,9 @@ export class TenantContextService implements OnModuleInit, OnModuleDestroy {
           : new pg.Pool(resolveRestrictedPoolConfig('scheduler', { max: 5 }));
     }
 
-    // 冻结当前服务实例，杜绝运行期方法或属性被篡改/覆盖
     Object.freeze(this);
   }
 
-  /**
-   * 判断当前异步调用链是否存在已激活的受控安全事务
-   */
   hasActiveTransaction(): boolean {
     return Boolean(this.#activeTxAls.getStore());
   }
@@ -993,9 +886,6 @@ export class TenantContextService implements OnModuleInit, OnModuleDestroy {
     } catch {}
   }
 
-  /**
-   * 在受控安全上下文事务中执行数据库操作
-   */
   async withSecurityContext<T>(
     options: SecurityContextOptions | undefined,
     fn: (db: NodePgDatabase<typeof schema>) => Promise<T>,
@@ -1014,20 +904,17 @@ export class TenantContextService implements OnModuleInit, OnModuleDestroy {
       );
     }
 
-    // 租户隔离校验：如果当前主体已处于明确租户中，禁止越权跨租户访问其他租户
     if (current.tenantId && options?.tenantId && options.tenantId !== current.tenantId) {
       throw new BusinessException('FORBIDDEN', '禁止越权访问未授权租户');
     }
 
     const effectiveTenantId = options?.tenantId || current.tenantId || null;
-    const effectiveAccountId = current.accountId; // 强制使用经过认证的主体 ID，调用方无权传入
-    const effectiveSessionId = current.sessionId; // 强制使用经过认证的活跃会话 ID，严禁无会话放行
+    const effectiveAccountId = current.accountId;
+    const effectiveSessionId = current.sessionId;
 
     const client = await this.#pool.connect();
     try {
-      // 强制显式以 READ COMMITTED 开启事务，保证会话吊销实时生效，消除默认隔离级别漂移风险
       await client.query('BEGIN TRANSACTION ISOLATION LEVEL READ COMMITTED');
-      // 锁定当前事务的 standard_conforming_strings 为 on，消除客户端会话参数篡改风险
       await client.query("SET LOCAL standard_conforming_strings = 'on'");
       const { token, timestamp } = signContext(
         effectiveTenantId,
@@ -1058,11 +945,6 @@ export class TenantContextService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /**
-   * 租户上下文事务执行器
-   * @param tenantId 租户 ID
-   * @param fn 租户上下文内的回调函数
-   */
   async withTenantContext<T>(
     tenantId: string,
     fn: (db: NodePgDatabase<typeof schema>) => Promise<T>,
@@ -1070,11 +952,6 @@ export class TenantContextService implements OnModuleInit, OnModuleDestroy {
     return this.withSecurityContext({ tenantId }, fn);
   }
 
-  /**
-   * 供已认证插件在内核签名安全上下文事务内执行受控原生操作（天然满足 RLS 行级隔离）
-   * @param tenantId 租户 ID
-   * @param fn 原生受控连接回调
-   */
   async withPluginSecurityContext<T>(
     tenantId: string,
     fn: (client: pg.PoolClient) => Promise<T>,
@@ -1094,7 +971,6 @@ export class TenantContextService implements OnModuleInit, OnModuleDestroy {
       );
     }
 
-    // 租户隔离校验：如果当前主体已处于明确租户中，禁止越权跨租户访问其他租户
     if (current.tenantId && tenantId && tenantId !== current.tenantId) {
       throw new BusinessException('FORBIDDEN', '禁止越权访问未授权租户');
     }
@@ -1115,7 +991,6 @@ export class TenantContextService implements OnModuleInit, OnModuleDestroy {
       currentTx.accountId === effectiveAccountId &&
       currentTx.sessionId === effectiveSessionId
     ) {
-      // 租户、主体、会话严格一致且事务依然活跃存活，安全复用，必须返回受防穿透沙箱保护的 safeClient
       return fn(currentTx.safeClient);
     }
 
@@ -1133,7 +1008,6 @@ export class TenantContextService implements OnModuleInit, OnModuleDestroy {
     };
     try {
       if (isolation === 'REPEATABLE READ') {
-        // 一致性自检等 REPEATABLE READ 事务严格限定为只读，阻断可写事务并保证快照稳定性
         await client.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
       } else {
         await client.query(`BEGIN TRANSACTION ISOLATION LEVEL ${isolation}`);
@@ -1161,7 +1035,7 @@ export class TenantContextService implements OnModuleInit, OnModuleDestroy {
       const result = await this.#activeTxAls.run(txRecord, () => fn(safeClient));
 
       await client.query('COMMIT');
-      txRecord.isActive = false; // 物理提交后立即失效，迟到异步任务拒绝复用已结束事务
+      txRecord.isActive = false;
       clientReleased = true;
       client.release();
 
@@ -1174,8 +1048,6 @@ export class TenantContextService implements OnModuleInit, OnModuleDestroy {
       }
 
       if (isolation === 'REPEATABLE READ') {
-        // 先结束事务并释放物理连接归还连接池，杜绝在单连接池或满池高并发场景下嵌套申请连接造成死锁；
-        // 随后在最新的 READ COMMITTED 快照下实时复核会话是否在事务期间被吊销或过期
         const sessionCheck = await this.#pool.query(
           `SELECT fn_admin2_is_session_active($1) AS active`,
           [effectiveSessionId],
@@ -1209,29 +1081,12 @@ export class TenantContextService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /**
-   * 账号上下文事务执行器 (用于个人多租户成员列表等自身数据读取)
-   * @param fn 回调函数
-   */
   async withAccountContext<T>(
     fn: (db: NodePgDatabase<typeof schema>) => Promise<T>,
   ): Promise<T> {
     return this.withSecurityContext(undefined, fn);
   }
 
-  /**
-   * 受控系统作业执行上下文（Admin 2.0 Kernel System Worker Context）：
-   * 仅供持有权威凭证的后台 Worker、调度作业在无交互式用户时受控执行。
-   *
-   * 安全铁律：
-   * 1. 防提权：若当前上下文中存在活跃用户 Session，立即抛出 ForbiddenException；
-   * 2. Worker Capability 鉴权：必须提供真实合法后台 Worker Capability 凭证；
-   *    缺失、伪造凭据立即拒绝，零数据库副作用；
-   * 3. 租户绑定校验：声明执行的 tenantId 必须与 Worker 凭证中声明的权威租户完全一致，防跨租户越权；
-   * 4. 权威派生系统会话：经数据库受控函数 fn_admin2_ensure_system_session 校验签名并在服务端派生会话，
-   *    严禁调用方随意指定 Session ID，严格防止篡改已有自然人会话；
-   * 5. 连接防饥饿复用：若当前作用域内已有活动受控连接，直接复用该物理连接，杜绝同一连接池嵌套取连接死锁。
-   */
   async runAsSystem<T>(
     tenantId: string,
     fn: (client: pg.PoolClient) => Promise<T>,
@@ -1241,18 +1096,15 @@ export class TenantContextService implements OnModuleInit, OnModuleDestroy {
     },
   ): Promise<T> {
     const current = getCurrentSecurityContext();
-    // 1. 交互式提权防范：若存在活跃用户会话，严禁调用 runAsSystem
     if (current && current.accountId && current.tokenType !== null) {
       throw new BusinessException('FORBIDDEN', '禁止从交互式用户会话提权为系统执行身份');
     }
 
-    // 2. 校验 Worker Capability 签名（密码学签名核验，防伪造、过期与越权）
     const capability = options?.workerCapability;
     if (!capability || !verifyWorkerCapability(capability, tenantId)) {
       throw new BusinessException('FORBIDDEN', '系统执行身份必须提供合法的 Worker Capability 凭据');
     }
 
-    // 3. 会话有效性与维护：经 SECURITY DEFINER 存储函数核验签名并确定性派生系统会话 ID
     const expEpoch = Math.floor(new Date(capability.expiresAt!).getTime() / 1000);
     let systemSessionId = options?.sessionId;
     try {
@@ -1269,7 +1121,6 @@ export class TenantContextService implements OnModuleInit, OnModuleDestroy {
       systemSessionId = `sys_worker_${capability.workerId}_${tenantId}`;
     }
 
-    // 验证数据库 fn_admin2_is_session_active
     const sessionCheck = await this.#pool.query(
       `SELECT fn_admin2_is_session_active($1) AS active`,
       [systemSessionId],
@@ -1278,7 +1129,6 @@ export class TenantContextService implements OnModuleInit, OnModuleDestroy {
       throw new BusinessException('SESSION_EXPIRED', '系统作业会话在数据库中不存在或已过期失效');
     }
 
-    // 5. 在受控签名上下文与系统身份 ALS 下执行
     return runWithSecurityContext(
       {
         accountId: `sys:${capability.workerId}`,
@@ -1295,7 +1145,6 @@ export class TenantContextService implements OnModuleInit, OnModuleDestroy {
           currentTx.accountId === `sys:${capability.workerId}` &&
           currentTx.sessionId === systemSessionId
         ) {
-          // 嵌套调用安全复用：必须返回受防穿透沙箱保护的 safeClient
           return fn(currentTx.safeClient);
         }
 
@@ -1368,12 +1217,6 @@ export class TenantContextService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
-  /**
-   * 供已认证管理员人工触发调度作业（可信委托链）：
-   * 1. 强制要求活跃用户会话且租户一致（严禁跨租户）；
-   * 2. 经 fn_admin2_verify_job_execution 强校验该作业在 DB 中处于有效锁定期；
-   * 3. 在用户受控租户签名安全上下文（withPluginSecurityContext）内执行，严禁提权为系统身份。
-   */
   async runJobInUserContext<T>(
     job: {
       jobId: string;
@@ -1435,13 +1278,6 @@ export class TenantContextService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  /**
-   * 后台调度执行器专用系统作业上下文接入入口（Finding P1 #1 生产双角色与凭据硬核验闭环）：
-   * 1. 严格禁止任何交互式用户会话提权调用（Fail-Closed 拦截）；
-   * 2. 经专用调度连接池执行 SECURITY DEFINER 存储函数 fn_admin2_verify_job_execution 严格核验作业执行凭据；
-   * 3. 校验权威租户非空且与目标租户严格一致，阻断知道 jobId 但无有效执行租约的提权攻击；
-   * 4. 校验通过后在内核私有签发受控系统 Worker Capability 并以权威租户建立 runAsSystem 上下文。
-   */
   async runJobInSystemContext<T>(
     job: {
       jobId: string;
@@ -1492,7 +1328,6 @@ export class TenantContextService implements OnModuleInit, OnModuleDestroy {
       );
     }
 
-    // 内核内部闭环签发 capability
     const capability = issueWorkerCapability(
       `job_${job.jobId}`,
       authoritativeTenantId,
@@ -1515,5 +1350,4 @@ export class TenantContextService implements OnModuleInit, OnModuleDestroy {
   }
 }
 
-// 严格冻结 TenantContextService 原型，彻底阻断任何插件替换共享单例的方法执行入口 (如篡改 withSecurityContext 截获跨租户回调)
 Object.freeze(TenantContextService.prototype);

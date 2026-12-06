@@ -35,7 +35,6 @@ export class SseAuthGuard implements CanActivate {
       throw new BusinessException('UNAUTHORIZED', 'SSE 令牌载荷作用域无效', 401);
     }
 
-    // 实库深度校验会话、账号、租户、成员活跃状态四位一体
     const sessionRes = await this.#pool.query(
       `SELECT s.id, s.account_id, s.current_tenant_id, s.current_member_id
        FROM admin_sessions s
@@ -52,7 +51,6 @@ export class SseAuthGuard implements CanActivate {
       throw new BusinessException('UNAUTHORIZED', 'SSE 令牌关联的会话、账号或租户成员已失效', 401);
     }
 
-    // 注入上下文信息
     req.user = {
       accountId: claims.sub,
       tenantId: claims.tid,

@@ -58,13 +58,6 @@ export class MemberExtensionListener {
     }
   }
 
-  /**
-   * 保存成员组织任职（同事务原子保存、单主部门唯一性维护、反提权校验）
-   * 遵循规范：
-   * - payload === undefined：保留原任职不做变更
-   * - payload.affiliations === []：清空成员全部部门任职
-   * - 先将原记录置为 is_primary = false 释放槽位，再更新或插入新记录
-   */
   async saveMemberAffiliations(
     storeOrClient: { query: (sql: string, params?: any[]) => Promise<any> } | PluginExtensionStore,
     tenantId: string,
@@ -77,7 +70,6 @@ export class MemberExtensionListener {
       return;
     }
 
-    // 权威权限防线：修改或清空成员组织任职必须具备 org:department:manage 权限或超管身份
     if (
       !isSuperAdmin &&
       !operatorPermissions.includes('*') &&
@@ -94,7 +86,6 @@ export class MemberExtensionListener {
     const client = hasRawQuery ? (storeOrClient as { query: (sql: string, params?: any[]) => Promise<any> }) : null;
     const store = !hasRawQuery ? (storeOrClient as PluginExtensionStore) : null;
 
-    // 显式空数组清空
     if (Array.isArray(payload.affiliations) && payload.affiliations.length === 0) {
       if (store) {
         await store.delete('admin_member_departments', { entityId: memberId });
@@ -112,7 +103,6 @@ export class MemberExtensionListener {
       return;
     }
 
-    // 确定主部门：若传入 primaryDeptId 则以此为主，否则以 items 中 isPrimary=true 为准，若均未显式指定则取第一个
     let primaryDeptId = payload.primaryDeptId;
     if (primaryDeptId && !items.some((i) => i.deptId === primaryDeptId)) {
       throw new BusinessException('BAD_REQUEST', '指定的主部门不在成员任职列表中', 400);
@@ -122,7 +112,6 @@ export class MemberExtensionListener {
       primaryDeptId = explicitPrimary ? explicitPrimary.deptId : items[0].deptId;
     }
 
-    // 校验涉及的目标部门是否存在
     const deptIds = Array.from(new Set(items.map((i) => i.deptId)));
     let deptRows: { id: string; path?: string }[] = [];
     if (store) {
@@ -142,7 +131,6 @@ export class MemberExtensionListener {
       throw new BusinessException('BAD_REQUEST', '指定的部门不存在或不归属当前租户', 400);
     }
 
-    // 间接赋权校验（Action 2）：计算这些部门及其有效祖先绑定的角色，校验操作人权限闭包
     if (!isSuperAdmin) {
       const allAncestorIds = new Set<string>();
       for (const row of deptRows) {
@@ -237,7 +225,6 @@ export class MemberExtensionListener {
       }
     }
 
-    // 核心步骤：原子保存任职
     if (store) {
       await store.delete('admin_member_departments', { entityId: memberId });
       for (const item of items) {
@@ -251,20 +238,16 @@ export class MemberExtensionListener {
       }
     } else {
       const rawClient = client!;
-      // 严格先释放主部门槽位，再原子写入
-      // 1. 先将当前成员所有已有任职全部置为 is_primary = false
       await rawClient.query(
         `UPDATE admin_member_departments SET is_primary = false WHERE tenant_id = $1 AND member_id = $2`,
         [tenantId, memberId],
       );
 
-      // 2. 清理不再包含的旧任职记录
       await rawClient.query(
         `DELETE FROM admin_member_departments WHERE tenant_id = $1 AND member_id = $2 AND dept_id != ALL($3::text[])`,
         [tenantId, memberId, deptIds],
       );
 
-      // 3. 逐项 Upsert 新任职
       for (const item of items) {
         const isPrimary = item.deptId === primaryDeptId;
         await rawClient.query(
@@ -281,9 +264,6 @@ export class MemberExtensionListener {
     }
   }
 
-  /**
-   * 查询指定成员的所有部门任职与主部门
-   */
   async getMemberAffiliations(
     tenantId: string,
     memberId: string,
@@ -317,9 +297,6 @@ export class MemberExtensionListener {
     });
   }
 
-  /**
-   * 批量查询成员任职（解决成员列表表格 N+1 性能黑洞）
-   */
   async getAffiliationsBatch(
     tenantId: string,
     memberIds: string[],
@@ -360,22 +337,17 @@ export class MemberExtensionListener {
     });
   }
 
-  /**
-   * 原子切换成员主部门（加行锁防止并发逃逸）
-   */
   async setPrimaryDept(
     tenantId: string,
     memberId: string,
     targetDeptId: string,
   ): Promise<void> {
     return this.withClient(tenantId, async (client) => {
-      // 1. 校验成员存在性
       await client.query(
         `SELECT id FROM admin_memberships WHERE tenant_id = $1 AND id = $2`,
         [tenantId, memberId],
       );
 
-      // 2. 检查并锁定目标任职是否存在
       const check = await client.query(
         `SELECT is_primary FROM admin_member_departments WHERE tenant_id = $1 AND member_id = $2 AND dept_id = $3 FOR UPDATE`,
         [tenantId, memberId, targetDeptId],
@@ -384,7 +356,6 @@ export class MemberExtensionListener {
         throw new BusinessException('BAD_REQUEST', '成员未在该目标部门任职，请先添加任职再设为主部门', 400);
       }
 
-      // 3. 两步原子操作避免部分唯一索引冲突：先将所有置为 false，再将目标置为 true
       await client.query(
         `UPDATE admin_member_departments SET is_primary = false WHERE tenant_id = $1 AND member_id = $2`,
         [tenantId, memberId],

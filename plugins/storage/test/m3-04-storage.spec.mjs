@@ -77,7 +77,6 @@ console.log('=== [M3-04 存储管理插件] 全套自动化单元测试 (4 大�
 console.log('=== 落实独立临时测试库隔离 (Finding 1) · 杜绝共享库破坏性清理 ===');
 console.log('================================================================================\n');
 
-// 1. 初始化特权管理连接池，创建独立临时测试数据库 (Finding 1)
 const initPool = new pg.Pool({
   host: 'localhost',
   port: 5432,
@@ -121,13 +120,11 @@ try {
     database: tempDbName,
   });
 
-  // 部署内核 Core 权威 Schema 与安全密钥
   const coreSchemaUrl = new URL('../../../packages/core/database/schema.sql', import.meta.url);
   const coreSchemaSql = fs.readFileSync(coreSchemaUrl, 'utf8');
   await adminPool.query(coreSchemaSql);
   await ensureInternalContextSecret(adminPool);
 
-  // 1. 通过生产安装器特权部署插件私有 Schema (测试验证安装器自身授权)
   await PluginSchemaInstaller.installPluginSchema(
     adminPool,
     {
@@ -141,7 +138,6 @@ try {
     },
   );
 
-  // 部署审计插件 Schema 与权威存储函数 (验证生产 AUDIT_SINK_SPI 真实落库存证)
   await PluginSchemaInstaller.installPluginSchema(
     adminPool,
     {
@@ -167,7 +163,6 @@ try {
   const realAuditSink = new AuditSinkAdapter(auditService);
   storageController = new StorageController(storageService, realAuditSink);
 
-  // 创建测试租户 A 与 B
   for (const tid of [tenantA, tenantB]) {
     await adminPool.query(
       `INSERT INTO admin_tenants (id, name, slug) VALUES ($1, $2, $3) ON CONFLICT (id) DO NOTHING`,
@@ -175,7 +170,6 @@ try {
     );
   }
 
-  // 辅助函数：创建测试会话与安全上下文执行器
   async function createTestSession(accountId, tenantId, isPlatformOperator = false) {
     const sessionId = `sess_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     await adminPool.query(
@@ -210,11 +204,9 @@ try {
   }
 
   // ============================================================================
-  // 套件一：特权 DDL、RLS 行级安全与复合外键约束测试 (TC-M304-SCHEMA)
   // ============================================================================
   console.log('>>> [SUITE 1] 特权 DDL、RLS 行级安全与复合外键约束测试 (TC-M304-SCHEMA)');
 
-  // TC-M304-SCHEMA-01：受限角色真实签名 RLS 读写强隔离与上下文防残留
   console.log('  -> TC-M304-SCHEMA-01: 受限角色真实签名 RLS 读写强隔离与上下文防残留');
   const sessA_schema = await createTestSession(`acc_op_${tenantA.slice(-8)}`, tenantA);
   const runtimeClientA = await runtimePool.connect();
@@ -226,7 +218,6 @@ try {
       [tenantA, sessA_schema.accountId, sessA_schema.sessionId, timestamp, token],
     );
 
-    // 1. 本租户合法 CRUD
     const objAId = `obj_${Date.now()}_a1`;
     await runtimeClientA.query(
       `INSERT INTO admin_storage_objects (id, tenant_id, bucket, object_key, content_type, size, sha256, data)
@@ -255,7 +246,6 @@ try {
     runtimeClientA.release();
   }
 
-  // 租户 B 读取租户 A 的对象断言隔离
   const sessB_schema = await createTestSession(`acc_op_${tenantB.slice(-8)}`, tenantB);
   const runtimeClientB = await runtimePool.connect();
   try {
@@ -282,7 +272,6 @@ try {
     runtimeClientB.release();
   }
 
-  // 负例 1: 仅设置租户 GUC 但无签名 -> RLS 拦截查询与写入
   {
     const client = await runtimePool.connect();
     try {
@@ -308,7 +297,6 @@ try {
     }
   }
 
-  // 负例 2: 伪造无效签名 -> RLS 拦截
   {
     const client = await runtimePool.connect();
     try {
@@ -323,7 +311,6 @@ try {
     }
   }
 
-  // 连接复用无残留断言
   {
     await runWithTenant(tenantA, async () => {
       await runtimePool.query('SELECT pg_backend_pid() AS pid');
@@ -352,11 +339,9 @@ try {
   }
   console.log('    ✓ TC-M304-SCHEMA-01 验证通过！');
 
-  // TC-M304-SCHEMA-02：同租户复合外键强约束单变量破坏测试与级联删除断言
   console.log('  -> TC-M304-SCHEMA-02: 同租户复合外键强约束单变量破坏测试与级联删除断言');
   const objBId = `obj_${Date.now()}_b1`;
 
-  // 在租户 B 写入一个对象
   const sessB_obj = await createTestSession(`acc_b_${tenantB.slice(-8)}`, tenantB);
   const clientB_obj = await runtimePool.connect();
   try {
@@ -376,7 +361,6 @@ try {
     clientB_obj.release();
   }
 
-  // 在租户 A 上下文中尝试单变量破坏（tenant_id 仍为 A，但 object_id 指向租户 B 的合法对象）
   const sessA_fk = await createTestSession(`acc_a_${tenantA.slice(-8)}`, tenantA);
   const clientA_fk = await runtimePool.connect();
   try {
@@ -402,7 +386,6 @@ try {
     assert.ok(fkViolated, '跨租户单变量破坏必须触发复合外键违规阻断');
     await clientA_fk.query('ROLLBACK TO SAVEPOINT fk_test');
 
-    // 本租户合法附件绑定与级联删除
     const objA2 = `obj_${Date.now()}_a2`;
     await clientA_fk.query(
       `INSERT INTO admin_storage_objects (id, tenant_id, bucket, object_key, content_type, size, sha256)
@@ -417,7 +400,6 @@ try {
       [attA2, tenantA, objA2],
     );
 
-    // 核验级联删除
     await clientA_fk.query(`DELETE FROM admin_storage_objects WHERE id = $1`, [objA2]);
     const attCheck = await clientA_fk.query(`SELECT * FROM admin_storage_attachments WHERE id = $1`, [attA2]);
     assert.equal(attCheck.rows.length, 0, '删除主对象后附件记录必须级联删除 (ON DELETE CASCADE)');
@@ -428,7 +410,6 @@ try {
   }
   console.log('    ✓ TC-M304-SCHEMA-02 验证通过！');
 
-  // TC-M304-SCHEMA-03：DDL 结构、唯一约束与全字段中文字典注释完整性
   console.log('  -> TC-M304-SCHEMA-03: DDL 结构、唯一约束与全字段中文字典注释完整性');
   {
     const commentRes = await adminPool.query(`
@@ -448,7 +429,6 @@ try {
       );
     }
 
-    // 核验复合唯一约束与附件唯一归属约束 (Finding 4)
     const uqRes = await adminPool.query(`
       SELECT conname, contype
       FROM pg_constraint c
@@ -462,11 +442,9 @@ try {
   console.log('    ✓ TC-M304-SCHEMA-03 验证通过！');
 
   // ============================================================================
-  // 套件二：存储核心服务与双驱动适配与流式存取测试 (TC-STORAGE-CORE)
   // ============================================================================
   console.log('\n>>> [SUITE 2] 存储核心服务、双驱动适配与流式存取测试 (TC-STORAGE-CORE)');
 
-  // TC-STORAGE-CORE-00: TenantContextService 强制依赖与裸连接彻底剥离断言 (Finding 3)
   console.log('  -> TC-STORAGE-CORE-00: TenantContextService 强制依赖断言 (Finding 3)');
   {
     assert.throws(
@@ -475,7 +453,6 @@ try {
       '缺失 TenantContextService 必须立即中断启动',
     );
 
-    // 未进入租户安全上下文直接调用操作，必须抛出业务异常阻断
     await assert.rejects(
       async () => storageService.put(tenantA, { bucket: 'attachment', buffer: Buffer.from('test') }),
       (err) => Boolean(err?.message?.includes('安全上下文缺失')),
@@ -484,7 +461,6 @@ try {
   }
   console.log('    ✓ TC-STORAGE-CORE-00 验证通过！');
 
-  // TC-STORAGE-CORE-01：存储桶命名空间白名单强校验
   console.log('  -> TC-STORAGE-CORE-01: 存储桶命名空间白名单强校验');
   {
     assert.ok(isValidBucket('logo'), 'logo 应为合法桶');
@@ -509,15 +485,12 @@ try {
   }
   console.log('    ✓ TC-STORAGE-CORE-01 验证通过！');
 
-  // TC-STORAGE-CORE-02：文件名净化防穿越与 Latin1/CJK 中文乱码修复算法断言
   console.log('  -> TC-STORAGE-CORE-02: 文件名净化防穿越与 Latin1/CJK 中文乱码修复算法断言');
   {
-    // Latin-1 / CP1252 乱码修复测试
     assert.equal(decodeUploadFilename('00ç©ºç™½.docx'), '00空白.docx');
     assert.equal(decodeUploadFilename('æµ‹è¯•æ–‡æ¡£.pdf'), '测试文档.pdf');
     assert.equal(decodeUploadFilename('normal_ascii.png'), 'normal_ascii.png');
 
-    // 路径净化与防穿越
     const testPut = await runWithTenant(tenantA, () => storageService.put(tenantA, {
       bucket: 'attachment',
       filename: '../../etc/passwd',
@@ -528,10 +501,8 @@ try {
   }
   console.log('    ✓ TC-STORAGE-CORE-02 验证通过！');
 
-  // TC-STORAGE-CORE-02B: 服务端唯一物理 Key 与 S3 补偿防误删断言 (Finding 2)
   console.log('  -> TC-STORAGE-CORE-02B: 服务端唯一物理 Key 与 S3 补偿防误删断言 (Finding 2)');
   {
-    // 两个同名文件先后上传，生成的唯一 objectKey 必须嵌入各自唯一 ID，互不覆盖
     const file1 = await runWithTenant(tenantA, () => storageService.put(tenantA, {
       bucket: 'attachment',
       filename: 'report.pdf',
@@ -548,11 +519,9 @@ try {
     assert.ok(file1.objectKey.includes(file1.id), 'file1 objectKey 必须内嵌 file1.id');
     assert.ok(file2.objectKey.includes(file2.id), 'file2 objectKey 必须内嵌 file2.id');
 
-    // 验证原文件内容未被覆盖破坏
     const fetch1 = await runWithTenant(tenantA, () => storageService.fetch(tenantA, file1.id));
     assert.equal(fetch1.buffer.toString(), 'file-version-1');
 
-    // 模拟写入失败补偿逻辑：补偿清理只删除本次新建对象的唯一 key，绝不伤及 file1
     const mockS3 = new S3StorageAdapter({
       bucket: 'b',
       accessKeyId: 'k',
@@ -603,7 +572,6 @@ try {
   }
   console.log('    ✓ TC-STORAGE-CORE-02B 验证通过！');
 
-  // TC-STORAGE-CORE-03：PG 数据库驱动二进制存取闭环
   console.log('  -> TC-STORAGE-CORE-03: PG 数据库驱动二进制存取闭环');
   {
     const fileContent = Buffer.from('hello-pg-bytea-binary-storage');
@@ -614,7 +582,6 @@ try {
       buffer: fileContent,
     }));
 
-    // 验证数据库内存在 BYTEA 二进制流
     const rowRes = await adminPool.query(
       `SELECT data FROM admin_storage_objects WHERE id = $1`,
       [putRes.id],
@@ -622,19 +589,16 @@ try {
     assert.ok(rowRes.rows[0].data, 'PG 驱动必须将二进制写入 data 列');
     assert.equal(Buffer.compare(rowRes.rows[0].data, fileContent), 0, '存储的 BYTEA 二进制内容一致');
 
-    // 下载验证
     const downloaded = await runWithTenant(tenantA, () => storageService.fetch(tenantA, putRes.id));
     assert.equal(Buffer.compare(downloaded.buffer, fileContent), 0, '下载文件 Buffer 与原始写入完全一致');
     assert.equal(downloaded.contentType, 'text/plain');
 
-    // 删除闭环
     await runWithTenant(tenantA, () => storageService.remove(tenantA, putRes.id));
     const afterDel = await adminPool.query(`SELECT * FROM admin_storage_objects WHERE id = $1`, [putRes.id]);
     assert.equal(afterDel.rows.length, 0, 'remove 调用后物理删除记录');
   }
   console.log('    ✓ TC-STORAGE-CORE-03 验证通过！');
 
-  // TC-STORAGE-CORE-04：S3 对象存储驱动适配与预签名测试
   console.log('  -> TC-STORAGE-CORE-04: S3 对象存储驱动适配与预签名测试');
   {
     const mockCalls = [];
@@ -657,7 +621,6 @@ try {
       return {};
     };
 
-    // 1. save 测试
     const saveRes = await s3Adapter.save({
       id: 'obj_s3_1',
       tenantId: tenantA,
@@ -671,7 +634,6 @@ try {
     assert.equal(mockCalls[0].input.Bucket, 'test-bucket');
     assert.equal(mockCalls[0].input.Key, `${tenantA}/logo/logo/202611/logo.png`);
 
-    // 2. load 测试
     const loadBuf = await s3Adapter.load({
       id: 'obj_s3_1',
       tenantId: tenantA,
@@ -681,7 +643,6 @@ try {
     });
     assert.equal(loadBuf.toString(), 's3-mock-data');
 
-    // 3. remove 测试
     await s3Adapter.remove({
       id: 'obj_s3_1',
       tenantId: tenantA,
@@ -695,7 +656,6 @@ try {
   }
   console.log('    ✓ TC-STORAGE-CORE-04 验证通过！');
 
-  // TC-STORAGE-CORE-05：文件 SHA-256 指纹计算与大文件超限拦截
   console.log('  -> TC-STORAGE-CORE-05: 文件 SHA-256 指纹计算与大文件超限拦截');
   {
     const sample = Buffer.from('sha256-fingerprint-test-content');
@@ -708,7 +668,6 @@ try {
     }));
     assert.equal(res.sha256, expectedHash, '落库 SHA-256 指纹必须与 Node.js crypto 完全一致');
 
-    // 模拟超限文件 (> 50MB 硬上限)
     const fakeHugeBuf = { length: 55 * 1024 * 1024 };
     let hugeBlocked = false;
     try {
@@ -725,11 +684,9 @@ try {
   console.log('    ✓ TC-STORAGE-CORE-05 验证通过！');
 
   // ============================================================================
-  // 套件三：微内核 StorageProviderSPI 权威公共契约与事务原子性测试 (TC-STORAGE-SPI)
   // ============================================================================
   console.log('\n>>> [SUITE 3] 微内核 StorageProviderSPI 权威公共契约与事务原子性测试 (TC-STORAGE-SPI)');
 
-  // TC-STORAGE-SPI-01: StorageModule 自动装配注册至 KernelSpiRegistry
   console.log('  -> TC-STORAGE-SPI-01: KernelSpiRegistry 自动装配注册与生命周期');
   {
     defaultKernelSpiRegistry.registerStorageProvider(storageService);
@@ -749,7 +706,6 @@ try {
   }
   console.log('    ✓ TC-STORAGE-SPI-01 验证通过！');
 
-  // TC-STORAGE-SPI-02: SPI 6 大方法完整语义契约断言与附件排他性绑定校验 (Finding 4)
   console.log('  -> TC-STORAGE-SPI-02: SPI 6 大方法完整语义契约断言与附件排他性绑定校验 (Finding 4)');
   await runWithTenant(tenantA, async () => {
     const fileBuf = Buffer.from('spi-method-test-payload');
@@ -767,28 +723,23 @@ try {
       },
     );
 
-    // 1. upload 契约
     assert.equal(uploadRes.tenantId, tenantA);
     assert.equal(uploadRes.bucket, 'logo');
     assert.equal(uploadRes.contentType, 'image/png');
     assert.equal(uploadRes.creator, 'user_u1');
 
-    // 2. download 契约
     const downRes = await storageService.download(uploadRes.id, { tenantId: tenantA });
     assert.equal(Buffer.compare(downRes.buffer, fileBuf), 0);
     assert.equal(downRes.contentType, 'image/png');
 
-    // 3. getSignedUrl 契约
     const signedUrl = await storageService.getSignedUrl(uploadRes.id, { tenantId: tenantA, expiresInSec: 1800 });
     assert.ok(typeof signedUrl === 'string' && signedUrl.length > 0);
 
-    // 4. getMetadata 契约
     const metaRes = await storageService.getMetadata(uploadRes.id, { tenantId: tenantA });
     assert.ok(metaRes !== null);
     assert.equal(metaRes.id, uploadRes.id);
     assert.equal(metaRes.creator, 'user_u1');
 
-    // 5. verifyCredential 契约 (未绑定时 valid = true)
     const verifyOk = await storageService.verifyCredential(uploadRes.id, {
       tenantId: tenantA,
       userId: 'user_u1',
@@ -802,7 +753,6 @@ try {
     assert.equal(verifyUserMismatch.valid, false);
     assert.ok(verifyUserMismatch.reason.includes('不匹配'));
 
-    // 6. bindAttachments 事务原子性与排他性校验 (Finding 4)
     const sessA_bind = await createTestSession(`acc_bind_${tenantA.slice(-8)}`, tenantA);
     const client = await runtimePool.connect();
     try {
@@ -813,20 +763,16 @@ try {
         [tenantA, sessA_bind.accountId, sessA_bind.sessionId, timestamp, token],
       );
 
-      // 6.1 首次绑定至目标实体 A
       await storageService.bindAttachments([uploadRes.id], { targetType: 'contract', targetId: 'cnt_001' }, { tenantId: tenantA, tx: client });
 
-      // 6.2 同一实体幂等重入绑定，放行且无异常
       await storageService.bindAttachments([uploadRes.id], { targetType: 'contract', targetId: 'cnt_001' }, { tenantId: tenantA, tx: client });
 
-      // 6.3 尝试将同一附件绑定至不同目标实体 B -> 必须抛出 409 CONFLICT (Finding 4)
       await assert.rejects(
         async () => storageService.bindAttachments([uploadRes.id], { targetType: 'order', targetId: 'ord_999' }, { tenantId: tenantA, tx: client }),
         (err) => (err?.status === 409 || err?.getHttpStatus?.() === 409) && err?.message?.includes('已被绑定至其他'),
         '同一附件绑定至不同目标必须被 409 CONFLICT 阻断',
       );
 
-      // 显式回滚事务
       await client.query('ROLLBACK');
 
       const checkAfterRollback = await adminPool.query(
@@ -840,7 +786,6 @@ try {
   });
   console.log('    ✓ TC-STORAGE-SPI-02 验证通过！');
 
-  // TC-STORAGE-SPI-03: 跨租户凭据隔离与越权访问阻断
   console.log('  -> TC-STORAGE-SPI-03: 跨租户凭据隔离与越权访问阻断');
   {
     const objA3 = `obj_${Date.now()}_a3`;
@@ -852,7 +797,6 @@ try {
       });
     });
 
-    // 租户 B 尝试读取租户 A 的元数据
     const metaOtherTenant = await runWithTenant(tenantB, async () => {
       return await storageService.getMetadata(objA3, { tenantId: tenantB });
     });
@@ -871,7 +815,6 @@ try {
   }
   console.log('    ✓ TC-STORAGE-SPI-03 验证通过！');
 
-  // TC-STORAGE-CTRL-01: 下载审计全链路状态覆盖断言 (Finding 6 & 生产 AUDIT_SINK_SPI 真实落库存证)
   console.log('  -> TC-STORAGE-CTRL-01: 下载审计状态全覆盖断言 (生产 AUDIT_SINK_SPI 真实落库存证)');
   {
     const uploadedObj = await runWithTenant(tenantA, () => storageService.put(tenantA, {
@@ -880,7 +823,6 @@ try {
       buffer: Buffer.from('audit-content'),
     }));
 
-    // 1. 正常下载 -> success -> 真实落库存证
     const mockRes = {
       setHeader: () => {},
       end: () => {},
@@ -898,14 +840,12 @@ try {
       await storageController.download(mockUser, uploadedObj.id, tenantA, mockRes, mockReq);
     });
 
-    // 2. 文件不存在 -> failed -> 真实落库存证
     try {
       await runWithTenant(tenantA, async () => {
         await storageController.download(mockUser, 'obj_non_exist', tenantA, mockRes, mockReq);
       });
     } catch {}
 
-    // 3. 超频限流拦截 -> rejected -> 真实落库存证
     const origCheck = storageController.checkDownloadRateLimit.bind(storageController);
     storageController.checkDownloadRateLimit = () => {
       throw new BusinessException('TOO_MANY_REQUESTS', '超出频次', 429);
@@ -918,7 +858,6 @@ try {
 
     storageController.checkDownloadRateLimit = origCheck;
 
-    // 查询 PostgreSQL admin_audit_logs 物理表，验证真实落库与防篡改纪元链
     const dbAuditLogs = await adminPool.query(
       `SELECT action, result, target_id, error_message, tenant_id, actor_account_id
        FROM admin_audit_logs
@@ -929,25 +868,21 @@ try {
 
     assert.equal(dbAuditLogs.rows.length, 3, 'PostgreSQL 物理表 admin_audit_logs 必须真实写入 3 条下载审计日志');
 
-    // 验证成功下载记录
     const successRow = dbAuditLogs.rows.find((r) => r.result === 'success' && r.target_id === uploadedObj.id);
     assert.ok(successRow, '数据库必须存在正常下载的 success 审计存证');
     assert.equal(successRow.tenant_id, tenantA);
     assert.equal(successRow.actor_account_id, 'acc_auditor');
 
-    // 验证文件不存在失败记录
     const failedRow = dbAuditLogs.rows.find((r) => r.result === 'failure' && r.target_id === 'obj_non_exist');
     assert.ok(failedRow, '数据库必须存在文件不存在的 failure 审计存证');
     assert.equal(failedRow.tenant_id, tenantA);
 
-    // 验证限流拦截记录
     const rejectedRow = dbAuditLogs.rows.find((r) => r.result === 'failure' && r.error_message?.includes('超出频次'));
     assert.ok(rejectedRow, '数据库必须存在限流超频拦截的 failure 审计存证');
     assert.equal(rejectedRow.tenant_id, tenantA);
   }
   console.log('    ✓ TC-STORAGE-CTRL-01 验证通过！');
 
-  // TC-STORAGE-CTRL-02: 真实 AuthService 登录审计落库断言 (无租户事件归属 __PLATFORM__ 与已知身份映射)
   console.log('  -> TC-STORAGE-CTRL-02: 真实 AuthService 登录审计落库断言 (无租户事件归属 __PLATFORM__ 与已知身份映射)');
   {
     const coreDb = drizzle(adminPool, { schema: coreDbSchema });
@@ -969,7 +904,6 @@ try {
     const testPassword = 'auth_audit_password_123';
     const hashedPw = await hashPassword(testPassword);
 
-    // 1. 账号不存在 / 匿名登录失败 -> 无 tenantId，必须归属 __PLATFORM__，actor_account_id 为 NULL
     const unknownUser = `unknown_${Date.now()}@local.test`;
     await assert.rejects(
       async () => authService.login({ identifier: unknownUser, password: 'wrong' }),
@@ -977,7 +911,6 @@ try {
       '未知账号登录必须拦截',
     );
 
-    // 2. 账号已被停用 -> 密码前拦截，必须归属 __PLATFORM__，且 actor_account_id 必须为已知账号 ID
     const disabledAcctId = `acct_dis_${Date.now()}`;
     await adminPool.query(
       `INSERT INTO admin_accounts (id, display_name, status, password_hash, credential_version) VALUES ($1, 'Disabled User', 'suspended', $2, 1)`,
@@ -994,7 +927,6 @@ try {
       '停用账号登录必须拦截',
     );
 
-    // 3. 密码错误 -> 必须归属 __PLATFORM__，且 actor_account_id 必须为已知账号 ID
     const activeAcctId = `acct_act_${Date.now()}`;
     await adminPool.query(
       `INSERT INTO admin_accounts (id, display_name, status, password_hash, credential_version) VALUES ($1, 'Active User', 'active', $2, 1)`,
@@ -1011,11 +943,9 @@ try {
       '密码错误登录必须拦截',
     );
 
-    // 4. 登录成功 -> 必须归属 __PLATFORM__，且 actor_account_id 必须为已知账号 ID
     const loginSuccessRes = await authService.login({ identifier: activeUsername, password: testPassword });
     assert.ok(loginSuccessRes.accountToken, '登录成功必须返回 accountToken');
 
-    // 5. 查询 PostgreSQL 物理表 admin_audit_logs 严格查验上述 4 条落库记录
     const authLogs = await adminPool.query(
       `SELECT action, result, tenant_id, actor_account_id, detail, error_message
        FROM admin_audit_logs
@@ -1025,7 +955,6 @@ try {
 
     assert.equal(authLogs.rows.length, 4, 'admin_audit_logs 物理表必须存入 4 条认证审计记录');
 
-    // 5.1 未知账号记录
     const unknownLog = authLogs.rows.find((r) => r.action === 'LOGIN_FAILURE' && r.detail?.account === unknownUser);
     assert.ok(unknownLog, '必须存在未知账号失败审计记录');
     assert.equal(unknownLog.tenant_id, '__PLATFORM__', '无受信租户必须归入 __PLATFORM__');
@@ -1033,7 +962,6 @@ try {
     assert.equal(unknownLog.result, 'failure');
     assert.equal(unknownLog.detail?.reason, 'invalid_credentials');
 
-    // 5.2 账号停用记录
     const disabledLog = authLogs.rows.find((r) => r.action === 'LOGIN_FAILURE' && r.detail?.account === disabledUsername);
     assert.ok(disabledLog, '必须存在账号停用失败审计记录');
     assert.equal(disabledLog.tenant_id, '__PLATFORM__');
@@ -1041,7 +969,6 @@ try {
     assert.equal(disabledLog.result, 'failure');
     assert.equal(disabledLog.detail?.reason, 'account_disabled');
 
-    // 5.3 密码错误记录
     const wrongPwLog = authLogs.rows.find((r) => r.action === 'LOGIN_FAILURE' && r.detail?.account === activeUsername);
     assert.ok(wrongPwLog, '必须存在密码错误失败审计记录');
     assert.equal(wrongPwLog.tenant_id, '__PLATFORM__');
@@ -1049,7 +976,6 @@ try {
     assert.equal(wrongPwLog.result, 'failure');
     assert.equal(wrongPwLog.detail?.reason, 'invalid_credentials');
 
-    // 5.4 登录成功记录
     const successLog = authLogs.rows.find((r) => r.action === 'LOGIN_SUCCESS' && r.detail?.account === activeUsername);
     assert.ok(successLog, '必须存在登录成功审计记录');
     assert.equal(successLog.tenant_id, '__PLATFORM__');
@@ -1059,11 +985,9 @@ try {
   console.log('    ✓ TC-STORAGE-CTRL-02 验证通过！');
 
   // ============================================================================
-  // 套件七：前端组件真实挂载交互与契约断言 (TC-M304-UI)
   // ============================================================================
   console.log('\n>>> [SUITE 7] 前端组件真实挂载交互与契约断言 (TC-M304-UI)');
 
-  // TC-M304-UI-01: 前端插件契约与路由/菜单插槽声明断言
   console.log('  -> TC-M304-UI-01: 前端插件契约与路由/菜单插槽声明断言');
   {
     assert.equal(storageFrontendPlugin.name, 'storage');
@@ -1083,7 +1007,6 @@ try {
   }
   console.log('    ✓ TC-M304-UI-01 验证通过！');
 
-  // TC-M304-UI-02: <StoragePickerModal /> 真实挂载与多选交互断言 (Finding 8: 使用 host apiClient)
   console.log('  -> TC-M304-UI-02: <StoragePickerModal /> 真实挂载与多选交互断言');
   {
     const origGet = apiClient.get;
@@ -1120,10 +1043,8 @@ try {
         await new Promise((r) => setTimeout(r, 50));
       });
 
-      // 1. 列表渲染断言
       assert.ok(document.body.innerHTML.includes('file1.png'), '必须显示文件列表');
 
-      // 2. 交互测试：选择第一个文件
       const getCards = () => document.body.querySelectorAll('.cursor-pointer');
       assert.ok(getCards().length > 0, '必须渲染可选文件卡片');
 
@@ -1132,7 +1053,6 @@ try {
       });
       assert.ok(document.body.innerHTML.includes('确定选择 (1)'), '选中 1 个文件后底部按钮计数更新');
 
-      // 3. 超过 maxCount 限制阻断
       await act(async () => {
         getCards()[1].dispatchEvent(new MouseEvent('click', { bubbles: true }));
       });
@@ -1143,7 +1063,6 @@ try {
       });
       assert.ok(document.body.innerHTML.includes('最多只能选择 2 个文件'), '超出 maxCount 触发轻量警告');
 
-      // 4. 点击确定选择触发回调
       const confirmBtn = Array.from(document.body.querySelectorAll('button')).find((b) =>
         b.textContent.includes('确定选择'),
       );
@@ -1162,12 +1081,10 @@ try {
   }
   console.log('    ✓ TC-M304-UI-02 验证通过！');
 
-  // TC-M304-UI-03 & TC-M304-UI-04: <StorageManagePage /> 真实挂载、微内核容器与视觉契约断言
   console.log('  -> TC-M304-UI-03 & TC-M304-UI-04: <StorageManagePage /> 真实挂载与视觉契约');
   {
     const origGet = apiClient.get;
     try {
-      // 1. 响应式按钮权限与列定义闭包重计算测试：仅只读权限时，管理与删除按钮隐藏
       useAuthStore.setState({ permissions: ['storage:object:view'] });
       apiClient.get = async (url) => {
         if (url.includes('/storage/stats')) {
@@ -1186,17 +1103,14 @@ try {
         await new Promise((r) => setTimeout(r, 50));
       });
 
-      // 容器与表格断言
       assert.ok(rendered.container.innerHTML.includes('文件存储管理') || rendered.container.innerHTML.includes('存储对象管理'), '必须渲染页面标题');
       assert.ok(rendered.container.innerHTML.includes('report.pdf') || rendered.container.innerHTML.includes('attachment'), '必须渲染文件记录');
       assert.ok(rendered.container.innerHTML.includes('存储桶'), '表格必须包含存储桶表头');
 
-      // 无管理权限时：清理按钮不存在，表格操作列中无删除按钮
       assert.ok(!rendered.container.innerHTML.includes('清理过期对象'), '无 storage:object:manage 时清理按钮必须隐藏');
       const deleteBtnInitial = Array.from(rendered.container.querySelectorAll('button')).find((b) => b.title === '删除');
       assert.equal(deleteBtnInitial, undefined, '无 storage:object:manage 时操作列中删除按钮必须隐藏');
 
-      // 2. 动态授予管理权限（组件实例不卸载，验证 useAuthStore selector 与 useMemo([canManage]) 响应式更新）
       await act(async () => {
         useAuthStore.setState({ permissions: ['storage:object:view', 'storage:object:manage'] });
         await new Promise((r) => setTimeout(r, 50));
@@ -1206,7 +1120,6 @@ try {
       const deleteBtnGranted = Array.from(rendered.container.querySelectorAll('button')).find((b) => b.title === '删除');
       assert.ok(deleteBtnGranted, '动态授予权限后操作列中删除按钮必须重新计算渲染');
 
-      // 3. 动态撤销管理权限（验证闭包与选择器反向更新）
       await act(async () => {
         useAuthStore.setState({ permissions: ['storage:object:view'] });
         await new Promise((r) => setTimeout(r, 50));

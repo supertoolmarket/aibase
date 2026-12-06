@@ -20,7 +20,6 @@ export class BadgesController {
   private async runWithContext<T>(tenantId: string, fn: (client: any) => Promise<T>): Promise<T> {
     const activeTx = this.databaseService.currentTransaction();
     if (activeTx) {
-      // 命中已有活动事务（如拦截器已建立的受控事务），直接复用当前物理连接句柄，杜绝单连接池或满池下连接饥饿与死锁 (Finding P1 #3)
       return fn(activeTx);
     }
     if (this.tenantContextService) {
@@ -67,7 +66,6 @@ export class BadgesController {
       }
       const inst = instRes.rows[0];
 
-      // 权限校验：超管/平台特权/运维权限、或者发起人本人、或者在任务历史/候选人中参与过该流程
       const isPrivileged =
         user.isPlatformOperator ||
         user.isSuperAdmin ||
@@ -169,7 +167,6 @@ export class BadgesController {
       taskId,
       attachmentIds: body?.attachmentIds,
       action: async (tx: any) => {
-        // 1. 同一事务内加排他锁查询任务，避免并发转交或二次办理竞态 (Finding P1 #2)
         const res = await tx.query(
           `SELECT t.id, t.proc_inst_id, t.assignee, t.status
            FROM bpm_ru_task t
@@ -185,11 +182,9 @@ export class BadgesController {
           throw new BusinessException('INVALID_TASK_STATE', '任务非待办状态，无法办理', 400);
         }
 
-        // 2. 资格校验（未认领任务防越权与受托人校验，Finding P1 #2）
         if (t.assignee === memberId) {
           // 当前直接受托人，准许推进
         } else {
-          // 任务已被他人独占，或者处于未认领状态（t.assignee 为空）
           if (t.assignee) {
             throw new BusinessException('FORBIDDEN', '任务已被其他经办人办理或签收，无法办理', 403);
           }
@@ -201,7 +196,6 @@ export class BadgesController {
           if (!candidateIds.includes(memberId)) {
             throw new BusinessException('FORBIDDEN', '您不是当前任务的受托人或候选人，无法办理', 403);
           }
-          // 若为未认领任务，候选人办理前先行复用引擎 TaskService.claim() 执行权威认领 (Finding P1 #6)
           if (this.taskService) {
             await this.taskService.claim(taskId, memberId, { tenantId });
           } else {
@@ -217,7 +211,6 @@ export class BadgesController {
           throw new BusinessException('INVALID_TASK_STATE', '任务缺少权威流程实例关联，禁止提交', 400);
         }
 
-        // 3. 调用引擎核心 completeTask：三参为瞬态变量 transientVariables（严格对齐 Flowable/Dabi 引擎契约）
         await this.processEngine!.completeTask(taskId, body?.variables || {}, {});
 
         return { success: true, taskId, instanceId: authoritativeInstanceId, variables: body?.variables };
@@ -274,7 +267,6 @@ export class BadgesController {
           const todo = await this.approvalQuery.myTodoCount();
           todoCount = todo.count;
         } else {
-          // 1. 降级兜底查询待办数：直接受托人为当前成员，或尚未被他人认领/认领已过期的候选任务
           const todoRes = await client.query(
             `SELECT COUNT(DISTINCT t.id)::int as count
              FROM bpm_ru_task t
@@ -293,7 +285,6 @@ export class BadgesController {
           todoCount = todoRes.rows[0]?.count || 0;
         }
 
-        // 2. 查询未读抄送数 (对齐 bpm_cc: cc_to, read_flag, tenant_id)
         const ccRes = await client.query(
           `SELECT COUNT(*)::int as count
            FROM bpm_cc

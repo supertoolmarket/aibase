@@ -54,7 +54,6 @@ try {
   const realtimeService = new RealtimeService();
 
   // -----------------------------------------------------------------------------
-  // TC-RT-01: 瘦事件体积校验 (<= 1024 字节放行，> 1024 字节拦截)
   // -----------------------------------------------------------------------------
   console.log('[TC-RT-01] 正在测试 1024 字节瘦事件体积限制...');
   const pgEventBus = new PgEventBusService(pool, realtimeService);
@@ -88,7 +87,6 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-RT-02: 三阶段连接挂载与 ready 握手
   // -----------------------------------------------------------------------------
   console.log('[TC-RT-02] 正在测试三阶段安全连接挂载与就绪握手...');
   const mockRes1 = new MockResponse();
@@ -113,13 +111,11 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-RT-03: 租户隔离与定向投递
   // -----------------------------------------------------------------------------
   console.log('[TC-RT-03] 正在测试多租户多会话定向分发隔离...');
   const mockResTenantB = new MockResponse();
   await realtimeService.connect('sess_002', 'acct_002', 'tenant_B', mockResTenantB, async () => true);
 
-  // 向 tenant_A 投递全员事件
   realtimeService.dispatch({
     id: 'evt_a',
     topic: 'message:new',
@@ -137,7 +133,6 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-RT-04: 会话主动吊销物理切断
   // -----------------------------------------------------------------------------
   console.log('[TC-RT-04] 正在测试会话主动踢出与连接物理关闭...');
   assert.equal(mockRes1.ended, false, '踢出前连接保持活跃');
@@ -151,13 +146,11 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-RT-05: SseAuthGuard 鉴权防护
   // -----------------------------------------------------------------------------
   console.log('[TC-RT-05] 正在测试 SseAuthGuard 短效令牌防护...');
   const guard = new SseAuthGuard(pool);
   const jwt = new JwtService({ secret: getJwtSecret() });
 
-  // 1. 无 token
   const contextNoToken = {
     switchToHttp: () => ({
       getRequest: () => ({ query: {} }),
@@ -165,7 +158,6 @@ try {
   };
   await assert.rejects(async () => guard.canActivate(contextNoToken), /缺少 SSE 鉴权令牌/);
 
-  // 2. 错误 scope
   const badScopeToken = jwt.sign({ sub: 'acct_1', tid: 'tnt_1', sid: 'sess_1', scope: 'bad' });
   const contextBadScope = {
     switchToHttp: () => ({

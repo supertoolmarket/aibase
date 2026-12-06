@@ -1,7 +1,4 @@
 -- ============================================================================
--- Admin 2.0 极简微内核基础表结构 DDL (schema.sql)
--- 包含：账号、登录标识、租户、成员、会话
--- 数据库: admin2_dev
 -- ============================================================================
 
 CREATE TABLE IF NOT EXISTS "admin_accounts" (
@@ -223,7 +220,6 @@ CREATE TABLE IF NOT EXISTS "admin_tenant_menu_layouts" (
 	"updater" text
 );
 
--- 外键约束
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'identities_account_id_accounts_id_fk') THEN
     ALTER TABLE "admin_identities" ADD CONSTRAINT "identities_account_id_accounts_id_fk" FOREIGN KEY ("account_id") REFERENCES "admin_accounts"("id") ON DELETE cascade ON UPDATE no action;
@@ -266,7 +262,6 @@ DO $$ BEGIN
   END IF;
 END $$;
 
--- 索引
 CREATE UNIQUE INDEX IF NOT EXISTS "uq_identity_type_value" ON "admin_identities" USING btree ("type","value");
 CREATE INDEX IF NOT EXISTS "idx_identity_account" ON "admin_identities" USING btree ("account_id");
 CREATE UNIQUE INDEX IF NOT EXISTS "uq_tenant_slug" ON "admin_tenants" USING btree ("slug");
@@ -314,7 +309,6 @@ CREATE INDEX IF NOT EXISTS "idx_sudo_req_status" ON "admin_sudo_requests" USING 
 CREATE UNIQUE INDEX IF NOT EXISTS "uq_tenant_menu_layout" ON "admin_tenant_menu_layouts" USING btree ("tenant_id","menu_code");
 CREATE INDEX IF NOT EXISTS "idx_tml_tenant" ON "admin_tenant_menu_layouts" USING btree ("tenant_id");
 
--- 表与字段注释（权威铁律）
 COMMENT ON TABLE admin_accounts IS '平台账号（自然人）';
 COMMENT ON COLUMN admin_accounts.id IS '主键（acct_ 前缀 base62 ID）';
 COMMENT ON COLUMN admin_accounts.primary_identity_id IS '主登录标识 ID（指向 admin_identities.id）';
@@ -518,14 +512,8 @@ COMMENT ON COLUMN admin_tenant_menu_layouts.updater IS '最后修改人（成员
 
 
 -- ============================================================================
--- 租户行级数据隔离 (RLS) 与受限运行角色 (Row Level Security)
--- 方案要求：表级 RLS 策略强制租户隔离，防止越权读写
 -- ============================================================================
 
--- 1. 创建受限运行角色（普通应用连接角色，NOBYPASSRLS 强制走 RLS）与专用后台调度角色
---    安全铁律：严禁在源码 DDL 中硬编码默认登录密码！
---    首次建库默认创建为 NOLOGIN；真实运行口令由安装向导 (SetupService.initDbTables) 自动生成随机强密码写入 .env，
---    或由运维在生产环境显式 ALTER ROLE ... WITH LOGIN PASSWORD 设置（开发测试环境如需免密向导，可由测试脚本授权）。
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'admin2_app_user') THEN
     CREATE ROLE admin2_app_user WITH NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
@@ -543,33 +531,26 @@ END $$;
 GRANT USAGE ON SCHEMA public TO admin2_app_user;
 GRANT USAGE ON SCHEMA public TO admin2_scheduler_worker;
 
--- 最小权限原则：严禁授予 TRUNCATE 等破坏性表权限，严格收敛列级权限
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM admin2_app_user;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM admin2_app_user;
 REVOKE ALL ON ALL ROUTINES IN SCHEMA public FROM admin2_app_user;
 
--- 租户表：只读
 GRANT SELECT ON "admin_tenants" TO admin2_app_user;
 
--- 账号表：仅授权安全展示列只读，严禁授权任何 UPDATE/INSERT/DELETE 权限！修改个人资料必须通过内核特权接口进行主体验证后更新。
 GRANT SELECT (id, display_name, avatar, status, created_at, updated_at) ON "admin_accounts" TO admin2_app_user;
 REVOKE UPDATE (display_name, avatar, updated_at) ON "admin_accounts" FROM admin2_app_user;
 REVOKE UPDATE, INSERT, DELETE, TRUNCATE ON "admin_accounts" FROM admin2_app_user;
 
--- 账号公开展示只读视图：物理剔除密码哈希、MFA 密钥、软删除时间等敏感列，供业务插件安全直读
 CREATE OR REPLACE VIEW "v_admin_accounts_public" AS
 SELECT id, display_name, avatar, status, created_at, updated_at
 FROM "admin_accounts";
 COMMENT ON VIEW "v_admin_accounts_public" IS '账号公开展示只读视图（物理隔离敏感列，供业务插件安全查询）';
 GRANT SELECT ON "v_admin_accounts_public" TO admin2_app_user;
 
--- 账号标识表：只读
 GRANT SELECT ON "admin_identities" TO admin2_app_user;
 
--- 租户成员表：应用角色仅可受 RLS 约束读取成员，严禁直接越权 INSERT/UPDATE/DELETE！成员管理属于内核授权操作
 GRANT SELECT ON "admin_memberships" TO admin2_app_user;
 
--- 角色与权限三张表：应用角色仅允许在 RLS 约束下受控 SELECT 查询，严禁直接越权写入（写入收敛至内核特权服务）
 GRANT SELECT ON "admin_roles" TO admin2_app_user;
 GRANT SELECT ON "admin_role_permissions" TO admin2_app_user;
 GRANT SELECT ON "admin_role_assignments" TO admin2_app_user;
@@ -579,17 +560,13 @@ GRANT SELECT, INSERT, UPDATE ON "admin_sudo_sessions" TO admin2_app_user;
 GRANT SELECT, INSERT, UPDATE ON "admin_sudo_requests" TO admin2_app_user;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "admin_tenant_menu_layouts" TO admin2_app_user;
 
--- 会话表：撤销应用角色的所有直接访问权限（完全由内核管理）
 REVOKE ALL ON "admin_sessions" FROM admin2_app_user;
 
--- 序列号使用权限
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO admin2_app_user;
 
--- 撤销 PUBLIC 与 admin2_app_user 默认函数执行权，将存储函数调用收敛至授权内核身份
 REVOKE ALL ON ALL ROUTINES IN SCHEMA public FROM PUBLIC, admin2_app_user;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON ROUTINES FROM PUBLIC, admin2_app_user;
 
--- 内部安全上下文签名密钥（仅内核可读，物理剥离应用角色权限，密钥由特权内核在启动/安装时动态安全注入，严禁硬编码在DDL中）
 CREATE TABLE IF NOT EXISTS "admin_internal_context_keys" (
   "key_id" VARCHAR(32) PRIMARY KEY,
   "secret" VARCHAR(64) NOT NULL
@@ -609,9 +586,6 @@ COMMENT ON COLUMN admin_internal_session_validators.created_at IS '注册时间�
 REVOKE ALL ON "admin_internal_session_validators" FROM PUBLIC;
 REVOKE ALL ON "admin_internal_session_validators" FROM admin2_app_user;
 
--- 核验当前会话是否处于活跃且未吊销状态（SECURITY DEFINER 规避权限限制）
--- 核心隔离语义保证：基于 READ COMMITTED 事务隔离级别设计，各查询语句按最新提交快照核验会话吊销状态；
--- 若业务显式采用 REPEATABLE READ/SERIALIZABLE 事务隔离，需由应用层会话管理器在独立受控通道验证吊销
 CREATE OR REPLACE FUNCTION fn_admin2_is_session_active(p_session_id VARCHAR)
 RETURNS BOOLEAN
 SECURITY DEFINER
@@ -624,14 +598,12 @@ DECLARE
   v_rec RECORD;
   v_func_reg REGPROC;
 BEGIN
-  -- 1. 基础自然人会话检查（核心 admin_sessions）
   SELECT EXISTS (
     SELECT 1 FROM admin_sessions
     WHERE id = p_session_id AND revoked_at IS NULL AND expires_at > clock_timestamp()
   ) INTO v_active;
   IF v_active THEN RETURN TRUE; END IF;
 
-  -- 2. 插件注册的应用会话检查器（安全遍历限定名并绑定 $1 参数）
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'admin_internal_session_validators') THEN
     FOR v_rec IN SELECT validator_func FROM admin_internal_session_validators LOOP
       SELECT to_regprocedure(v_rec.validator_func || '(varchar)') INTO v_func_reg;
@@ -680,13 +652,11 @@ BEGIN
     RAISE EXCEPTION 'Internal context key secret not configured';
   END IF;
 
-  -- 校验不可伪造的 Worker Capability 签名 (worker::workerId::tenantId::expiresAt::secret)
   v_expected := md5('worker::' || p_worker_id || '::' || p_tenant_id || '::' || p_expires_at_epoch::text || '::' || v_secret);
   IF p_signature IS NULL OR p_signature != v_expected THEN
     RAISE EXCEPTION 'Unauthorized system worker signature';
   END IF;
 
-  -- 服务端确定性派生系统作业会话 ID，严禁调用方随意指定 Session ID，防篡改已有自然人会话
   v_session_id := 'sys_worker_' || p_worker_id || '_' || p_tenant_id;
 
   INSERT INTO admin_accounts (id, display_name, status, created_at, updated_at)
@@ -714,7 +684,6 @@ $$;
 REVOKE ALL ON FUNCTION fn_admin2_ensure_system_session(VARCHAR, VARCHAR, BIGINT, VARCHAR) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION fn_admin2_ensure_system_session(VARCHAR, VARCHAR, BIGINT, VARCHAR) TO admin2_app_user;
 
--- 受控调度作业执行资格核验函数 (SECURITY DEFINER 最小权限受控通道：在生产 RLS 策略下核验实际 LOCKED 状态、lock_token、未过期租约与租户匹配)
 CREATE OR REPLACE FUNCTION fn_admin2_verify_job_execution(
   p_table_prefix VARCHAR,
   p_job_id VARCHAR,
@@ -793,7 +762,6 @@ REVOKE ALL ON FUNCTION fn_admin2_verify_job_execution(VARCHAR, VARCHAR, VARCHAR,
 REVOKE ALL ON FUNCTION fn_admin2_verify_job_execution(VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR) FROM admin2_app_user;
 GRANT EXECUTE ON FUNCTION fn_admin2_verify_job_execution(VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR) TO admin2_scheduler_worker;
 
--- 受控调度单作业事务级执行授权函数 (SECURITY DEFINER：核验锁凭据后建立不可伪造的事务级加密签名授权)
 CREATE OR REPLACE FUNCTION fn_admin2_authorize_job_tx(
   p_table_prefix VARCHAR,
   p_job_id VARCHAR,
@@ -811,7 +779,6 @@ DECLARE
   v_secret VARCHAR;
   v_job_auth VARCHAR;
 BEGIN
-  -- 1. 租户一致性核验：若当前已处于租户上下文中，传入租户必须严格与会话租户一致
   IF current_setting('app.current_tenant_id', true) IS NOT NULL AND
      current_setting('app.current_tenant_id', true) <> '' AND
      current_setting('app.current_tenant_id', true) <> p_tenant_id THEN
@@ -819,19 +786,15 @@ BEGIN
       current_setting('app.current_tenant_id', true), p_tenant_id;
   END IF;
 
-  -- 2. 强校验：通过 fn_admin2_verify_job_execution 核验作业在调度表中确实处于 LOCKED 状态，且 lock_token/lock_owner/租约/租户严格匹配
   v_verified_tenant := fn_admin2_verify_job_execution(p_table_prefix, p_job_id, p_lock_token, p_lock_owner, p_tenant_id);
 
-  -- 3. 读取内部 HMAC 密钥
   SELECT secret INTO v_secret FROM admin_internal_context_keys WHERE key_id = 'primary';
   IF v_secret IS NULL THEN
     RAISE EXCEPTION 'Internal security key not initialized';
   END IF;
 
-  -- 4. 构造密码学不可伪造的作业事务签名：绑定租户、表前缀、作业ID、当前物理事务ID与内部密钥
   v_job_auth := md5('job_auth::' || v_verified_tenant || '::' || p_table_prefix || '::' || p_job_id || '::' || txid_current()::text || '::' || v_secret);
 
-  -- 5. 注入事务级局部受控参数（SET LOCAL），生命周期严格限定于当前事务
   PERFORM set_config('app.authorized_job_id', p_job_id, true);
   PERFORM set_config('app.authorized_job_table_prefix', p_table_prefix, true);
   PERFORM set_config('app.job_tx_auth', v_job_auth, true);
@@ -846,7 +809,6 @@ REVOKE ALL ON FUNCTION fn_admin2_authorize_job_tx(VARCHAR, VARCHAR, VARCHAR, VAR
 GRANT EXECUTE ON FUNCTION fn_admin2_authorize_job_tx(VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR) TO admin2_app_user;
 GRANT EXECUTE ON FUNCTION fn_admin2_authorize_job_tx(VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR) TO admin2_scheduler_worker;
 
--- 受控调度单作业事务级执行授权核验函数 (SECURITY DEFINER：校验当前事务是否持有对指定作业的有效执行授权)
 CREATE OR REPLACE FUNCTION fn_admin2_is_job_tx_authorized(
   p_table_prefix VARCHAR,
   p_job_id VARCHAR,
@@ -895,7 +857,6 @@ REVOKE ALL ON FUNCTION fn_admin2_is_job_tx_authorized(VARCHAR, VARCHAR, VARCHAR)
 GRANT EXECUTE ON FUNCTION fn_admin2_is_job_tx_authorized(VARCHAR, VARCHAR, VARCHAR) TO admin2_app_user;
 GRANT EXECUTE ON FUNCTION fn_admin2_is_job_tx_authorized(VARCHAR, VARCHAR, VARCHAR) TO admin2_scheduler_worker;
 
--- 受控调度历史作业租户归属解析函数 (SECURITY DEFINER 最小权限受控通道：跨表查询历史轨迹，无需调度角色持有业务表权限)
 CREATE OR REPLACE FUNCTION fn_bpmn_resolve_job_tenant(p_job_id VARCHAR)
 RETURNS VARCHAR
 SECURITY DEFINER
@@ -910,7 +871,6 @@ BEGIN
     RETURN NULL;
   END IF;
 
-  -- 1. 作业轨迹表 (bpm_job_trace)
   BEGIN
     SELECT tenant_id INTO v_tenant
       FROM bpm_job_trace
@@ -921,10 +881,8 @@ BEGIN
       RETURN v_tenant;
     END IF;
   EXCEPTION WHEN undefined_table THEN
-    -- 表尚未创建时容错
   END;
 
-  -- 2. 运维事件表 (bpm_ops_incident)
   BEGIN
     SELECT tenant_id INTO v_tenant
       FROM bpm_ops_incident
@@ -936,7 +894,6 @@ BEGIN
   EXCEPTION WHEN undefined_table THEN
   END;
 
-  -- 3. 流程历史关联 (bpm_job_ref + bpm_hi_proc_inst)
   BEGIN
     SELECT p.tenant_id INTO v_tenant
       FROM bpm_job_ref r
@@ -957,7 +914,6 @@ REVOKE ALL ON FUNCTION fn_bpmn_resolve_job_tenant(VARCHAR) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION fn_bpmn_resolve_job_tenant(VARCHAR) TO admin2_app_user;
 GRANT EXECUTE ON FUNCTION fn_bpmn_resolve_job_tenant(VARCHAR) TO admin2_scheduler_worker;
 
--- 上下文签名验证函数 (SECURITY DEFINER 保证在应用受限连接下安全校验，支持实时 clock_timestamp 60s 防重放与会话存活核验)
 CREATE OR REPLACE FUNCTION fn_admin2_verify_security_context(
   p_tenant_id VARCHAR,
   p_account_id VARCHAR,
@@ -981,12 +937,10 @@ BEGIN
     RETURN FALSE;
   END IF;
 
-  -- 强制要求会话 ID 必填（阻断无会话脱机重放）
   IF p_session_id IS NULL OR p_session_id = '' THEN
     RETURN FALSE;
   END IF;
 
-  -- 真实挂钟时间戳校验：使用 clock_timestamp() 实时推进，即便在被长事务保持的连接中也实时过期
   BEGIN
     v_ts := p_timestamp::BIGINT;
   EXCEPTION WHEN OTHERS THEN
@@ -998,7 +952,6 @@ BEGIN
     RETURN FALSE;
   END IF;
 
-  -- 实时核验绑定的会话是否仍处于活跃未吊销状态
   IF NOT fn_admin2_is_session_active(p_session_id) THEN
     RETURN FALSE;
   END IF;
@@ -1016,8 +969,6 @@ $$;
 REVOKE ALL ON FUNCTION fn_admin2_verify_security_context(VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION fn_admin2_verify_security_context(VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR) TO admin2_app_user;
 
--- 上下文安全注入函数（SECURITY DEFINER）
--- 职责：校验 60s 挂钟 HMAC 签名并生成单次绑定当前事务 ID (txid_current) 的授权凭据，严禁将原始签名暴露给 GUC
 CREATE OR REPLACE FUNCTION fn_admin2_set_security_context(
   p_tenant_id VARCHAR,
   p_account_id VARCHAR,
@@ -1034,7 +985,6 @@ DECLARE
   v_secret VARCHAR;
   v_tx_auth VARCHAR;
 BEGIN
-  -- 1. 强制核验会话 ID 必填且处于活跃存活状态
   IF p_session_id IS NULL OR p_session_id = '' THEN
     RAISE EXCEPTION 'UNAUTHORIZED: 租户安全上下文必须绑定有效会话';
   END IF;
@@ -1043,12 +993,10 @@ BEGIN
     RAISE EXCEPTION 'UNAUTHORIZED: 会话已失效或被吊销';
   END IF;
 
-  -- 2. 挂钟时间与 HMAC 签名核验（入参 60 秒内物理有效）
   IF NOT fn_admin2_verify_security_context(p_tenant_id, p_account_id, p_session_id, p_timestamp, p_token) THEN
     RAISE EXCEPTION 'UNAUTHORIZED: 无效或已过期的安全签名';
   END IF;
 
-  -- 3. 授权通过：绑定当前事务 ID (txid_current) 生成单次事务授权凭据，防止原始签名外泄与跨事务重放
   SELECT secret INTO v_secret FROM admin_internal_context_keys WHERE key_id = 'primary';
   IF v_secret IS NULL THEN
     RAISE EXCEPTION 'INTERNAL_ERROR: 安全上下文密钥未就绪';
@@ -1056,20 +1004,16 @@ BEGIN
 
   v_tx_auth := md5(COALESCE(p_tenant_id, '') || '::' || p_account_id || '::' || p_session_id || '::' || txid_current()::text || '::' || v_secret);
 
-  -- 4. 仅注入事务级局部受控参数（SET LOCAL）
   PERFORM set_config('app.current_tenant_id', COALESCE(p_tenant_id, ''), true);
   PERFORM set_config('app.current_account_id', COALESCE(p_account_id, ''), true);
   PERFORM set_config('app.current_session_id', COALESCE(p_session_id, ''), true);
   PERFORM set_config('app.tx_auth', v_tx_auth, true);
-  -- 铁律：严禁将原始 p_token 与 p_timestamp 存入 GUC，防止被 current_setting 窥探提取
 END;
 $$;
 
 REVOKE ALL ON FUNCTION fn_admin2_set_security_context(VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION fn_admin2_set_security_context(VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR) TO admin2_app_user;
 
--- 事务内 RLS 授权状态核验（SECURITY DEFINER）
--- 保证正常业务事务在进行期间持续可读，且会话一旦被吊销或事务结束立即失效
 CREATE OR REPLACE FUNCTION fn_admin2_is_context_authorized()
 RETURNS BOOLEAN
 SECURITY DEFINER
@@ -1094,7 +1038,6 @@ BEGIN
     RETURN FALSE;
   END IF;
 
-  -- 实时核验会话是否仍处于活跃状态（阻断注销后长事务继续读写）
   IF NOT fn_admin2_is_session_active(v_session) THEN
     RETURN FALSE;
   END IF;
@@ -1112,11 +1055,9 @@ $$;
 REVOKE ALL ON FUNCTION fn_admin2_is_context_authorized() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION fn_admin2_is_context_authorized() TO admin2_app_user;
 
--- 2. 租户成员表 (admin_memberships) 启用 RLS（显式禁用 FORCE RLS 避免表所有者锁死）
 ALTER TABLE "admin_memberships" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "admin_memberships" NO FORCE ROW LEVEL SECURITY;
 
--- 安全核验账号是否属于指定租户的活跃成员（SECURITY DEFINER 规避 RLS 递归评估，支持受控系统 Worker 身份通行）
 CREATE OR REPLACE FUNCTION fn_admin2_is_member_of_tenant(p_tenant_id VARCHAR, p_account_id VARCHAR)
 RETURNS BOOLEAN
 SECURITY DEFINER
@@ -1125,7 +1066,6 @@ LANGUAGE plpgsql
 STABLE
 AS $$
 BEGIN
-  -- 受控系统 Worker 上下文 (经签名核验合法派生 sys: 账号)：对当前目标租户具备成员数据读取资格
   IF p_account_id LIKE 'sys:%' THEN
     RETURN TRUE;
   END IF;
@@ -1145,19 +1085,16 @@ CREATE POLICY "memberships_tenant_isolation" ON "admin_memberships"
   AS RESTRICTIVE
   FOR ALL
   USING (
-    -- 核心铁律：所有针对成员表的读取，必须持有可信事务授权与活跃会话
     fn_admin2_is_context_authorized()
     AND
     (
       (
-        -- 1. 查看属于当前账号自己的成员记录（用于获取归属租户列表）
         current_setting('app.current_account_id', true) IS NOT NULL
         AND current_setting('app.current_account_id', true) <> ''
         AND account_id = current_setting('app.current_account_id', true)
       )
       OR
       (
-        -- 2. 查看当前租户的其他成员：必须同时处于已认证账号上下文，且该账号本身必须是目标租户的活跃成员
         current_setting('app.current_tenant_id', true) IS NOT NULL
         AND current_setting('app.current_tenant_id', true) <> ''
         AND tenant_id = current_setting('app.current_tenant_id', true)
@@ -1174,7 +1111,6 @@ CREATE POLICY "memberships_permissive_base" ON "admin_memberships"
   FOR ALL
   USING (true);
 
--- 3. 会话表 (admin_sessions) 启用 RLS（显式禁用 FORCE RLS 避免表所有者锁死）
 ALTER TABLE "admin_sessions" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "admin_sessions" NO FORCE ROW LEVEL SECURITY;
 
@@ -1217,7 +1153,6 @@ CREATE POLICY "sessions_permissive_base" ON "admin_sessions"
   FOR ALL
   USING (true);
 
--- 4. 角色信息表 (admin_roles) 启用 RLS
 ALTER TABLE "admin_roles" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "admin_roles" NO FORCE ROW LEVEL SECURITY;
 
@@ -1258,7 +1193,6 @@ CREATE POLICY "roles_permissive_base" ON "admin_roles"
   USING (true)
   WITH CHECK (true);
 
--- 5. 角色权限关联表 (admin_role_permissions) 启用 RLS
 ALTER TABLE "admin_role_permissions" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "admin_role_permissions" NO FORCE ROW LEVEL SECURITY;
 
@@ -1299,7 +1233,6 @@ CREATE POLICY "role_permissions_permissive_base" ON "admin_role_permissions"
   USING (true)
   WITH CHECK (true);
 
--- 6. 成员角色分配表 (admin_role_assignments) 启用 RLS
 ALTER TABLE "admin_role_assignments" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "admin_role_assignments" NO FORCE ROW LEVEL SECURITY;
 
@@ -1340,7 +1273,6 @@ CREATE POLICY "role_assignments_permissive_base" ON "admin_role_assignments"
   USING (true)
   WITH CHECK (true);
 
--- 7. 租户成员邀请表 (admin_invitations) 启用 RLS
 ALTER TABLE "admin_invitations" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "admin_invitations" NO FORCE ROW LEVEL SECURITY;
 
@@ -1381,7 +1313,6 @@ CREATE POLICY "invitations_permissive_base" ON "admin_invitations"
   USING (true)
   WITH CHECK (true);
 
--- 8. 租户菜单布局表 (admin_tenant_menu_layouts) 启用 RLS
 ALTER TABLE "admin_tenant_menu_layouts" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "admin_tenant_menu_layouts" FORCE ROW LEVEL SECURITY;
 
@@ -1422,7 +1353,6 @@ CREATE POLICY "tenant_menu_layouts_permissive_base" ON "admin_tenant_menu_layout
   USING (true)
   WITH CHECK (true);
 
--- 4. 认证基础设施受控存储过程 (SECURITY DEFINER，撤销 PUBLIC 与普通应用执行权，仅限内核调用)
 CREATE OR REPLACE FUNCTION fn_admin2_find_session_by_refresh_token(p_hash VARCHAR)
 RETURNS SETOF admin_sessions
 SECURITY DEFINER
@@ -1461,7 +1391,6 @@ AS $$
   WHERE id = p_id AND account_id = p_account_id;
 $$;
 
--- 认证前全局唯一身份用户名检索账号 ID（查全局 identities 唯一索引表，杜绝跨租户同名匹配碰撞）
 CREATE OR REPLACE FUNCTION fn_admin2_find_account_id_by_username(p_username VARCHAR)
 RETURNS VARCHAR
 SECURITY DEFINER

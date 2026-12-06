@@ -4,20 +4,12 @@ import { Alert, AlertDescription } from '../ui/alert.js';
 import { cn } from '../../lib/utils.js';
 
 export interface ModalAlertProps extends React.HTMLAttributes<HTMLDivElement> {
-  /** 错误信息，可为字符串、Error 对象或 null/undefined */
   error?: string | Error | null;
-  /** 兼容别名：消息文本 */
   message?: string | Error | null;
-  /** 可选关闭/清除回调 */
   onClose?: () => void;
-  /** 警示条变体，默认为 destructive */
   variant?: 'destructive' | 'warning';
 }
 
-/**
- * 弹窗/抽屉内聚 Alert 报错组件（系统铁律 4）
- * 专用于 Dialog、Sheet 表单内部顶部呈现业务异常或校验失败，严禁回退为边缘 Toast。
- */
 export const ModalAlert: React.FC<ModalAlertProps> = ({
   error,
   message: msgProp,

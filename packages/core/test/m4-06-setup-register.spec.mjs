@@ -120,7 +120,6 @@ describe('M4-06 首次安装向导 (SetupService) 与防重入锁死', () => {
   });
 
   it('run() 校验弱密码与非法模式报错，单/多租户初始化成功写入 setupCompleted=true', async () => {
-    // 1. 弱密码拒绝
     const svcWeak = new SetupService(makeMockDb({ selectQueue: [[]] }), new ComplianceService());
     await assert.rejects(
       () =>
@@ -131,7 +130,6 @@ describe('M4-06 首次安装向导 (SetupService) 与防重入锁死', () => {
       (err) => err.code === 'BAD_REQUEST' && err.httpStatus === 400,
     );
 
-    // 2. 多租户初始化成功（含初始业务租户）
     // selectQueue:
     // 1) isCompleted -> []
     // 2) dup check main -> []
@@ -197,20 +195,17 @@ describe('M4-06 首次安装向导 (SetupService) 与防重入锁死', () => {
     try {
       process.env.ADMIN_ENV_FILE_PATH = tmpEnv;
 
-      // 1. 无任何密码时必须拒绝
       assert.throws(
         () => svc['resolveRestrictedRoleCredentials']({}, ''),
         /严禁使用硬编码默认密码/,
       );
 
-      // 2. 仅填超管密码、另外两个受限账号留空 -> 复用超管密码，绝不用 *_dev_pw
       const credsReuse = svc['resolveRestrictedRoleCredentials']({}, 'MyPostgresSecret!88');
       assert.equal(credsReuse.appUser, 'admin2_app_user');
       assert.equal(credsReuse.appPassword, 'MyPostgresSecret!88');
       assert.equal(credsReuse.schedulerUser, 'admin2_scheduler_worker');
       assert.equal(credsReuse.schedulerPassword, 'MyPostgresSecret!88');
 
-      // 3. 选填自定义两个账号及各自密码 -> 使用自定义值
       const credsCustom = svc['resolveRestrictedRoleCredentials'](
         {
           appUser: 'custom_app',

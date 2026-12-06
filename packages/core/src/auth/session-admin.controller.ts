@@ -8,10 +8,6 @@ import { RequirePermissions } from './require-permissions.decorator.js';
 import { CurrentUser } from './current-user.decorator.js';
 import type { RequestContext } from './types.js';
 
-/**
- * 会话管理（查看 / 强制踢出 / 我的设备）。
- * 查看：op:session:view | sys:tenant:manage；踢出：op:session:kick | sys:tenant:manage；我的设备：登录即可。
- */
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('sessions')
 export class SessionAdminController {

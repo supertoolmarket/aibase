@@ -49,7 +49,6 @@ export const StoragePickerModal: React.FC<StoragePickerModalProps> = ({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
 
-  // 上传状态
   const [uploading, setUploading] = useState(false);
   const [uploadFile, setUploadFile] = useState<File | null>(null);
 

@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-/**
- * M3-05 消息通知中心插件 · 用户端到端 UAT 自动化验证辅助脚本
- * 零第三方依赖 (纯 Node.js 原生 fetch / crypto 实现，无 jq 依赖)
- */
 
 const BASE_URL = process.env.API_URL || 'http://localhost:3008/api';
 
@@ -57,18 +53,15 @@ async function runUatSuite() {
   console.log('=== [M3-05 消息通知中心插件] 端到端 (UAT) API 级自动化校验 ===');
   console.log('================================================================================\n');
 
-  // 1. 登录租户 A 管理员 (李肖)
   process.stdout.write('[1/6] 登录管理员账号 (13800000001)... ');
   const adminA = await loginAndSelectTenant('13800000001', 'admin12345');
   console.log(`✓ 成功 (账号: ${adminA.account.displayName}, 租户: ${adminA.tenantId})`);
 
-  // 2. 查询初始未读消息数
   process.stdout.write('[2/6] 查询当前未读计数... ');
   const unreadBefore = await getJson(`${BASE_URL}/message/unread-count`, adminA.accessToken);
   const countBefore = unreadBefore.data?.count ?? 0;
   console.log(`✓ 成功 (当前未读数: ${countBefore})`);
 
-  // 3. 发布全员广播公告
   process.stdout.write('[3/6] 发送全租户广播公告消息... ');
   const publishTitle = `系统维护测试通知 [${Date.now()}]`;
   const pubRes = await postJson(
@@ -91,7 +84,6 @@ async function runUatSuite() {
   const rcptCount = pubRes.data.recipientCount;
   console.log(`✓ 成功 (MessageId: ${msgId}, 投递成员数: ${rcptCount})`);
 
-  // 4. 校验未读计数递增与个人消息列表
   process.stdout.write('[4/6] 校验个人未读数递增与消息列表首行... ');
   const unreadAfter = await getJson(`${BASE_URL}/message/unread-count`, adminA.accessToken);
   const countAfter = unreadAfter.data?.count ?? 0;
@@ -106,7 +98,6 @@ async function runUatSuite() {
   }
   console.log(`✓ 成功 (最新消息: "${latestItem.title}", 未读数: ${countAfter})`);
 
-  // 5. 标为已读单条消息与未读数回落
   process.stdout.write('[5/6] 执行单条消息标为已读... ');
   const readRes = await postJson(
     `${BASE_URL}/message/my/${msgId}/read`,
@@ -122,7 +113,6 @@ async function runUatSuite() {
   }
   console.log(`✓ 成功 (未读数成功扣减回 ${unreadFinal.data?.count})`);
 
-  // 6. 验证全员一键标为已读与归档接口透明访问
   process.stdout.write('[6/6] 校验全部标读与历史归档查询接口... ');
   const readAllRes = await postJson(`${BASE_URL}/message/my/read-all`, {}, adminA.accessToken);
   if (readAllRes.code !== 200) {

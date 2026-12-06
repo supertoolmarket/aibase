@@ -15,10 +15,6 @@ interface RouteErrorBoundaryState {
   prevRoutePath?: string;
 }
 
-/**
- * 插件独立路由页面级异常隔离屏障（RouteErrorBoundary）
- * 置于 RouteGuard 之后、插件页面根组件之外，防止插件整页崩溃波及 AppShell 骨架
- */
 export class RouteErrorBoundary extends Component<
   RouteErrorBoundaryProps,
   RouteErrorBoundaryState
@@ -40,7 +36,6 @@ export class RouteErrorBoundary extends Component<
     props: RouteErrorBoundaryProps,
     state: RouteErrorBoundaryState,
   ): Partial<RouteErrorBoundaryState> | null {
-    // 路由路径切换时自动重置错误态，确保导航到其他正常页面能顺畅恢复
     if (props.routePath !== state.prevRoutePath) {
       return {
         hasError: false,

@@ -1,11 +1,3 @@
-/**
- * verify-tri-state-matrix.spec.mjs — Admin 2.0 三态裁剪矩阵终验自动化验收套件 (收官终验)
- *
- * 验证三种配置组合下微内核与插件的完整协同与降级契约：
- * 1. 状态 1 · 全量企业态 (All-On)：启用全部 9 个业务插件 (audit, dict, org, storage, api-key, message, bpmn, system-tools, ai-agent)
- * 2. 状态 2 · 纯微内核轻量态 (All-Off)：plugins: [] 纯净内核零插件装配
- * 3. 状态 3 · 部分启用组合态 (Partial-On)：仅启用 audit + org + system-tools (禁用 bpmn, storage, message 等)
- */
 
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
@@ -31,7 +23,6 @@ let passedAssertions = 0;
 
 async function runTriStateMatrixVerification() {
   // =========================================================================
-  // 状态 1：全量企业态 (All-On)
   // =========================================================================
   console.log('─── 状态 1 · 全量企业态 (All-On: 9 插件全量装配) ───');
   const allOnConfig = {
@@ -54,13 +45,11 @@ async function runTriStateMatrixVerification() {
   passedAssertions++;
   console.log(`✓ 1.1 插件解析完整: 前后端 9 个全栈插件映射成功 (含 system-tools)`);
 
-  // 依赖拓扑排序与无环检测
   const allOnSorted = PluginBootstrapper.sortPlugins(allOnResolved.backendPlugins);
   assert.equal(allOnSorted.length, 9, '拓扑排序后插件数应为 9');
   passedAssertions++;
   console.log(`✓ 1.2 Kahn 算法拓扑排序无环，依赖解析顺畅: ${allOnSorted.map((p) => p.name).join(' → ')}`);
 
-  // AppModule 编译
   const AllOnAppModule = PluginBootstrapper.createAppModule(
     allOnResolved.backendPlugins,
     allOnResolved.frontendPlugins,
@@ -69,7 +58,6 @@ async function runTriStateMatrixVerification() {
   passedAssertions++;
   console.log(`✓ 1.3 容器装配定义通过: IoC 容器动态 AppModule 编译成功`);
 
-  // 权限树完整性与无重复冲突验证
   const allOnPermRegistry = new PermissionRegistry();
   for (const plugin of allOnSorted) {
     if (plugin.permissions && Array.isArray(plugin.permissions)) {
@@ -90,18 +78,15 @@ async function runTriStateMatrixVerification() {
   passedAssertions++;
   console.log(`✓ 1.4 权限树校验通过: 共 ${tree.length} 个功能分组，全量权限点声明无冲突`);
 
-  // 真实初始化 All-On Nest 容器，检验装配期有无 UnknownExportException 或隐式崩溃
   console.log('✓ 1.5 正在实例化并启动真实 All-On Nest 应用...');
   const allOnApp = await NestFactory.create(AllOnAppModule, { logger: false });
   await allOnApp.init();
   const allOnTaskController = allOnApp.get(TaskCenterController, { strict: false });
   assert.ok(allOnTaskController, 'All-On 真实容器必须成功挂载 TaskCenterController');
 
-  // 验证实际请求任务列表，且控制器正常返回
   const allOnDefs = await allOnTaskController.listDefinitions();
   assert.ok(Array.isArray(allOnDefs), 'All-On 任务中心 listDefinitions 必须成功返回数组');
 
-  // 验证模块拓扑分类器将 AuthModule 等核心模块归为 core
   const allOnGraphOptions = allOnApp.get('MODULE_GRAPH_OPTIONS', { strict: false });
   if (allOnGraphOptions?.scopeClassifier) {
     const scope = allOnGraphOptions.scopeClassifier({ filePaths: [], moduleName: 'AuthModule' });
@@ -112,7 +97,6 @@ async function runTriStateMatrixVerification() {
   console.log('✓ 1.6 All-On 真实 Nest 容器启动、TaskCenterController 挂载、任务请求与核心拓扑分类通过');
 
   // =========================================================================
-  // 状态 2：纯微内核轻量态 (All-Off)
   // =========================================================================
   console.log('\n─── 状态 2 · 纯微内核轻量态 (All-Off: plugins: []) ───');
   const allOffConfig = { plugins: [] };
@@ -122,13 +106,11 @@ async function runTriStateMatrixVerification() {
   passedAssertions++;
   console.log(`✓ 2.1 零插件配置解析成功: plugins: []`);
 
-  // 微内核纯净 AppModule 编译
   const AllOffAppModule = PluginBootstrapper.createAppModule([], []);
   assert.ok(AllOffAppModule, 'All-Off 纯微内核 AppModule 类应成功构建');
   passedAssertions++;
   console.log(`✓ 2.2 纯净微内核 AppModule 编译通过，完全不依赖任何外部业务插件`);
 
-  // 纯微内核权限树仅含内置基础能力
   const allOffPermRegistry = new PermissionRegistry();
   const allOffTree = allOffPermRegistry.getTree();
   assert.ok(allOffPermRegistry.has('sys:member:list'), '微内核内置成员管理权限应存在');
@@ -140,12 +122,10 @@ async function runTriStateMatrixVerification() {
   passedAssertions++;
   console.log(`✓ 2.3 权限树纯净隔离: 仅含 ${allOffTree.length} 个核心内置组，零插件权限污染`);
 
-  // 真实初始化 All-Off 纯微内核 Nest 容器
   console.log('✓ 2.4 正在实例化并启动真实 All-Off 微内核 Nest 应用...');
   const allOffApp = await NestFactory.create(AllOffAppModule, { logger: true, abortOnError: false });
   await allOffApp.init();
 
-  // 验证工作台与认证基础服务就绪
   const rolesService = allOffApp.get(RolesService, { strict: false });
   const membersService = allOffApp.get(MembersService, { strict: false });
   const setupService = allOffApp.get(SetupService, { strict: false });
@@ -153,7 +133,6 @@ async function runTriStateMatrixVerification() {
   assert.ok(membersService, '微内核基础 MembersService 应就绪');
   assert.ok(setupService, '微内核初始化 SetupService 应就绪');
 
-  // 验证 TaskCenterController 彻底不在微内核容器中
   let hasTaskCenterInAllOff = true;
   try {
     const ctrl = allOffApp.get(TaskCenterController, { strict: false });
@@ -167,7 +146,6 @@ async function runTriStateMatrixVerification() {
   console.log('✓ 2.5 All-Off 纯微内核冷启动成功，核心服务就绪且完全隔离插件控制器');
 
   // =========================================================================
-  // 状态 3：部分启用组合态 (Partial-On: audit + org + system-tools)
   // =========================================================================
   console.log('\n─── 状态 3 · 部分启用组合态 (Partial-On: audit + org + system-tools) ───');
   const partialOnConfig = {
@@ -197,18 +175,15 @@ async function runTriStateMatrixVerification() {
   passedAssertions++;
   console.log(`✓ 3.3 组合态 AppModule 成功编译`);
 
-  // 真实初始化 Partial-On Nest 应用
   console.log('✓ 3.4 正在实例化并启动真实 Partial-On Nest 应用...');
   const partialApp = await NestFactory.create(PartialAppModule, { logger: false });
   await partialApp.init();
 
-  // 验证 Sudo 审计与 DataScope 基础能力
   const sudoService = partialApp.get(SudoService, { strict: false });
   const dataScopeService = partialApp.get(DataScopeService, { strict: false });
   assert.ok(sudoService, 'Partial-On SudoService 应正常就绪');
   assert.ok(dataScopeService, 'Partial-On DataScopeService 应正常就绪');
 
-  // 验证真实 HandlerRegistry：已启用 audit 插件的作业存在，未启用 bpmn 插件的作业不存在
   const handlerRegistry = partialApp.get(HandlerRegistry, { strict: false });
   assert.ok(handlerRegistry, '真实 HandlerRegistry 应在容器中');
   assert.ok(
@@ -224,7 +199,6 @@ async function runTriStateMatrixVerification() {
   const partialTaskCtrl = partialApp.get(TaskCenterController, { strict: false });
   assert.ok(partialTaskCtrl, 'Partial-On 必须挂载 TaskCenterController');
 
-  // 验证已启用任务与未启用任务在 TaskCenterController 中的精准状态判定
   const partialDefs = await partialTaskCtrl.listDefinitions();
   const auditDefReal = partialDefs.find(
     (d) => d.code === 'platform-audit-retention' || d.handlerType === 'platform-audit-retention',
@@ -233,7 +207,6 @@ async function runTriStateMatrixVerification() {
     assert.equal(auditDefReal.pluginMissing, false, '已启用的 audit 任务在任务中心中 pluginMissing 必须为 false');
   }
 
-  // 验证对不存在或未启用任务执行 runNow 的防护阻断
   await assert.rejects(
     async () => partialTaskCtrl.runNow('non_existent_job_test', { user: { tenantId: 'sys' } }),
     (err) => {
@@ -247,7 +220,6 @@ async function runTriStateMatrixVerification() {
   passedAssertions++;
   console.log(`✓ 3.5 Partial-On 真实容器启动、Sudo/DataScope 校验、HandlerRegistry 注册及任务判定验证通过`);
 
-  // 3.6 精准单测覆盖：构造未启用插件任务与停用任务，断言 409 CONFLICT 与 400 BAD_REQUEST 阻断
   console.log('✓ 3.6 正在验证对未启用插件与停用状态任务的多维阻断契约...');
   const mockDefs = [
     {
@@ -319,7 +291,6 @@ async function runTriStateMatrixVerification() {
   assert.equal(auditDef.pluginMissing, false, 'audit 插件已启用，pluginMissing 应为 false');
   assert.equal(bpmnDef.pluginMissing, true, 'bpmn 插件未启用，pluginMissing 应为 true');
 
-  // 未启用插件任务补跑抛 409 CONFLICT
   await assert.rejects(
     async () => isolatedTaskController.runNow('bpmn-job-cleanup', { user: { tenantId: 'sys' } }),
     (err) => {
@@ -331,7 +302,6 @@ async function runTriStateMatrixVerification() {
     },
   );
 
-  // 停用任务补跑抛 400 BAD_REQUEST
   await assert.rejects(
     async () => isolatedTaskController.runNow('disabled-retention', { user: { tenantId: 'sys' } }),
     (err) => {
@@ -343,7 +313,6 @@ async function runTriStateMatrixVerification() {
     },
   );
 
-  // 未启用插件任务恢复默认抛 409 CONFLICT
   await assert.rejects(
     async () => isolatedTaskController.resetDefinition('bpmn-job-cleanup', { user: { tenantId: 'sys' } }),
     (err) => {
@@ -354,7 +323,6 @@ async function runTriStateMatrixVerification() {
     },
   );
 
-  // 未启用插件死信重投抛 409 CONFLICT
   await assert.rejects(
     async () => isolatedTaskController.reprocessDeadletter('dl_bpmn', { user: { tenantId: 'sys' } }),
     (err) => {
@@ -365,7 +333,6 @@ async function runTriStateMatrixVerification() {
     },
   );
 
-  // 停用任务死信重投抛 400 BAD_REQUEST
   await assert.rejects(
     async () => isolatedTaskController.reprocessDeadletter('dl_disabled', { user: { tenantId: 'sys' } }),
     (err) => {

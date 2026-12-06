@@ -21,7 +21,6 @@ export function SampleHeaderBadge({
     };
     signal?.addEventListener('abort', onAbort);
 
-    // 初始设置
     if (tenantId === 'tenant_B') {
       setUnreadCount(5);
     } else if (tenantId === 'tenant_overflow') {

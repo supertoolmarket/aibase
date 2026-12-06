@@ -117,7 +117,6 @@ export function TenantSettingsPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  // 编辑弹窗
   const [editOpen, setEditOpen] = useState(false);
   const [editName, setEditName] = useState<MultiLangValue>({ default: '', zh: '', en: '', ja: '' });
   const [editBrandTitle, setEditBrandTitle] = useState('');
@@ -126,7 +125,6 @@ export function TenantSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
 
-  // 密码复杂度与会话策略基线（兼容 /tenants/current/settings）
   const [policyLoading, setPolicyLoading] = useState(false);
   const [policySaving, setPolicySaving] = useState(false);
   const [policyError, setPolicyError] = useState<string | null>(null);

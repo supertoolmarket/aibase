@@ -25,7 +25,6 @@ function matchesCidr(ip: string, cidr: string): boolean {
 }
 
 function isIpInWhitelist(clientIp: string, allowIps: string[]): boolean {
-  // 标准化客户端 IP（剥离 IPv6 映射前缀 ::ffff:）
   const cleanIp = clientIp.replace(/^::ffff:/, '');
 
   for (const entry of allowIps) {
@@ -59,10 +58,8 @@ export class ApiTokenAuthGuard implements CanActivate {
       throw new BusinessException('UNAUTHORIZED', '令牌内容为空', 401);
     }
 
-    // 1. 调用受控函数核验 Token 有效性并解析主体（权威携带租户、应用、白名单与限流配置）
     const principal = await this.apiKeyService.authenticateToken(tokenString);
 
-    // 2. IP 白名单校验（使用 Express trust proxy 安全计算出的 req.ip，严禁手动信任未校验的 x-forwarded-for，防止伪造绕过）
     const rawIp = req.ip || req.socket?.remoteAddress || '127.0.0.1';
     const clientIp = rawIp.replace(/^::ffff:/, '');
 
@@ -73,7 +70,6 @@ export class ApiTokenAuthGuard implements CanActivate {
       }
     }
 
-    // 3. 细粒度 Scope 校验
     const requiredScopes = this.reflector.getAllAndOverride<string[]>(API_KEY_SCOPES_KEY, [
       context.getHandler(),
       context.getClass(),
@@ -91,11 +87,9 @@ export class ApiTokenAuthGuard implements CanActivate {
       }
     }
 
-    // 4. 持久化分钟级滑动窗口原子限流（由数据库权威凭证 Token Hash 校验与计数，杜绝调用方伪造）
     const tokenHash = createHash('sha256').update(tokenString).digest('hex');
     await this.rateLimiter.checkRateLimit(tokenHash);
 
-    // 5. 挂载主体至请求对象，供后续拦截器注入安全上下文
     req.user = principal;
     return true;
   }

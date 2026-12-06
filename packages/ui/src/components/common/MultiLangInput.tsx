@@ -14,9 +14,6 @@ import {
   DialogFooter,
 } from '../ui/dialog.js';
 
-// ── 类型与常量 ──
-
-/** 多语言值：default 为默认名称，其余为各语种版本（未填则展示默认名称） */
 export interface MultiLangValue {
   default: string;
   zh: string;
@@ -34,17 +31,12 @@ export const MULTI_LANG_OPTIONS: { code: LangCode }[] = [
 
 export const EMPTY_MULTI_LANG_VALUE: MultiLangValue = { default: '', zh: '', en: '', ja: '' };
 
-/** 从原始值归一化为 MultiLangValue（兼容部分字段缺失/多余语言） */
 export function toMultiLangValue(v?: Partial<MultiLangValue> | null): MultiLangValue {
   return { ...EMPTY_MULTI_LANG_VALUE, ...(v ?? {}) };
 }
 
-// ── 与后端存储格式互转（飞书标准） ──
-
-/** i18next 语言码 → 飞书存储 key */
 const LANG_TO_FEISHU: Record<LangCode, string> = { zh: 'zh_cn', en: 'en_us', ja: 'ja_jp' };
 
-/** MultiLangValue → 后端 i18n_name（飞书格式 {"zh_cn":..,"en_us":..,"ja_jp":..}，不含 default，空值剔除） */
 export function toI18nName(v: Partial<MultiLangValue> | null | undefined): Record<string, string> | null {
   const val = toMultiLangValue(v);
   const out: Record<string, string> = {};
@@ -55,7 +47,6 @@ export function toI18nName(v: Partial<MultiLangValue> | null | undefined): Recor
   return Object.keys(out).length ? out : null;
 }
 
-/** 后端 i18n_name（飞书格式）→ MultiLangValue；default 回退到主名称 */
 export function fromI18nName(
   i18n: Record<string, string> | null | undefined,
   fallbackDefault = '',
@@ -68,21 +59,14 @@ export function fromI18nName(
   return out;
 }
 
-// ── 组件 ──
-
 export interface MultiLangInputProps {
   value?: Partial<MultiLangValue> | null;
   onChange?: (value: MultiLangValue) => void;
-  /** 主输入框占位符 */
   placeholder?: string;
   disabled?: boolean;
   className?: string;
 }
 
-/**
- * 多语言输入框：主输入框录入默认名称，右侧地球按钮打开「添加其他语种版本」弹窗，
- * 为简体中文 / 英文 / 日文分别录入翻译。参考飞书管理后台交互。
- */
 export function MultiLangInput({
   value,
   onChange,
@@ -183,9 +167,6 @@ export function MultiLangInput({
   );
 }
 
-// ── 工具函数 ──
-
-/** 按语言取展示文本；对应语言为空时回退默认名称 */
 export function getMultiLangText(
   v: Partial<MultiLangValue> | null | undefined,
   lang: LangCode,
@@ -194,7 +175,6 @@ export function getMultiLangText(
   return (val[lang]?.trim() || val.default?.trim() || '—') as string;
 }
 
-/** 已填写的语种数量（不含默认名称） */
 export function getMultiLangFilledCount(v: Partial<MultiLangValue> | null | undefined): number {
   const val = toMultiLangValue(v);
   return MULTI_LANG_OPTIONS.filter((l) => val[l.code]?.trim()).length;

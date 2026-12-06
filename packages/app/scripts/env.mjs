@@ -25,9 +25,6 @@ function parseEnvContent(content) {
   return result;
 }
 
-/**
- * 按 Admin 1.0 优先级约定加载 .env 文件（shell 显式传入 > .env.local > .env > 默认值）
- */
 export function loadAppEnv(appRoot, shellEnv = process.env) {
   const lockedKeys = new Set(Object.keys(shellEnv));
   const files = [path.join(appRoot, '.env'), path.join(appRoot, '.env.local')];
@@ -42,9 +39,6 @@ export function loadAppEnv(appRoot, shellEnv = process.env) {
   }
 }
 
-/**
- * 统一解析开发端口与隔离配置
- */
 export function resolveDevEnvConfig(env = process.env) {
   const serverPort = String(env.SERVER_PORT || env.PORT || '3008');
   const clientPort = String(env.WEB_PORT || env.CLIENT_DEV_PORT || env.VITE_PORT || '8088');

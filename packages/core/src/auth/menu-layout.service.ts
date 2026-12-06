@@ -23,11 +23,6 @@ export interface TenantMenuLayoutSnapshot {
   disabledCodes: string[];
 }
 
-/**
- * 租户菜单布局服务：
- * 仅存储租户对动态插件菜单树的覆盖快照（排序/分组/父级/显隐），
- * 保存采用单事务整租户 DELETE + INSERT，并强制保护 system / system_menu_layout 不可禁用。
- */
 @Injectable()
 export class MenuLayoutService {
   constructor(

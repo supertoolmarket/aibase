@@ -1,17 +1,3 @@
-/**
- * Admin 2.0 无库冷启动首次安装向导端到端门禁测试 (E2E)
- *
- * 覆盖：
- *  1. 目标库不存在时，后端不崩溃并自动进入 Setup-Only 降级模式
- *  2. /api/setup/status 返回 setupCompleted: false
- *  3. POST /api/setup/test-db 自动新建不存在的数据库并连通
- *  4. POST /api/setup/init-db 完成内核 + 全插件建表，并生成 .env（仅写 DB_ADMIN_USER 不污染 DB_USER）
- *  5. 建表后自动热切换为完整 NestJS 业务容器，/api/setup/db-status 返回 tablesCreated: true
- *  6. POST /api/setup 完成初始化（含 loadSampleData 样例数据）后，向导接口永久锁死 403
- *
- * 运行方式：
- *  pnpm --filter @stm/admin-app test:setup-e2e
- */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -74,11 +60,9 @@ test('Admin 2.0 无库冷启动 → 自动建库 → 生成 .env → 热切换 �
   child.stderr.on('data', (d) => { logs += d.toString(); });
 
   try {
-    // 1. 冷启动进入 Setup-Only 降级模式
     const status1 = await waitForReady(`${BASE_URL}/api/setup/status`);
     assert.equal(status1?.data?.setupCompleted, false, `预期未初始化，实际: ${JSON.stringify(status1)}\n${logs}`);
 
-    // 2. test-db 只读连通性探测（不自动建库）
     const testDbRes = await fetch(`${BASE_URL}/api/setup/test-db`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -95,7 +79,6 @@ test('Admin 2.0 无库冷启动 → 自动建库 → 生成 .env → 热切换 �
     assert.equal(testDbRes?.data?.databaseExists, false);
     assert.equal(testDbRes?.data?.databaseCreated, false);
 
-    // 3. init-db 建表并生成 .env
     const initRes = await fetch(`${BASE_URL}/api/setup/init-db`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -118,7 +101,6 @@ test('Admin 2.0 无库冷启动 → 自动建库 → 生成 .env → 热切换 �
     assert.ok(!envText.includes('DB_USER=superme'), '.env 不应把特权账号写入 DB_USER');
     assert.ok(envText.includes('JWT_SECRET='), '.env 应自动生成 JWT_SECRET');
 
-    // 4. 等待热切换至完整 NestJS 服务
     let dbStatus = null;
     for (let i = 0; i < 30; i++) {
       await new Promise((r) => setTimeout(r, 400));
@@ -135,7 +117,6 @@ test('Admin 2.0 无库冷启动 → 自动建库 → 生成 .env → 热切换 �
     }
     assert.ok(dbStatus?.data?.tablesCreated, `热切换后未检测到表就绪: ${JSON.stringify(dbStatus)}\n${logs}`);
 
-    // 5. 完成向导（含样例数据）
     const finishRes = await fetch(`${BASE_URL}/api/setup`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -153,7 +134,6 @@ test('Admin 2.0 无库冷启动 → 自动建库 → 生成 .env → 热切换 �
     assert.equal(finishRes?.code, 200, `POST /api/setup 失败: ${JSON.stringify(finishRes)}`);
     assert.equal(finishRes?.data?.sampleDataLoaded, true);
 
-    // 6. 锁死验证
     const status2 = await fetch(`${BASE_URL}/api/setup/status`).then((r) => r.json());
     assert.equal(status2?.data?.setupCompleted, true);
     const lockedRes = await fetch(`${BASE_URL}/api/setup/test-db`, {

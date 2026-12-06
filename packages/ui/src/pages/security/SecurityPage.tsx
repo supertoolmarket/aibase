@@ -160,7 +160,6 @@ export const SecurityPage: React.FC = () => {
   const [perms, setPerms] = useState<PermPoint[]>([]);
   const [permsLoading, setPermsLoading] = useState(true);
 
-  // MFA 绑定弹窗状态
   const [setupData, setSetupData] = useState<MfaSetupData | null>(null);
   const [showSetupDialog, setShowSetupDialog] = useState(false);
   const [enableCode, setEnableCode] = useState('');
@@ -169,13 +168,11 @@ export const SecurityPage: React.FC = () => {
   const [enabling, setEnabling] = useState(false);
   const [copiedSecret, setCopiedSecret] = useState(false);
 
-  // MFA 解绑弹窗状态
   const [showDisableDialog, setShowDisableDialog] = useState(false);
   const [disableCode, setDisableCode] = useState('');
   const [disableError, setDisableError] = useState<string | null>(null);
   const [disabling, setDisabling] = useState(false);
 
-  // Sudo 提权与互审状态
   const [showSudoDialog, setShowSudoDialog] = useState(false);
   const [sudoReason, setSudoReason] = useState('');
   const [sudoError, setSudoError] = useState<string | null>(null);
@@ -187,7 +184,6 @@ export const SecurityPage: React.FC = () => {
   const [rejectError, setRejectError] = useState<string | null>(null);
   const [decidingId, setDecidingId] = useState<string | null>(null);
 
-  // 权限树筛选与折叠状态
   const [searchKeyword, setSearchKeyword] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | 'menu' | 'operation' | 'field'>('all');
   const [collapsedModules, setCollapsedModules] = useState<Set<string>>(new Set());
@@ -273,7 +269,6 @@ export const SecurityPage: React.FC = () => {
     return () => clearInterval(timer);
   }, [sudoStatus?.active, loadData]);
 
-  // ── MFA 操作 ──
   const handleStartSetup = async () => {
     setSettingUp(true);
     setSetupError(null);
@@ -333,7 +328,6 @@ export const SecurityPage: React.FC = () => {
     }
   };
 
-  // ── Sudo 操作 ──
   const notifySudoChanged = () => {
     window.dispatchEvent(new CustomEvent('admin:sudo-changed'));
   };
@@ -419,7 +413,6 @@ export const SecurityPage: React.FC = () => {
     toast.success(t('ui:common.copied', '已复制到剪贴板'));
   };
 
-  // ── 权限统计与模块分组 ──
   const permStats = useMemo(() => {
     const menus = perms.filter((p) => p.type === 'menu').length;
     const ops = perms.filter((p) => p.type === 'operation').length;

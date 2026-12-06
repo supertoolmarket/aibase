@@ -1,7 +1,7 @@
 {
   "name": "@stm/admin-plugin-org",
   "version": "0.1.0",
-  "description": "Admin 2.0 组织架构与部门人员插件（支持树形物化路径、多重兼岗、全闭环反提权、正向角色聚合与逆向成员展开）",
+  "description": "AIBase organization, department, and user management plugin",
   "type": "module",
   "main": "dist/index.js",
   "module": "dist/index.js",

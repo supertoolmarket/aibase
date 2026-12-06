@@ -1,7 +1,7 @@
 {
   "name": "@stm/admin-core",
   "version": "0.1.0",
-  "description": "Admin 2.0 极简微内核：插件生命周期装配、DDL编排、Manifest注册与SPI容器",
+  "description": "AIBase multi-tenant microkernel, auth, RBAC, RLS, and plugin loader",
   "private": true,
   "type": "module",
   "main": "dist/index.js",

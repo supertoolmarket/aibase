@@ -178,7 +178,6 @@ export class AuthController {
     if (user.passwordResetRequired) {
       throw new BusinessException('FORBIDDEN', '首次登录必须修改初始密码后才能进入租户');
     }
-    // 先完成目标租户验证与新会话签发；仅在成功后吊销旧会话，避免切换失败丢失原会话
     const oldRefreshToken = req.cookies?.[refreshCookieName()];
     const r = await this.#auth.enterTenant(user.accountId, dto.tenantId, reqMeta(req));
     if (oldRefreshToken) {
@@ -316,8 +315,6 @@ export class AuthController {
     return this.#auth.createTenantWithAdmin(dto);
   }
 
-  // ===================== MFA / TOTP 两步验证 =====================
-
   @UseGuards(JwtAuthGuard)
   @Get('mfa/status')
   async mfaStatus(@CurrentUser() user: RequestContext) {
@@ -325,7 +322,6 @@ export class AuthController {
     return this.#mfa.status(user.accountId);
   }
 
-  /** 生成 TOTP 密钥 + 二维码（尚未启用，需 enable 校验后生效） */
   @UseGuards(JwtAuthGuard)
   @Post('mfa/setup')
   async mfaSetup(@CurrentUser() user: RequestContext) {

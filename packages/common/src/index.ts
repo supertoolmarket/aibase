@@ -1,11 +1,3 @@
-/**
- * @stm/admin-common
- * Admin 2.0 统一微内核核心契约包（零 Peer 依赖设计）：
- * 提供业务异常体系、防腐 SPI 接口、权限与菜单清单（Manifest）、发件箱事件、动态自定义字段模型。
- *
- * 注：依赖 NestJS / pg-scheduler 的插件组装契约请通过子路径 `@stm/admin-common/plugin` 导入，
- * 以确保根入口保持绝对纯净与零 peer 依赖。
- */
 
 export * from './exceptions/index.js';
 export * from './http/index.js';

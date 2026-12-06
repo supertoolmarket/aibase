@@ -1,6 +1,3 @@
-/**
- * dict.entities.ts — 系统数据字典 Drizzle ORM 模型与核心类型定义
- */
 
 import {
   pgTable,

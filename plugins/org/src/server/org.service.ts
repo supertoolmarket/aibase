@@ -120,9 +120,6 @@ export class DepartmentService {
     }
   }
 
-  /**
-   * 列表查询所有部门（支持按启用状态过滤，按 path 与 sort_order 排序，LEFT JOIN 部门主管姓名）
-   */
   async list(tenantId: string, options: { isActive?: boolean } = {}) {
     return this.withClient(tenantId, async (client) => {
       let query = `
@@ -142,9 +139,6 @@ export class DepartmentService {
     });
   }
 
-  /**
-   * 部门级联/树形选择器专用（支持分页、搜索、已选 ids 优先回显）
-   */
   async listOptions(
     tenantId: string,
     query: {
@@ -187,7 +181,6 @@ export class DepartmentService {
       const rowsRes = await client.query(selectSql, params);
       const rows = rowsRes.rows;
 
-      // 拼装全路径面包屑名称（如：总公司 / 研发中心 / 前端组）
       const allRelevantIds = new Set<string>();
       for (const r of [...requestedDepts, ...rows]) {
         if (r.path) {
@@ -235,9 +228,6 @@ export class DepartmentService {
     });
   }
 
-  /**
-   * 获取单个部门详情
-   */
   async getById(tenantId: string, id: string) {
     return this.withClient(tenantId, async (client) => {
       const res = await client.query(
@@ -254,15 +244,10 @@ export class DepartmentService {
     });
   }
 
-  /**
-   * 新建部门（前置咨询锁、防编码重复、生成物化路径）
-   */
   async create(tenantId: string, dto: CreateDepartmentDto, operator: OperatorContext) {
     return this.withClient(tenantId, async (client) => {
-      // 1. 获取同租户拓扑排他咨询锁
       await client.query("SELECT pg_advisory_xact_lock(hashtext('org_dept_tree_' || $1))", [tenantId]);
 
-      // 2. 校验编码唯一
       const codeCheck = await client.query(
         `SELECT id FROM admin_departments WHERE tenant_id = $1 AND code = $2`,
         [tenantId, dto.code],
@@ -271,7 +256,6 @@ export class DepartmentService {
         throw new BusinessException('BAD_REQUEST', `部门业务编码 "${dto.code}" 已被占用`, 400);
       }
 
-      // 3. 计算物化路径
       const deptId = generateId('dept_');
       let path = `/${deptId}/`;
       if (dto.parentId) {
@@ -319,12 +303,8 @@ export class DepartmentService {
     });
   }
 
-  /**
-   * 修改部门基本信息（重新启用时校验权限恢复闭包）
-   */
   async update(tenantId: string, id: string, dto: UpdateDepartmentDto, operator: OperatorContext) {
     return this.withClient(tenantId, async (client) => {
-      // 获取共享咨询锁
       await client.query("SELECT pg_advisory_xact_lock_shared(hashtext('org_dept_tree_' || $1))", [tenantId]);
 
       const deptRes = await client.query(
@@ -336,7 +316,6 @@ export class DepartmentService {
       }
       const existing = deptRes.rows[0];
 
-      // 若修改 code，检查唯一性
       if (dto.code && dto.code !== existing.code) {
         const codeCheck = await client.query(
           `SELECT id FROM admin_departments WHERE tenant_id = $1 AND code = $2 AND id != $3`,
@@ -347,10 +326,8 @@ export class DepartmentService {
         }
       }
 
-      // 动作四反提权：若将部门从停用变更为启用 (isActive: false -> true)
       if (existing.is_active === false && dto.isActive === true) {
         if (!operator.isSuperAdmin) {
-          // 查询该部门自身、子孙节点以及路径祖先节点恢复生效的所有角色
           const ancestorIds = existing.path ? existing.path.split('/').filter(Boolean) : [];
           const allRelevantIds = Array.from(new Set([...ancestorIds, id]));
           const roleRes = await client.query(
@@ -421,9 +398,6 @@ export class DepartmentService {
     });
   }
 
-  /**
-   * 移动部门（排他咨询锁、防环校验、逐部门细粒度差集反提权校验、子树路径级联重算）
-   */
   async move(
     tenantId: string,
     id: string,
@@ -432,10 +406,8 @@ export class DepartmentService {
     operator: OperatorContext,
   ) {
     return this.withClient(tenantId, async (client) => {
-      // 1. 获取同租户排他咨询锁
       await client.query("SELECT pg_advisory_xact_lock(hashtext('org_dept_tree_' || $1))", [tenantId]);
 
-      // 2. 重新读取当前节点最新快照
       const currentRes = await client.query(
         `SELECT * FROM admin_departments WHERE tenant_id = $1 AND id = $2`,
         [tenantId, id],
@@ -446,7 +418,6 @@ export class DepartmentService {
       const currentDept = currentRes.rows[0];
       const oldPath = currentDept.path;
 
-      // 3. 防环校验
       if (targetParentId === id) {
         throw new BusinessException('BAD_REQUEST', '不能移动到自身或子孙部门之下', 400);
       }
@@ -470,16 +441,13 @@ export class DepartmentService {
 
       const newPath = `${newParentPath}${id}/`;
 
-      // 4. 逐部门细粒度差集反提权校验 (Action 3)
       if (!operator.isSuperAdmin) {
-        // 查询整棵子树中的全部部门节点
         const subtreeRes = await client.query(
           `SELECT id, path, is_active FROM admin_departments WHERE tenant_id = $1 AND (path LIKE $2 || '%' OR id = $3)`,
           [tenantId, oldPath, id],
         );
         const subtreeNodes = subtreeRes.rows;
 
-        // 全局拉取租户下全部部门的状态和绑定角色以构建快照内存网格
         const allDeptsRes = await client.query(
           `SELECT id, is_active FROM admin_departments WHERE tenant_id = $1`,
           [tenantId],
@@ -500,7 +468,6 @@ export class DepartmentService {
           deptRolesMap.get(dr.dept_id)!.push(dr);
         }
 
-        // 计算某个路径下所有有效继承角色（完整路径上各节点必须全部 is_active = true）
         const getEffectiveRolesForPath = (pathStr: string): Set<string> => {
           const segs = pathStr.split('/').filter(Boolean);
           const allActive = segs.every((sid) => deptActiveMap.get(sid) === true);
@@ -516,7 +483,6 @@ export class DepartmentService {
 
         const totalDiffRoles = new Set<string>();
 
-        // 逐部门节点计算细粒度差集
         for (const node of subtreeNodes) {
           const nodeOldPath = node.path;
           const nodeNewPath = `${newPath}${nodeOldPath.slice(oldPath.length)}`;
@@ -533,7 +499,6 @@ export class DepartmentService {
         }
 
         if (totalDiffRoles.size > 0) {
-          // 检查是否有超管角色
           const diffRoleIds = Array.from(totalDiffRoles);
           const superCheckRes = await client.query(
             `SELECT id, is_super_admin FROM admin_roles WHERE tenant_id = $1 AND id = ANY($2::text[])`,
@@ -545,7 +510,6 @@ export class DepartmentService {
             }
           }
 
-          // 校验操作人权限闭包
           const permRes = await client.query(
             `SELECT DISTINCT permission FROM admin_role_permissions WHERE tenant_id = $1 AND role_id = ANY($2::text[])`,
             [tenantId, diffRoleIds],
@@ -555,7 +519,6 @@ export class DepartmentService {
         }
       }
 
-      // 5. 更新当前节点
       await client.query(
         `UPDATE admin_departments
          SET parent_id = $1, path = $2, sort_order = COALESCE($3, sort_order), updated_at = CURRENT_TIMESTAMP, updater = $4
@@ -563,7 +526,6 @@ export class DepartmentService {
         [targetParentId || null, newPath, sortOrder ?? null, operator.operatorMemberId ?? null, tenantId, id],
       );
 
-      // 6. 级联重算整棵子树的物化路径
       await client.query(
         `UPDATE admin_departments
          SET path = $1 || SUBSTRING(path FROM $2::int)
@@ -575,15 +537,10 @@ export class DepartmentService {
     });
   }
 
-  /**
-   * 删除部门（排他咨询锁、子部门 RESTRICT 拦截、成员主部门原子替补时序协议）
-   */
   async delete(tenantId: string, id: string, operator: OperatorContext) {
     return this.withClient(tenantId, async (client) => {
-      // 1. 获取同租户拓扑排他咨询锁
       await client.query("SELECT pg_advisory_xact_lock(hashtext('org_dept_tree_' || $1))", [tenantId]);
 
-      // 2. 检查是否有子部门
       const childRes = await client.query(
         `SELECT count(*) as cnt FROM admin_departments WHERE tenant_id = $1 AND parent_id = $2`,
         [tenantId, id],
@@ -592,7 +549,6 @@ export class DepartmentService {
         throw new BusinessException('BAD_REQUEST', '请先迁移或删除子部门', 400);
       }
 
-      // 3. 锁定归属于该部门的所有成员
       const memberRes = await client.query(
         `SELECT DISTINCT member_id FROM admin_member_departments WHERE tenant_id = $1 AND dept_id = $2`,
         [tenantId, id],
@@ -605,21 +561,18 @@ export class DepartmentService {
           [tenantId, memberIds],
         );
 
-        // 4. 检查被删除部门是否为这些成员的主部门
         for (const mId of memberIds) {
           const checkPrimary = await client.query(
             `SELECT is_primary FROM admin_member_departments WHERE tenant_id = $1 AND member_id = $2 AND dept_id = $3`,
             [tenantId, mId, id],
           );
           if (checkPrimary.rows[0]?.is_primary) {
-            // 查找该成员的其他兼岗
             const otherAffRes = await client.query(
               `SELECT dept_id FROM admin_member_departments WHERE tenant_id = $1 AND member_id = $2 AND dept_id != $3 ORDER BY sort_order ASC, created_at ASC`,
               [tenantId, mId, id],
             );
             if (otherAffRes.rows.length > 0) {
               const replacementDeptId = otherAffRes.rows[0].dept_id;
-              // 严格时序规避部分唯一索引：先将当前记录置为 false 释放唯一槽位，再将兼岗更新为 true
               await client.query(
                 `UPDATE admin_member_departments SET is_primary = false WHERE tenant_id = $1 AND member_id = $2 AND dept_id = $3`,
                 [tenantId, mId, id],
@@ -633,7 +586,6 @@ export class DepartmentService {
         }
       }
 
-      // 5. 执行部门删除（外键级联清理剩余普通任职及部门角色）
       const delRes = await client.query(
         `DELETE FROM admin_departments WHERE tenant_id = $1 AND id = $2 RETURNING id`,
         [tenantId, id],
@@ -646,9 +598,6 @@ export class DepartmentService {
     });
   }
 
-  /**
-   * 解析部门规范化物化路径前缀（不存在返回 undefined）
-   */
   private async resolveDeptPrefixPath(
     client: any,
     tenantId: string,
@@ -665,9 +614,6 @@ export class DepartmentService {
     return rawPath ? (rawPath.endsWith('/') ? rawPath : `${rawPath}/`) : null;
   }
 
-  /**
-   * 部门成员管理：获取成员列表（默认含下级子部门成员并附带所属组织信息，传 includeSubtree: false 时仅查本级）
-   */
   async getMembers(
     tenantId: string,
     deptId: string,
@@ -721,9 +667,6 @@ export class DepartmentService {
     });
   }
 
-  /**
-   * 部门成员管理：添加成员
-   */
   async addMember(
     tenantId: string,
     deptId: string,
@@ -733,10 +676,8 @@ export class DepartmentService {
     operator?: OperatorContext,
   ) {
     return this.withClient(tenantId, async (client) => {
-      // 1. 获取共享咨询锁
       await client.query("SELECT pg_advisory_xact_lock_shared(hashtext('org_dept_tree_' || $1))", [tenantId]);
 
-      // 2. 锁定部门及其祖先链
       const deptRes = await client.query(
         `SELECT id, path FROM admin_departments WHERE tenant_id = $1 AND id = $2`,
         [tenantId, deptId],
@@ -750,7 +691,6 @@ export class DepartmentService {
         [tenantId, segs],
       );
 
-      // 3. 校验成员存在性
       const mLock = await client.query(
         `SELECT id FROM admin_memberships WHERE tenant_id = $1 AND id = $2`,
         [tenantId, memberId],
@@ -759,7 +699,6 @@ export class DepartmentService {
         throw new BusinessException('NOT_FOUND', '成员不存在', 404);
       }
 
-      // 4. 间接赋权反提权校验（Action 2）：校验操作人必须持有该部门及祖先链角色的权限
       if (operator && !operator.isSuperAdmin) {
         const roleRes = await client.query(
           `SELECT DISTINCT dr.role_id, r.is_super_admin
@@ -784,14 +723,12 @@ export class DepartmentService {
         }
       }
 
-      // 5. 判断主部门
       const currentAffRes = await client.query(
         `SELECT is_primary FROM admin_member_departments WHERE tenant_id = $1 AND member_id = $2 AND dept_id = $3`,
         [tenantId, memberId, deptId],
       );
       let targetIsPrimary: boolean;
       if (currentAffRes.rows.length > 0) {
-        // 重复添加已存在任职时：未传 isPrimary 则保留原主部门状态
         targetIsPrimary = isPrimary !== undefined ? isPrimary : Boolean(currentAffRes.rows[0].is_primary);
       } else {
         const existingAffRes = await client.query(
@@ -803,7 +740,6 @@ export class DepartmentService {
       }
 
       if (targetIsPrimary) {
-        // 先释放已有的主部门槽位
         await client.query(
           `UPDATE admin_member_departments SET is_primary = false WHERE tenant_id = $1 AND member_id = $2`,
           [tenantId, memberId],
@@ -824,12 +760,8 @@ export class DepartmentService {
     });
   }
 
-  /**
-   * 部门成员管理：移除成员
-   */
   async removeMember(tenantId: string, deptId: string, memberId: string) {
     return this.withClient(tenantId, async (client) => {
-      // 校验成员
       await client.query(
         `SELECT id FROM admin_memberships WHERE tenant_id = $1 AND id = $2`,
         [tenantId, memberId],
@@ -862,9 +794,6 @@ export class DepartmentService {
     });
   }
 
-  /**
-   * 部门角色管理：获取角色（默认含下级子部门关联角色并附带所属组织/路径层级，传 includeSubtree: false 时仅查本级）
-   */
   async getRoles(
     tenantId: string,
     deptId: string,
@@ -916,20 +845,14 @@ export class DepartmentService {
     });
   }
 
-  /**
-   * 部门角色管理：保存角色（Action 1 反提权校验）
-   */
   async setRoles(tenantId: string, deptId: string, roleIds: string[], operator: OperatorContext) {
     return this.withClient(tenantId, async (client) => {
-      // 过滤与清洗 roleIds，杜绝 null、undefined、非字符串及空字符串
       const validRoleIds = (roleIds || []).filter(
         (id): id is string => typeof id === 'string' && id.trim().length > 0,
       );
 
-      // 1. 获取共享咨询锁
       await client.query("SELECT pg_advisory_xact_lock_shared(hashtext('org_dept_tree_' || $1))", [tenantId]);
 
-      // 2. 锁定部门
       const deptRes = await client.query(
         `SELECT id FROM admin_departments WHERE tenant_id = $1 AND id = $2 FOR UPDATE`,
         [tenantId, deptId],
@@ -938,7 +861,6 @@ export class DepartmentService {
         throw new BusinessException('NOT_FOUND', '部门不存在', 404);
       }
 
-      // 3. 反提权校验 (Action 1)
       if (validRoleIds.length > 0 && !operator.isSuperAdmin) {
         const targetRolesRes = await client.query(
           `SELECT id, is_super_admin FROM admin_roles WHERE tenant_id = $1 AND id = ANY($2::text[])`,
@@ -958,7 +880,6 @@ export class DepartmentService {
         validateOperatorPermissions(this.#permissionService, operator, permCodes);
       }
 
-      // 4. 全量覆盖
       await client.query(
         `DELETE FROM admin_department_roles WHERE tenant_id = $1 AND dept_id = $2`,
         [tenantId, deptId],
@@ -1109,7 +1030,6 @@ export class UserGroupService {
         }
       }
 
-      // 动作四反提权：若重新启用用户组 (isActive: false -> true)
       if (existing.is_active === false && dto.isActive === true) {
         if (!operator.isSuperAdmin) {
           const roleRes = await client.query(
@@ -1192,7 +1112,6 @@ export class UserGroupService {
 
   async addMember(tenantId: string, groupId: string, memberId: string, operator?: OperatorContext) {
     return this.withClient(tenantId, async (client) => {
-      // 1. 检查群组存在性并锁定
       const groupRes = await client.query(
         `SELECT id FROM admin_user_groups WHERE tenant_id = $1 AND id = $2 FOR UPDATE`,
         [tenantId, groupId],
@@ -1201,7 +1120,6 @@ export class UserGroupService {
         throw new BusinessException('NOT_FOUND', '用户组不存在', 404);
       }
 
-      // 2. 校验成员存在性
       const mLock = await client.query(
         `SELECT id FROM admin_memberships WHERE tenant_id = $1 AND id = $2`,
         [tenantId, memberId],
@@ -1210,7 +1128,6 @@ export class UserGroupService {
         throw new BusinessException('NOT_FOUND', '成员不存在', 404);
       }
 
-      // 3. 间接赋权反提权校验（Action 2）：校验操作人持有群组绑定角色的全部权限
       if (operator && !operator.isSuperAdmin) {
         const roleRes = await client.query(
           `SELECT DISTINCT ugr.role_id, r.is_super_admin
@@ -1271,12 +1188,10 @@ export class UserGroupService {
 
   async setRoles(tenantId: string, groupId: string, roleIds: string[], operator: OperatorContext) {
     return this.withClient(tenantId, async (client) => {
-      // 过滤与清洗 roleIds，杜绝 null、undefined、非字符串及空字符串
       const validRoleIds = (roleIds || []).filter(
         (id): id is string => typeof id === 'string' && id.trim().length > 0,
       );
 
-      // 1. 锁定用户组
       const groupRes = await client.query(
         `SELECT id FROM admin_user_groups WHERE tenant_id = $1 AND id = $2 FOR UPDATE`,
         [tenantId, groupId],
@@ -1285,7 +1200,6 @@ export class UserGroupService {
         throw new BusinessException('NOT_FOUND', '用户组不存在', 404);
       }
 
-      // 2. 反提权校验 (Action 1)
       if (validRoleIds.length > 0 && !operator.isSuperAdmin) {
         const targetRolesRes = await client.query(
           `SELECT id, is_super_admin FROM admin_roles WHERE tenant_id = $1 AND id = ANY($2::text[])`,

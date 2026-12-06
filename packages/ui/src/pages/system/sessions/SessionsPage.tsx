@@ -148,7 +148,6 @@ export const SessionsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [forbidden, setForbidden] = useState(false);
 
-  // 强制踢下线弹窗状态
   const [kickTarget, setKickTarget] = useState<SessionListItem | null>(null);
   const [kickReason, setKickReason] = useState('');
   const [kickError, setKickError] = useState<string | null>(null);
@@ -217,7 +216,6 @@ export const SessionsPage: React.FC = () => {
     void loadSessions();
   }, [loadSessions, currentTenant?.id]);
 
-  // 实时监听会话踢出事件自动刷新
   useRealtimeTopic('session.kicked', () => {
     void loadSessions();
   });

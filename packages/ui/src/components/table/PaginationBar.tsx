@@ -56,7 +56,6 @@ const PAGINATION_COPY = {
 
 export type PageToken = number | 'ellipsis-left' | 'ellipsis-right';
 
-/** 生成带省略号的标准页码序列（始终保留首页与末页，当前页前后各保留 1 页）。 */
 export function buildPageTokens(current: number, totalPages: number): PageToken[] {
   if (totalPages <= 7) {
     return Array.from({ length: totalPages }, (_, idx) => idx + 1);
@@ -82,9 +81,6 @@ export function buildPageTokens(current: number, totalPages: number): PageToken[
   return tokens;
 }
 
-/**
- * 通用标准列表底部分页控制条（支持首页/末页、页码切换、每页条数与指定页跳转，与 ListPage 标准对齐）
- */
 export function PaginationBar({
   current,
   pageSize,

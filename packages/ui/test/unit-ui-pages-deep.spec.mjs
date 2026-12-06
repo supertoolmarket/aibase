@@ -1680,8 +1680,6 @@ async function runTests() {
   }
 
   // Row action buttons:
-  // Row 1: 详情, 编辑, 禁用, 删除
-  // Row 2: 详情, 编辑, 启用, 删除
   const mlpBtns = Array.from(mlpRender.container.querySelectorAll('button'));
   const detailBtn = mlpBtns.find((b) => b.textContent?.includes('详情'));
   if (detailBtn) act(() => detailBtn.click());

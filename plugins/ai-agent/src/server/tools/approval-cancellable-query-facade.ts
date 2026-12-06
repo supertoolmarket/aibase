@@ -36,10 +36,6 @@ function buildTenantScopedIdFilter(
   );
 }
 
-/**
- * BPMN 领域取消感知与安全查询门面 (ApprovalCancellableQueryFacade)
- * 负责以可选方式桥接 @stm/admin-plugin-bpmn 与 @stm/bpmn-engine-nest 服务。
- */
 @Injectable()
 export class ApprovalCancellableQueryFacade {
   private approvalQueries?: any;

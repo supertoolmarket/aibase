@@ -24,10 +24,6 @@ export class RealtimeController {
     this.#pool = pool;
   }
 
-  /**
-   * 换取短效 SSE 专用建连令牌（60 秒有效）
-   * 要求调用方已通过标准 AccessToken 鉴权，且必须具备租户与会话上下文
-   */
   @Post('sse-token')
   issueSseToken(@CurrentUser() user: RequestContext) {
     if (!user || !user.accountId) {
@@ -51,9 +47,6 @@ export class RealtimeController {
     };
   }
 
-  /**
-   * 平台唯一 SSE 物理流接口（全站多路复用）
-   */
   @Get('stream')
   @Public()
   @UseGuards(SseAuthGuard)

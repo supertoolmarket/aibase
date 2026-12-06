@@ -23,7 +23,6 @@ export function isPackageOutdatedOrIncomplete(
   const distDir = path.join(packageDir, 'dist');
   if (!fs.existsSync(srcDir) || !fs.existsSync(distDir)) return true;
 
-  // 1. 递归收集 src 目录下所有源码文件
   const sourceFiles = [];
   function collectSources(dir) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -39,7 +38,6 @@ export function isPackageOutdatedOrIncomplete(
 
   if (sourceFiles.length === 0) return true;
 
-  // 2. 检查每个源码文件对应的声明产物 (.d.ts) 和 JS 产物 (.js) 是否存在，且产物是否最新
   for (const srcFile of sourceFiles) {
     const rel = path.relative(srcDir, srcFile);
     const dtsFile = path.join(distDir, rel.replace(/\.ts$/, '.d.ts'));
@@ -53,7 +51,6 @@ export function isPackageOutdatedOrIncomplete(
     }
   }
 
-  // 3. 检查 dist 目录下是否存在无对应源码的孤立声明文件（源码被删除的场景）
   const distDtsFiles = [];
   function collectDts(dir) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -75,7 +72,6 @@ export function isPackageOutdatedOrIncomplete(
     }
   }
 
-  // 4. 检查配置文件变更（package.json, tsconfig.json, tsconfig.build.json）
   const indexDts = path.join(distDir, 'index.d.ts');
   if (!fs.existsSync(indexDts)) return true;
   const indexMtime = fs.statSync(indexDts).mtimeMs;
@@ -87,7 +83,6 @@ export function isPackageOutdatedOrIncomplete(
     }
   }
 
-  // 4b. 检查上游依赖项（如 pg-scheduler-nestjs 依赖 pg-scheduler）的声明产物时间戳
   if (path.basename(packageDir) === 'pg-scheduler-nestjs') {
     const upstreamDts = path.resolve(repoRoot, 'libs/pg-scheduler/dist/index.d.ts');
     if (fs.existsSync(upstreamDts) && fs.statSync(upstreamDts).mtimeMs > indexMtime) {
@@ -95,7 +90,6 @@ export function isPackageOutdatedOrIncomplete(
     }
   }
 
-  // 5. 对 ESM 根包但以 CJS 编译的调度核心包，检查运行时模块格式标记 dist/package.json
   const rootPkgJson = path.join(packageDir, 'package.json');
   if (fs.existsSync(rootPkgJson)) {
     try {
@@ -251,7 +245,6 @@ export function runBuild({
     rebuildDependency(schedulerNestDir, '@stm/pg-scheduler-nestjs', runner, repo);
   }
 
-  // 1. 清理 dist
   if (fs.existsSync(outDir)) {
     fs.rmSync(outDir, { recursive: true, force: true });
   }
@@ -259,21 +252,17 @@ export function runBuild({
 
   const tscPath = findTscPath({ packageRoot: pkgRoot, repoRoot: repo });
 
-  // 2. 编译 ESM 产物及 .d.ts
   console.log('[build] Compiling ESM output (.js + .d.ts)...');
   runner(`"${tscPath}" -p tsconfig.esm.json`, { cwd: pkgRoot, stdio: 'inherit' });
 
-  // 3. 编译 CommonJS 产物到临时目录
   console.log('[build] Compiling CJS output (.cjs + .d.cts)...');
   runner(`"${tscPath}" -p tsconfig.cjs.json`, { cwd: pkgRoot, stdio: 'inherit' });
 
-  // 4. 将 cjs 产物重命名并移动到对应 dist 路径
   if (fs.existsSync(tempCjsDir)) {
     copyCjsFiles(tempCjsDir, outDir);
     fs.rmSync(tempCjsDir, { recursive: true, force: true });
   }
 
-  // 5. 补齐 ESM 和 CJS 内部相对引用的文件扩展名
   fixImportExtensions(outDir);
 
   console.log('[build] Build and extension normalization completed successfully.');

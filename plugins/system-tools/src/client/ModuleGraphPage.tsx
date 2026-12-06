@@ -164,7 +164,6 @@ const SCOPE_CONFIG: Record<
   },
 };
 
-/** 计算多层拓扑深度，使得根节点在顶层，子依赖逐层排列 */
 export function computeLevels(
   names: string[],
   deps: Map<string, string[]>,
@@ -180,12 +179,10 @@ export function computeLevels(
     }
   }
 
-  // 顶层入口模块（无其他模块显式引入）为第 0 层
   const roots = names.filter((n) => (inbound.get(n) || 0) === 0);
   const queue = roots.length ? [...roots] : [...names];
   for (const r of queue) level.set(r, 0);
 
-  // 逐层递推依赖层级
   for (let pass = 0; pass < names.length; pass += 1) {
     let changed = false;
     for (const from of names) {
@@ -210,20 +207,16 @@ export function ModuleGraphPage() {
   const [loading, setLoading] = useState(true);
   const [permError, setPermError] = useState<{ status?: number; message?: string } | null>(null);
 
-  // 搜索、筛选与视图模式
   const [keyword, setKeyword] = useState('');
   const [selectedScope, setSelectedScope] = useState<string>('all');
   const [view, setView] = useState<'graph' | 'table'>('graph');
 
-  // 节点交互
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
 
-  // 画布缩放
   const [zoom, setZoom] = useState(1);
   const canvasRef = useRef<HTMLDivElement>(null);
 
-  // 表格分页
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
 
@@ -250,7 +243,6 @@ export function ModuleGraphPage() {
 
   const nodes = useMemo(() => data?.nodes ?? [], [data]);
 
-  // 作用域标签
   const getScopeLabel = useCallback(
     (scopeName: string) => {
       if (scopeName === 'app') return t('ui:moduleGraph.scopeApp', '业务应用');
@@ -263,7 +255,6 @@ export function ModuleGraphPage() {
     [t],
   );
 
-  // 作用域统计
   const availableScopes = useMemo(() => {
     const set = new Set<string>();
     for (const n of nodes) set.add(n.scope);
@@ -278,7 +269,6 @@ export function ModuleGraphPage() {
     return counts;
   }, [nodes]);
 
-  // 筛选后的节点集合
   const visible = useMemo(() => {
     const kw = keyword.trim().toLowerCase();
     return nodes.filter((n) => {
@@ -295,7 +285,6 @@ export function ModuleGraphPage() {
 
   const visibleIds = useMemo(() => new Set(visible.map((n) => n.id)), [visible]);
 
-  // 依赖邻接表
   const adjacency = useMemo(() => {
     const out = new Map<string, string[]>();
     const inbound = new Map<string, string[]>();
@@ -311,7 +300,6 @@ export function ModuleGraphPage() {
     [data, visibleIds],
   );
 
-  // 拓扑布局计算 (分层居中 + 同层自动折行防横向无限溢出)
   const layout = useMemo(() => {
     const deps = new Map<string, string[]>();
     for (const n of visible) {
@@ -368,7 +356,6 @@ export function ModuleGraphPage() {
     return { pos, width, height, nodeW: NODE_W, nodeH: NODE_H };
   }, [visible, visibleIds, adjacency]);
 
-  // 高亮与选中焦点
   const selectedNode = useMemo(
     () => nodes.find((n) => n.id === selectedId) ?? null,
     [nodes, selectedId],
@@ -383,7 +370,6 @@ export function ModuleGraphPage() {
     [focus, adjacency],
   );
 
-  // 表格分页切片
   const tableTotal = visible.length;
   const totalPages = Math.max(1, Math.ceil(tableTotal / pageSize));
   const pagedNodes = useMemo(() => {
@@ -391,7 +377,6 @@ export function ModuleGraphPage() {
     return visible.slice(start, start + pageSize);
   }, [visible, page, pageSize]);
 
-  // 画布自适应宽度
   const fitWidth = () => {
     const containerW = (canvasRef.current?.clientWidth || 0) - 40;
     if (layout.width > 0 && containerW > 0) {
@@ -915,7 +900,6 @@ export function ModuleGraphPage() {
           </div>
         </Card>
       ) : (
-        /* 清单视图 (Table) */
         <div className="rounded-xl border border-border/80 bg-card shadow-xs overflow-hidden">
           <Table>
             <TableHeader>

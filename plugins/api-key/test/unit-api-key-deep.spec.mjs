@@ -611,7 +611,6 @@ const sampleKeys = [
       }
     }
 
-    // Test keys modal with canRevokeKey = false (shows 活跃 badge)
     useAuthStore.setState({
       permissions: ['api-key:app:manage', 'api-key:key:view'],
     });
@@ -636,7 +635,6 @@ const sampleKeys = [
       }
     }
 
-    // Test keys modal with empty keys (shows 暂无活跃密钥)
     const oldGet = apiClient.get;
     apiClient.get = async (url) => {
       if (url.includes('/keys')) return [];

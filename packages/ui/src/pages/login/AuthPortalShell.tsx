@@ -24,9 +24,6 @@ export interface AuthPortalShellProps {
   dataTestId?: string;
 }
 
-/**
- * 认证门户统一舞台骨架（TRON 创·光场 + 瑞士极简黑白卡片），供登录页与注册页复用。
- */
 export function AuthPortalShell({
   title,
   subtitle,

@@ -26,23 +26,14 @@ import { computeSudoExpiry, isElevationActive } from './sudo.logic.js';
 export type SudoRow = typeof sudoSessions.$inferSelect;
 export type SudoReqRow = typeof sudoRequests.$inferSelect;
 
-/** 提权原因最小长度 */
 const MIN_SUDO_REASON = 8;
 
-/** sudo 审批系统流程 key */
 const SUDO_APPROVAL_PROC_KEY = 'approval_sudo';
 
-/** activate 返回：直接提权（session）或走审批（pending） */
 export type ActivateResult =
   | { pending: false; session: SudoRow }
   | { pending: true; requestId: string; approvalInstId: string | null };
 
-/**
- * Sudo 提权服务：限定租户上下文（Tenant-Scoped）的临时特权提升。
- * 遵循最小特权原则，按 (accountId, tenantId) 隔离生命周期与 Break-Glass 审计追踪。
- * 开启 sudoApprovalRequired 时，优先通过 SUDO_APPROVAL_SPI 启动 approval_sudo 流程，
- * 未装配 BPMN 插件时自动降级为微内核内置双人互审单。
- */
 @Injectable()
 export class SudoService implements OnModuleInit {
   private readonly logger = new Logger(SudoService.name);
@@ -87,7 +78,6 @@ export class SudoService implements OnModuleInit {
     return row;
   }
 
-  /** 获取当前账号在指定租户下的有效提权会话（过期自动惰性关闭并返回 null） */
   async getActiveSession(accountId: string, tenantId?: string | null): Promise<SudoRow | null> {
     const active = await this.findActive(accountId, tenantId);
     if (!active) return null;
@@ -99,7 +89,6 @@ export class SudoService implements OnModuleInit {
     return null;
   }
 
-  /** 当前账号在指定租户下是否处于有效提权态（过期自动视为失效） */
   async isElevated(accountId: string, tenantId?: string | null): Promise<boolean> {
     const active = await this.getActiveSession(accountId, tenantId);
     return active !== null;
@@ -224,9 +213,6 @@ export class SudoService implements OnModuleInit {
     return { pending: true, requestId: reqId, approvalInstId };
   }
 
-  /**
-   * 真正提权（建会话 + Break-Glass 审计 + 跨租户 SOC 通知）——直接提权与审批通过两条路径共用。
-   */
   async grantElevation(params: {
     accountId: string;
     tenantId: string | null;
@@ -277,7 +263,6 @@ export class SudoService implements OnModuleInit {
       `sudo elevated (${params.via}): account=${params.accountId} tenant=${params.tenantId} until=${expiresAt.toISOString()}`,
     );
 
-    // SOC 闭环：跨租户提权 → 通知被提权租户管理员（best-effort，不阻断提权）
     const channel = this.getMessageChannel();
     if (channel && cfg.crossTenant?.notifyTenantAdmin && params.tenantId) {
       try {
@@ -320,9 +305,6 @@ export class SudoService implements OnModuleInit {
     return row;
   }
 
-  /**
-   * 审批终态回调（由 BPMN 插件转发；仅处理 approval_sudo）。
-   */
   async handleApprovalTerminal(info: SudoApprovalTerminalInfo): Promise<void> {
     if (info.defCode !== SUDO_APPROVAL_PROC_KEY) return;
     const reqId = info.businessKey;
@@ -377,7 +359,6 @@ export class SudoService implements OnModuleInit {
     }
   }
 
-  /** 列出待审批的跨租户提权申请（供内核互审面板使用） */
   async listPendingRequests(actorAccountId: string): Promise<Array<SudoReqRow & { isSelf: boolean; targetTenantName?: string }>> {
     const rows = await this.db
       .select()
@@ -397,7 +378,6 @@ export class SudoService implements OnModuleInit {
     }));
   }
 
-  /** 内核内置双人互审决策（强制职责分离 SoD：禁止自审） */
   async decideRequest(
     actorAccountId: string,
     requestId: string,
@@ -539,7 +519,6 @@ export class SudoService implements OnModuleInit {
     };
   }
 
-  /** 判断给定租户是否为平台系统租户 */
   async isSystemTenant(tenantId: string): Promise<boolean> {
     const platformId = await this.resolvePlatformTenantId();
     if (platformId && platformId === tenantId) return true;
@@ -551,7 +530,6 @@ export class SudoService implements OnModuleInit {
     return Boolean(row?.isSystem || row?.slug === SYSTEM_TENANT_SLUG);
   }
 
-  /** 平台（系统）租户 id */
   private async resolvePlatformTenantId(): Promise<string | null> {
     const rows = await this.db
       .select({ id: tenants.id, slug: tenants.slug })
@@ -562,7 +540,6 @@ export class SudoService implements OnModuleInit {
     return preferred?.id ?? null;
   }
 
-  /** 申请人在平台租户的成员 id（无则 null） */
   private async resolvePlatformMembership(accountId: string, platformTenantId: string): Promise<string | null> {
     const [m] = await this.db
       .select({ id: memberships.id })
@@ -572,7 +549,6 @@ export class SudoService implements OnModuleInit {
     return m?.id ?? null;
   }
 
-  /** 查询目标租户的管理员成员 ID 列表（用于 SOC 告警，MessageChannelAdapter 要求 userId 为 memberId） */
   private async findTenantAdminMemberIds(
     tenantId: string,
     excludeAccountId?: string,
@@ -595,7 +571,6 @@ export class SudoService implements OnModuleInit {
     return [...new Set(filtered.map((p) => p.memberId).filter(Boolean))];
   }
 
-  /** 通知审批候选人（平台运营，除申请人）——站内消息 */
   private async notifyApprovers(
     platformTenantId: string,
     applicantAccountId: string,
@@ -631,7 +606,6 @@ export class SudoService implements OnModuleInit {
     });
   }
 
-  /** 通知申请人（审批结果）——在平台租户下按成员 ID 发送站内消息 */
   private async notifyApplicant(
     req: SudoReqRow,
     type: string,

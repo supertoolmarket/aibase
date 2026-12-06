@@ -64,7 +64,6 @@ export function CreateMemberDialog({
         throw new Error(t('ui:membersMgmt.identityRequiredError', '用户名、邮箱、手机号至少填写一项'));
       }
 
-      // 客户端扩展字段验证
       for (const f of extensionFields) {
         if (typeof f.validate === 'function') {
           const valErr = await f.validate(formValues.extensions?.[f.name]);
@@ -234,7 +233,6 @@ export function CreateMemberDialog({
               <p className="text-xs text-muted-foreground">{t('ui:membersMgmt.passwordHint', '新用户首次登录后将强制要求修改初始密码。')}</p>
             </div>
           ) : (
-            /* 双轨分支 B：已注册账号支持直接加入或邀请确认，禁止改密码 */
             <div className="space-y-1.5 rounded-lg border border-border/60 bg-muted/30 p-3">
               <Label className="text-xs font-medium text-foreground">{t('ui:membersMgmt.joinModeLabel', '加入模式（已有账号禁止修改其全局密码）')}</Label>
               <div className="flex items-center gap-4 pt-1">

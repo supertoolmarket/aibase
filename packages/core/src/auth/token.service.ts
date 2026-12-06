@@ -32,9 +32,6 @@ export interface MfaTokenPayload {
 
 export type AnyTokenPayload = AccountTokenPayload | AccessTokenPayload | MfaTokenPayload;
 
-/**
- * 内部私有令牌签发服务（从 Nest 容器完全收敛，严禁作为公共 Provider 导出或跨模块检索）
- */
 export class TokenService {
   readonly #jwt: JwtService;
 

@@ -10,7 +10,6 @@ import {
 export async function runManifestUnitTests() {
   console.log('[M0-UT] Running Manifest Unit Tests (M0-UT-018 ~ M0-UT-023)...');
 
-  // M0-UT-018: MenuDef 完整属性与多语言/可见性结构校验
   {
     const menu = {
       code: 'bpmn:ops',
@@ -29,7 +28,6 @@ export async function runManifestUnitTests() {
     console.log('    ✓ M0-UT-018 passed');
   }
 
-  // M0-UT-019: PermissionPointDef 三大类型与必填属性校验
   {
     const menuPoint = { type: 'menu', code: 'org:dept:view', name: '查看部门树', menuCode: 'dept-mgmt' };
     const opPoint = { type: 'operation', code: 'org:dept:create', name: '新建部门', menuCode: 'dept-mgmt' };
@@ -42,7 +40,6 @@ export async function runManifestUnitTests() {
     console.log('    ✓ M0-UT-019 passed');
   }
 
-  // M0-UT-020: 权限码命名空间规范校验函数测试
   {
     const valids = ['bpmn:instance:terminate', 'org:department:delete', 'mkt:order:refund'];
     for (const code of valids) {
@@ -58,9 +55,7 @@ export async function runManifestUnitTests() {
     console.log('    ✓ M0-UT-020 passed');
   }
 
-  // M0-UT-021: 插件清单编码冲突检测全场景算法测试 (6大场景)
   {
-    // 场景 1: 正常合法合并
     assert.doesNotThrow(() => {
       validateManifestConflicts([
         {
@@ -80,7 +75,6 @@ export async function runManifestUnitTests() {
       ]);
     });
 
-    // 场景 2: 单插件内菜单编码重复
     assert.throws(
       () => {
         validateManifestConflicts([
@@ -98,7 +92,6 @@ export async function runManifestUnitTests() {
       (err) => err instanceof ManifestConflictException && err.message.includes('内部存在重复声明的菜单编码'),
     );
 
-    // 场景 3: 单插件内权限点编码重复
     assert.throws(
       () => {
         validateManifestConflicts([
@@ -116,7 +109,6 @@ export async function runManifestUnitTests() {
       (err) => err instanceof ManifestConflictException && err.message.includes('内部存在重复声明的权限编码'),
     );
 
-    // 场景 4: 跨插件菜单编码冲突
     assert.throws(
       () => {
         validateManifestConflicts([
@@ -127,7 +119,6 @@ export async function runManifestUnitTests() {
       (err) => err instanceof ManifestConflictException && err.message.includes('菜单编码冲突: 插件 [plugin-a] 与插件 [plugin-b]'),
     );
 
-    // 场景 5: 跨插件权限点编码冲突
     assert.throws(
       () => {
         validateManifestConflicts([
@@ -138,7 +129,6 @@ export async function runManifestUnitTests() {
       (err) => err instanceof ManifestConflictException && err.message.includes('权限点编码冲突: 插件 [plugin-a] 与插件 [plugin-b]'),
     );
 
-    // 场景 6: 内核保留命名空间入侵冲突（无论名称是否包含 core，只要未显式标记 isCore: true 均严格阻断）
     assert.throws(
       () => {
         validateManifestConflicts([
@@ -156,7 +146,6 @@ export async function runManifestUnitTests() {
       (err) => err instanceof ManifestReservedNamespaceException && err.message.includes('微内核保留命名空间'),
     );
 
-    // 场景 7: 显式标记 isCore: true 的可信内核模块允许注册 core:*
     assert.doesNotThrow(() => {
       validateManifestConflicts([
         {
@@ -170,7 +159,6 @@ export async function runManifestUnitTests() {
       ]);
     });
 
-    // 场景 8: 权限码格式非法（不符合 domain:resource:action）在冲突合并时阻断
     assert.throws(
       () => {
         validateManifestConflicts([
@@ -199,7 +187,6 @@ export async function runManifestUnitTests() {
       (err) => err instanceof ManifestInvalidPermissionCodeException && err.message.includes('格式非法'),
     );
 
-    // 场景 9: 同名插件清单条目直接拦截（防止多个同名条目重复注册同一编码）
     assert.throws(
       () => {
         validateManifestConflicts([
@@ -216,7 +203,6 @@ export async function runManifestUnitTests() {
       (err) => err instanceof ManifestConflictException && err.message.includes('重复声明的同名插件清单条目'),
     );
 
-    // 场景 10: 插件条目缺少有效名称时阻断
     assert.throws(
       () => {
         validateManifestConflicts([
@@ -229,7 +215,6 @@ export async function runManifestUnitTests() {
     console.log('    ✓ M0-UT-021 passed');
   }
 
-  // M0-UT-022: 平台运营菜单隔离语义表达验证 (Gate 4 专用样例)
   {
     const platformMenu = {
       code: 'platform:scheduler:ops',
@@ -242,7 +227,6 @@ export async function runManifestUnitTests() {
     console.log('    ✓ M0-UT-022 passed');
   }
 
-  // M0-UT-023: 字段级敏感权限点语义表达验证 (Gate 4 专用样例)
   {
     const sensitiveFieldPoint = {
       type: 'field',
@@ -253,14 +237,12 @@ export async function runManifestUnitTests() {
     assert.equal(sensitiveFieldPoint.type, 'field');
     assert.equal(sensitiveFieldPoint.menuCode, 'employee-mgmt');
 
-    // 额外的边界校验测试：validatePermissionCodeFormat null / 非字符串 / 空段 / 特殊字符
     assert.equal(validatePermissionCodeFormat(null).valid, false);
     assert.equal(validatePermissionCodeFormat(undefined).valid, false);
     assert.equal(validatePermissionCodeFormat(123).valid, false);
     assert.equal(validatePermissionCodeFormat('a::b').valid, false);
     assert.equal(validatePermissionCodeFormat('a:b:c*').valid, false);
 
-    // 额外的边界校验测试：validateManifestConflicts 异常分支
     assert.throws(
       () => validateManifestConflicts([{ name: '' }]),
       (err) => err instanceof ManifestConflictException && err.message.includes('插件条目名称不能为空'),
@@ -273,22 +255,18 @@ export async function runManifestUnitTests() {
       () => validateManifestConflicts([{ name: 'p1' }, { name: 'p1' }]),
       (err) => err instanceof ManifestConflictException && err.message.includes('重复声明的同名插件清单条目'),
     );
-    // 无 manifest 的插件条目正常略过
     assert.doesNotThrow(() => validateManifestConflicts([{ name: 'empty-p' }]));
 
-    // 菜单无有效 code
     assert.throws(
       () => validateManifestConflicts([{ name: 'p1', manifest: { menus: [{ name: 'no-code' }] } }]),
       (err) => err instanceof ManifestConflictException && err.message.includes('无有效 code'),
     );
 
-    // 权限点无有效 code (point.code ?? '' 覆盖空值分支)
     assert.throws(
       () => validateManifestConflicts([{ name: 'p-undef', manifest: { points: [{ name: 'no-code' }] } }]),
       (err) => err instanceof ManifestInvalidPermissionCodeException,
     );
 
-    // isCore === true 允许合法注册 core:* 命名空间
     assert.doesNotThrow(() => {
       validateManifestConflicts([
         {

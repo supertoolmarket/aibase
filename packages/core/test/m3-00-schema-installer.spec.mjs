@@ -11,7 +11,6 @@ console.log('================================================================');
 console.log('=== [SUITE 2] PluginSchemaInstaller 特权安装与权限隔离 (6 TC) ===');
 console.log('================================================================\n');
 
-// 1. 特权管理员连接池 (用于特权安装与系统审计)
 const adminPool = new pg.Pool({
   host: 'localhost',
   port: 5432,
@@ -20,7 +19,6 @@ const adminPool = new pg.Pool({
   database: 'admin2_dev',
 });
 
-// 2. 受限运行连接池 (app_runtime_user 账号，模拟生产运行态)
 const runtimePool = new pg.Pool({
   host: 'localhost',
   port: 5432,
@@ -32,7 +30,6 @@ const runtimePool = new pg.Pool({
 let passedCount = 0;
 
 try {
-  // 测试前清理自定义 Schema 与历史残留
   await adminPool.query(`DROP SCHEMA IF EXISTS test_custom_m300 CASCADE;`);
   await adminPool.query(`DROP TABLE IF EXISTS public.admin_sample_records CASCADE;`);
 
@@ -45,7 +42,6 @@ try {
     );
   `;
 
-  // 执行特权安装
   const installResult = await PluginSchemaInstaller.installPluginSchema(
     adminPool,
     {
@@ -60,7 +56,6 @@ try {
   );
 
   // -----------------------------------------------------------------------------
-  // TC-SCHEMA-01：自定义目标 Schema 自动按需创建与显式角色 USAGE 赋权
   // -----------------------------------------------------------------------------
   console.log('[TC-SCHEMA-01] 正在测试自定义目标 Schema 自动创建与显式角色 USAGE 赋权...');
   const schemaOwnerRes = await adminPool.query(
@@ -82,7 +77,6 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-SCHEMA-02：严格绑定 search_path 与零 public 污染断言
   // -----------------------------------------------------------------------------
   console.log('\n[TC-SCHEMA-02] 正在测试 search_path 绑定与零 public 污染断言...');
   const customTableRes = await adminPool.query(
@@ -98,7 +92,6 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-SCHEMA-03：强制开启 RLS 与属主收归特权账号
   // -----------------------------------------------------------------------------
   console.log('\n[TC-SCHEMA-03] 正在测试强制开启 RLS 与属主收归特权账号...');
   const rlsRes = await adminPool.query(
@@ -116,7 +109,6 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-SCHEMA-04：精确序列赋权断言
   // -----------------------------------------------------------------------------
   console.log('\n[TC-SCHEMA-04] 正在测试精确序列赋权断言...');
   const tablePrivs = await adminPool.query(
@@ -132,7 +124,6 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-SCHEMA-05：受限运行账号通过内核安全审计
   // -----------------------------------------------------------------------------
   console.log('\n[TC-SCHEMA-05] 正在测试受限运行账号通过内核安全审计...');
   const roleAudit = await adminPool.query(
@@ -152,7 +143,6 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-SCHEMA-06：生产级连接事务上下文与 RLS 跨租户正负例隔离深度测试
   // -----------------------------------------------------------------------------
   console.log('\n[TC-SCHEMA-06] 正在测试生产级连接事务上下文与 RLS 跨租户隔离正负例...');
 
@@ -176,7 +166,6 @@ try {
 
   const runtimeClient = await runtimePool.connect();
   try {
-    // 0. 未签名未授权伪造探测负例 (未调用 fn_admin2_set_security_context，直接伪造 current_tenant_id)
     await runtimeClient.query('BEGIN');
     await runtimeClient.query(`SET LOCAL search_path = "test_custom_m300";`);
     await runtimeClient.query(`SET LOCAL app.current_tenant_id = 'tenant_A';`);
@@ -191,7 +180,6 @@ try {
     assert.equal(unsignedInsertBlocked, true, '未通过 HMAC 签名验证上下文前 RLS 必须强行拒绝写入 (42501)');
     await runtimeClient.query('ROLLBACK');
 
-    // 1. 本租户正向读写与持久化 (Tenant A)
     await runtimeClient.query('BEGIN');
     await runtimeClient.query(`SET LOCAL search_path = "test_custom_m300";`);
     const { token: tokenA, timestamp: tsA } = signContext('tenant_A', testAccountId, sessA);
@@ -209,7 +197,6 @@ try {
     assert.equal(readA.rows[0].title, '租户A数据');
     await runtimeClient.query('COMMIT');
 
-    // 2. 跨租户读取绝对隔离负例 (Tenant B 读取 Tenant A 的 rec_1)
     await runtimeClient.query('BEGIN');
     await runtimeClient.query(`SET LOCAL search_path = "test_custom_m300";`);
     const { token: tokenB, timestamp: tsB } = signContext('tenant_B', testAccountId, sessB);
@@ -223,7 +210,6 @@ try {
     assert.equal(readB.rowCount, 0, 'Tenant B 跨租户读取必须返回 0 条记录');
     await runtimeClient.query('COMMIT');
 
-    // 3. 跨租户伪造写入强阻断负例 (Tenant B 尝试插入 tenant_id = 'tenant_A')
     await runtimeClient.query('BEGIN');
     await runtimeClient.query(`SET LOCAL search_path = "test_custom_m300";`);
     await runtimeClient.query(
@@ -246,7 +232,6 @@ try {
     );
     await runtimeClient.query('ROLLBACK');
 
-    // 4. 独立特权连接复查：租户 A 原数据未被篡改，恶意数据绝未落地
     const chkRec1 = await adminPool.query(
       `SELECT * FROM test_custom_m300.admin_sample_records WHERE id = 'rec_1'`,
     );
@@ -261,7 +246,6 @@ try {
     runtimeClient.release();
   }
 
-  // [TC-SCHEMA-07] DDL 幂等性 Fail-Fast + 函数声明式 functionGrants 自动授权与漏声明拦截
   await assert.rejects(
     () =>
       PluginSchemaInstaller.installPluginSchema(
@@ -321,7 +305,6 @@ try {
   console.log('[TC-SCHEMA-07] PASS: DDL 幂等拦截、漏声明函数 Fail-Fast 与声明式 functionGrants 自动授权验证通过');
   passedCount++;
 
-  // [TC-SCHEMA-08] 自定义 PERMISSIVE 策略跳过默认策略与调度表 _sch_ 特殊 RLS 策略分支覆盖
   const schedulerDdl = `
     CREATE TABLE IF NOT EXISTS test_custom_m300.demo_sch_tasks (
       id TEXT PRIMARY KEY,

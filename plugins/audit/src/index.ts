@@ -38,7 +38,6 @@ export const auditBackendPlugin: AdminBackendPlugin = {
   ],
 };
 
-// 导出标准规范契约命名，满足宿主 resolvePluginsFromConfig 统一包名解析
 export const backendPlugin: AdminBackendPlugin = auditBackendPlugin;
 export const frontendPlugin: AdminFrontendPlugin = auditFrontendPlugin;
 

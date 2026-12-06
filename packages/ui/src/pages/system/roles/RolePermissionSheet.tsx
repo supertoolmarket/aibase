@@ -83,10 +83,8 @@ export function RolePermissionSheet({
     const allSelected = moduleCodes.every((c) => selectedPerms.includes(c));
 
     if (allSelected) {
-      // 全选 -> 全取消
       setSelectedPerms((prev) => prev.filter((c) => !moduleCodes.includes(c)));
     } else {
-      // 未全选 -> 全选
       setSelectedPerms((prev) => Array.from(new Set([...prev, ...moduleCodes])));
     }
   };

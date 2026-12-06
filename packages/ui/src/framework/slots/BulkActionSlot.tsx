@@ -12,10 +12,6 @@ export interface BulkActionSlotProps {
   className?: string;
 }
 
-/**
- * 批量操作浮动插槽栏组件
- * 在数据表格未勾选任何数据时隐匿；勾选 1 项或多项数据时平滑弹出，提供批量操作入口与清空选择按钮。
- */
 export const BulkActionSlot: React.FC<BulkActionSlotProps> = ({
   pageId: _pageId,
   selectedKeys,

@@ -1,7 +1,7 @@
 {
   "name": "@stm/admin-plugin-bpmn",
   "version": "0.1.0",
-  "description": "Admin 2.0 BPM 流程审批工作台插件（无侵入集成 @stm/bpmn-engine-nest 与 @stm/bpmn-ui，支持流程设计、模型部署、单据审批、流转时间线插槽、顶栏待办角标与受控事务安全）",
+  "description": "AIBase BPMN 2.0 workflow and approval center plugin",
   "type": "module",
   "main": "dist/index.js",
   "module": "dist/index.js",

@@ -7,7 +7,6 @@ import { startDevProcesses, checkAndRunDevCli, setDefaultSpawn } from '../../scr
 
 console.log('=== [SUITE APP-ENV-DEV] Testing env.mjs and dev.mjs ===');
 
-// 1. 测试 loadAppEnv 与各类 .env 语法解析
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'admin2-env-test-'));
 try {
   const envContent = [
@@ -35,10 +34,8 @@ try {
   assert.equal(process.env.QUOTED_SINGLE, 'single val');
   assert.equal(process.env.WITH_COMMENT, 'my_val');
   assert.equal(process.env.LOCAL_ONLY, 'local_val');
-  assert.equal(process.env.LOCKED_VAR, undefined); // 锁定的变量不被写入
+  assert.equal(process.env.LOCKED_VAR, undefined);
 
-  // 2. 测试 resolveDevEnvConfig 各种分支
-  // 分支 A: 缺省回退
   const defaults = resolveDevEnvConfig({});
   assert.equal(defaults.serverPort, '3008');
   assert.equal(defaults.clientPort, '8088');
@@ -47,7 +44,6 @@ try {
   assert.equal(defaults.dbName, 'admin2_dev');
   assert.equal(defaults.refreshCookieName, 'admin2_refreshToken');
 
-  // 分支 B: PORT 与 WEB_PORT
   const customPorts = resolveDevEnvConfig({
     PORT: '3010',
     CLIENT_DEV_PORT: '9000',
@@ -59,7 +55,6 @@ try {
   assert.equal(customPorts.clientPort, '9000');
   assert.equal(customPorts.refreshCookieName, 'admin2_refreshToken_9000');
 
-  // 分支 C: VITE_PORT 与 显式 REFRESH_COOKIE_NAME
   const customCookie = resolveDevEnvConfig({
     VITE_PORT: '9001',
     REFRESH_COOKIE_NAME: 'my_cookie',
@@ -69,7 +64,6 @@ try {
 
   console.log('✓ env.mjs 100% 测试通过');
 
-  // 3. 测试 startDevProcesses 及其输出与退出事件
   function createMockChild() {
     const listeners = {};
     return {
@@ -108,7 +102,6 @@ try {
     return spawnCallCount % 2 === 1 ? mockServer : mockClient;
   };
 
-  // 跑 A: 带 appRoot，测试信号注册 (skipSignals: false) 与 exitFn 调用
   let exitFnCalledWith = null;
   const devInstance1 = startDevProcesses({
     appRoot: tempDir,
@@ -119,7 +112,6 @@ try {
     },
   });
 
-  // 触发 exit 事件 (覆盖 code !== 0 与 code === 0 / null 分支)
   mockServer.trigger('exit', 1);
   mockServer.trigger('exit', 0);
   mockServer.trigger('exit', null);
@@ -128,33 +120,27 @@ try {
   mockClient.trigger('exit', 0);
   mockClient.trigger('exit', null);
 
-  // 触发 cleanup
   devInstance1.cleanup();
   assert.equal(exitFnCalledWith, 0);
 
-  // 跑 B: 不带 appRoot，测试默认 appRoot 回退
   const devInstance2 = startDevProcesses({
     spawn: mockSpawn,
     skipSignals: true,
   });
   assert.ok(devInstance2.serverProcess);
 
-  // 跑 C: 测试 options 缺省与 setDefaultSpawn
   setDefaultSpawn(mockSpawn);
   const devInstanceDefault = startDevProcesses();
   assert.ok(devInstanceDefault.serverProcess);
   devInstanceDefault.cleanup();
 
-  // 测试 kill 异常保护分支
   mockServer.kill = () => { throw new Error('kill exception'); };
   mockClient.kill = () => { throw new Error('kill exception'); };
   devInstance2.cleanup();
 
-  // 4. 测试 checkAndRunDevCli 全部分支
   assert.equal(checkAndRunDevCli(undefined), null);
   assert.equal(checkAndRunDevCli(''), null);
   assert.equal(checkAndRunDevCli('other-entry.mjs'), null);
-  // 测试命中分支
   const devFromCli = checkAndRunDevCli('scripts/dev.mjs');
   assert.ok(devFromCli?.serverProcess);
   devFromCli.cleanup();

@@ -1,7 +1,7 @@
 {
   "name": "@stm/admin-plugin-ai-agent",
   "version": "0.1.0",
-  "description": "Admin 2.0 AI 智能助手全栈插件（多步骤持久对话、HITL 人工审批确认、RLS 隔离与可选 BPMN 协同工具）",
+  "description": "AIBase AI Agent plugin (conversations, HITL approval, RAG, and audit)",
   "type": "module",
   "main": "dist/index.js",
   "module": "dist/index.js",

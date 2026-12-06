@@ -1,8 +1,3 @@
-/**
- * DictManagePage.tsx — 系统数据字典全栈管理页面
- * 左侧字典分类列表 + 右侧字典项明细表格 + 平台模板一键派生 + 弹窗内 Alert 报错规范
- * 复用宿主 apiGet/apiPost/apiPut/apiDelete 客户端，享统一 Token 自动续签与错误映射
- */
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { apiGet, apiPost, apiPut, apiDelete, useTranslation } from '@stm/admin-ui';
@@ -58,7 +53,6 @@ export const DictManagePage: React.FC = () => {
   const [loadingItems, setLoadingItems] = useState(false);
   const [keyword, setKeyword] = useState('');
 
-  // 弹窗状态管理
   const [typeModalOpen, setTypeModalOpen] = useState(false);
   const [editingType, setEditingType] = useState<Partial<DictType> | null>(null);
   const [typeModalError, setTypeModalError] = useState<string | null>(null);
@@ -72,17 +66,13 @@ export const DictManagePage: React.FC = () => {
   const [selectedTemplate, setSelectedTemplate] = useState<DictTemplateMeta | null>(null);
   const [cloneModalError, setCloneModalError] = useState<string | null>(null);
 
-  // 页面全局操作错误
   const [pageError, setPageError] = useState<string | null>(null);
 
-  // 请求代数与中止器引用 (防跨分类迟到响应覆盖)
   const itemsReqIdRef = useRef<number>(0);
   const itemsAbortRef = useRef<AbortController | null>(null);
 
-  // 当前选中类型
   const selectedType = types.find((t) => t.id === selectedTypeId) || null;
 
-  // 加载类型列表 (仅依赖 keyword，解除对 selectedType 对象的引用循环)
   const fetchTypes = useCallback(async () => {
     setLoadingTypes(true);
     setPageError(null);
@@ -106,7 +96,6 @@ export const DictManagePage: React.FC = () => {
     }
   }, [keyword]);
 
-  // 加载字典项列表 (严格代数屏障 + 主动取消旧请求，防止分类切换后迟到响应混淆)
   const fetchItems = useCallback(async (typeId: string) => {
     itemsAbortRef.current?.abort();
     const abortController = new AbortController();
@@ -114,7 +103,7 @@ export const DictManagePage: React.FC = () => {
 
     const currentReqId = ++itemsReqIdRef.current;
     setLoadingItems(true);
-    setItems([]); // 立即清空旧条目，防止显示分类 B 却残留 A 的条目
+    setItems([]);
 
     try {
       const data = await apiGet<DictItem[]>(
@@ -122,7 +111,6 @@ export const DictManagePage: React.FC = () => {
         undefined,
         { signal: abortController.signal },
       );
-      // 双重屏障：必须匹配最新请求代数且当前用户仍选在该分类上
       if (currentReqId === itemsReqIdRef.current && selectedTypeIdRef.current === typeId) {
         setItems(Array.isArray(data) ? data : []);
       }
@@ -152,7 +140,6 @@ export const DictManagePage: React.FC = () => {
     };
   }, [selectedTypeId, fetchItems]);
 
-  // 租户类型保存提交 (DTO 显式小驼峰映射)
   const handleSaveType = async (e: React.FormEvent) => {
     e.preventDefault();
     setTypeModalError(null);
@@ -183,7 +170,6 @@ export const DictManagePage: React.FC = () => {
       setTypeModalOpen(false);
       await fetchTypes();
 
-      // 通知前端其他组件刷新字典缓存
       window.dispatchEvent(
         new CustomEvent('rtm:dict:invalidate', { detail: { typeCode: editingType!.code } }),
       );
@@ -192,7 +178,6 @@ export const DictManagePage: React.FC = () => {
     }
   };
 
-  // 删除字典类型
   const handleDeleteType = async (type: DictType) => {
     if (!confirm(t('ui:dictPlugin.confirmDeleteType', '确认删除字典分类 "{{name}}" 及其所有字典项吗？', { name: type.name }))) return;
     try {
@@ -206,7 +191,6 @@ export const DictManagePage: React.FC = () => {
     }
   };
 
-  // 字典项保存提交 (DTO 显式小驼峰映射，含 isEnabled 贯通)
   const handleSaveItem = async (e: React.FormEvent) => {
     e.preventDefault();
     setItemModalError(null);
@@ -238,7 +222,6 @@ export const DictManagePage: React.FC = () => {
       setItemModalOpen(false);
       await fetchItems(targetTypeId);
 
-      // 通知前端其他组件刷新字典缓存
       window.dispatchEvent(
         new CustomEvent('rtm:dict:invalidate', { detail: { typeCode: targetType.code } }),
       );
@@ -247,7 +230,6 @@ export const DictManagePage: React.FC = () => {
     }
   };
 
-  // 删除字典项
   const handleDeleteItem = async (item: DictItem) => {
     const targetTypeId = selectedType!.id;
     if (!confirm(t('ui:dictPlugin.confirmDeleteItem', '确认删除字典项 "{{label}}" 吗？', { label: item.label }))) return;
@@ -262,7 +244,6 @@ export const DictManagePage: React.FC = () => {
     }
   };
 
-  // 一键从平台模板克隆
   const handleOpenClone = async () => {
     setCloneModalError(null);
     setSelectedTemplate(null);

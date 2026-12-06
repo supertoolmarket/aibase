@@ -47,7 +47,6 @@ export class UpdateTenantSettingsDto {
   securityPolicy?: SecurityPolicyDto;
 }
 
-/** 当前租户资料更新白名单（严禁通过此接口修改 settings 安全策略或 status 停用租户） */
 export class UpdateTenantDto {
   @IsOptional()
   @IsString()
@@ -63,7 +62,6 @@ export class UpdateTenantDto {
   logo?: string;
 }
 
-/** 平台运营创建租户 DTO */
 export class PlatformCreateTenantDto {
   @IsString()
   @IsNotEmpty()
@@ -95,7 +93,6 @@ export class PlatformCreateTenantDto {
   adminAccountIds?: string[];
 }
 
-/** 平台运营更新租户 DTO（允许改名、多语言、Logo、启停状态及同步管理员团队） */
 export class PlatformUpdateTenantDto {
   @IsOptional()
   @IsString()

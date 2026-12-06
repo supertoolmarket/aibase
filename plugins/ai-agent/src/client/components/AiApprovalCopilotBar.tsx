@@ -6,39 +6,22 @@ import { useAiApprovalBridge } from '../hooks/useAiApprovalBridge.js';
 import { useAiAssistant } from '../context/AiAssistantProvider.js';
 
 export interface AiApprovalCopilotBarProps {
-  /** 审批单据 / 任务 ID */
   documentId: string;
-  /** 单据标题 */
   title: string;
-  /** 申请人 */
   applicant?: string;
-  /** 涉及金额 */
   amount?: number | string;
-  /** 乐观锁版本号 */
   version: number;
-  /** 单据当前状态 */
   status?: string;
-  /** 当前审批意见输入框内容 */
   comment?: string;
-  /** 附件列表摘要（供模型串联附件解析） */
   attachments?: Array<{ name: string; id?: string; url?: string }>;
-  /** 其余表单字段 */
   fields?: Record<string, unknown>;
-  /** 采纳或回填审批意见回调 */
   onUpdateComment?: (nextComment: string) => void;
-  /** 触发同意审批回调 */
   onApprove?: (comment?: string) => Promise<void> | void;
-  /** 触发驳回审批回调 */
   onReject?: (comment?: string) => Promise<void> | void;
-  /** 冲突时刷新最新单据回调 */
   onRefreshLatest?: () => Promise<void> | void;
   className?: string;
 }
 
-/**
- * M22 AI 审批智能副驾驶工具条 (REQ-07-01)
- * 串联 M17 附件解析 + M19 知识库规章比对 + M20 approval-audit 技能 + M21 局部上下文与乐观锁回填
- */
 export function AiApprovalCopilotBar({
   documentId,
   title,

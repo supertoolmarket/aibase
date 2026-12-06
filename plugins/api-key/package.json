@@ -1,7 +1,7 @@
 {
   "name": "@stm/admin-plugin-api-key",
   "version": "0.1.0",
-  "description": "Admin 2.0 开放应用与 API 密钥插件（支持 OAuth2 凭证交换、App 服务会话认证、持久化限流、动态软挂钩探活与跨租户超期清理）",
+  "description": "AIBase Open API app, scoped API key, and rate-limiting plugin",
   "type": "module",
   "main": "dist/index.js",
   "module": "dist/index.js",

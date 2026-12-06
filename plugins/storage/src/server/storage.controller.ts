@@ -57,9 +57,6 @@ const CP1252_TO_BYTE: Record<number, number> = {
   0x2122: 0x99, 0x0161: 0x9a, 0x203a: 0x9b, 0x0153: 0x9c, 0x017e: 0x9e, 0x0178: 0x9f,
 };
 
-/**
- * 修复 multer/busboy 在 latin1/cp1252 下解析 utf-8 文件名乱码的问题（例如 '00ç©ºç™½.docx' -> '00空白.docx'）。
- */
 export function decodeUploadFilename(name: string): string {
   if (!name || /^[\x00-\x7F]*$/.test(name)) return name;
 
@@ -130,7 +127,6 @@ export class StorageController {
     return u.tenantId || requested || '';
   }
 
-  // ---- 上传（登录即可；平台运营可指定目标租户，普通租户锁定本租户）----
   @Post('objects')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: HARD_CAP } }))
   async upload(
@@ -153,7 +149,6 @@ export class StorageController {
     });
   }
 
-  // ---- 下载（登录即可，直接输出二进制流）----
   @Get('objects/:id/download')
   async download(
     @CurrentUser() u: RequestContext,
@@ -247,7 +242,6 @@ export class StorageController {
     }
   }
 
-  // ---- 预签名（S3 驱动生效，PG 返回 null）----
   @Get('objects/:id/presign')
   async presign(
     @CurrentUser() u: RequestContext,
@@ -257,7 +251,6 @@ export class StorageController {
     return this.svc.presignedUrl(u.tenantId!, id, op === 'put' ? 'put' : 'get');
   }
 
-  // ---- 列表（管理页，仅当前租户）----
   @RequirePermissions('storage:object:view')
   @Get('objects')
   async list(@CurrentUser() u: RequestContext, @Query() q: ListObjectsDto) {
@@ -269,14 +262,12 @@ export class StorageController {
     });
   }
 
-  // ---- 用量概览（仅当前租户）----
   @RequirePermissions('storage:object:view')
   @Get('stats')
   async stats(@CurrentUser() u: RequestContext) {
     return this.svc.stats(u.tenantId!);
   }
 
-  // ---- 删除（仅当前租户）----
   @RequirePermissions('storage:object:manage')
   @Delete('objects/:id')
   async remove(@CurrentUser() u: RequestContext, @Param('id') id: string) {
@@ -284,7 +275,6 @@ export class StorageController {
     return { success: true };
   }
 
-  // ---- 清理过期（仅当前租户）----
   @RequirePermissions('storage:object:manage')
   @Post('cleanup')
   async cleanup(@CurrentUser() u: RequestContext) {

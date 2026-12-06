@@ -1,7 +1,3 @@
-/**
- * bpmn-wc-loader.ts
- * 引用式加载 @stm/bpmn-ui Web Component 资源（JS + CSS）。
- */
 
 const BASE_URL = '/stm-wc-v2';
 

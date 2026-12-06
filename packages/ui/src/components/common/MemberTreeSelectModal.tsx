@@ -49,21 +49,14 @@ export interface TreeMemberItem {
 export interface MemberTreeSelectModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** 当前选中的成员 ID 列表（单选可传 string 或 string[]） */
   value?: string[] | string;
-  /** 确认回调，返回选中的成员 ID 列表及对应的成员对象数组 */
   onConfirm: (selectedIds: string[], selectedMembers: TreeMemberItem[]) => void;
-  /** 弹窗标题，默认“选择组织成员” */
   title?: string;
-  /** 是否多选，默认 false */
   multiple?: boolean;
-  /** 最多可选数量（可选） */
   maxCount?: number;
-  /** 排除不可选的成员 ID 列表（如已在当前群组的成员） */
   excludeIds?: string[];
 }
 
-/** 辅助高亮搜索关键字 */
 function HighlightText({ text, highlight }: { text: string; highlight: string }) {
   const regex = new RegExp(`(${highlight.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
   const parts = text.split(regex);
@@ -85,14 +78,6 @@ function HighlightText({ text, highlight }: { text: string; highlight: string })
 const DEFAULT_VALUE: string[] = [];
 const DEFAULT_EXCLUDE_IDS: string[] = [];
 
-/**
- * 现代企业级双栏组织架构选人弹窗：
- * 1. 【左栏】：部门拓扑树（按部门层级组织，支持展开/收起、深度缩进与部门编码）；
- * 2. 【右栏】：聚焦部门成员列表（按部门按需加载直属成员，避免万人组织一次性卡顿）；
- * 3. 【顶部全局检索】：输入姓名/手机号即时搜索，跨部门平铺展现；
- * 4. 【底部选择看板】：实时统计已选成员徽章与一键移除/清空；
- * 5. 【单选与多选自适应】：多选带复选框，单选纯净打勾且支持双击快速确认。
- */
 export function MemberTreeSelectModal({
   open,
   onOpenChange,
@@ -113,19 +98,15 @@ export function MemberTreeSelectModal({
   const [deptById, setDeptById] = useState<Map<string, DepartmentNode>>(new Map());
   const [treeRoots, setTreeRoots] = useState<DepartmentNode[]>([]);
 
-  // 部门成员缓存 deptId -> TreeMemberItem[]
   const [deptMembersCache, setDeptMembersCache] = useState<Map<string, TreeMemberItem[]>>(new Map());
   const [loadingDepts, setLoadingDepts] = useState(false);
   const [loadingDeptMembers, setLoadingDeptMembers] = useState(false);
 
-  // 全局搜索结果与缓存
   const [searchResults, setSearchResults] = useState<TreeMemberItem[]>([]);
   const [searching, setSearching] = useState(false);
 
-  // 全局已知成员缓存 id -> TreeMemberItem
   const memberCacheRef = useRef<Map<string, TreeMemberItem>>(new Map());
 
-  // 1. 同步外部选中的值
   const valueKey = Array.isArray(value) ? value.join(',') : String(value || '');
   useEffect(() => {
     if (open) {
@@ -139,7 +120,6 @@ export function MemberTreeSelectModal({
     }
   }, [open, valueKey]);
 
-  // 2. 加载组织架构部门树
   useEffect(() => {
     if (!open) return;
     let isMounted = true;
@@ -173,7 +153,6 @@ export function MemberTreeSelectModal({
           }
         });
 
-        // 递归计算深度与排序
         const processTree = (nodes: DepartmentNode[], depth: number) => {
           nodes.sort((a, b) => a.sortOrder! - b.sortOrder!);
           nodes.forEach((n) => {
@@ -187,7 +166,6 @@ export function MemberTreeSelectModal({
         setDeptById(dMap);
         setTreeRoots(roots);
 
-        // 默认激活第一个部门并展开
         if (roots.length > 0) {
           setActiveDeptId(roots[0].id);
           const initialExpanded = new Set<string>();
@@ -210,7 +188,6 @@ export function MemberTreeSelectModal({
     };
   }, [open]);
 
-  // 3. 聚焦部门时按需加载直属成员
   useEffect(() => {
     if (!open || !activeDeptId) return;
     if (deptMembersCache.has(activeDeptId)) return;
@@ -252,7 +229,6 @@ export function MemberTreeSelectModal({
     };
   }, [open, activeDeptId, deptMembersCache, deptById]);
 
-  // 4. 全局搜索防抖处理
   useEffect(() => {
     if (!open) return;
     const term = searchKey.trim();
@@ -294,7 +270,6 @@ export function MemberTreeSelectModal({
     };
   }, [open, searchKey]);
 
-  // 切换部门展开状态
   const toggleExpand = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     setExpandedIds((prev) => {
@@ -321,7 +296,6 @@ export function MemberTreeSelectModal({
     setExpandedIds(new Set());
   };
 
-  // 选择 / 反选人员
   const handleToggleMember = (item: TreeMemberItem) => {
     if (excludeIds.includes(item.id)) return;
     memberCacheRef.current.set(item.id, item);
@@ -342,7 +316,6 @@ export function MemberTreeSelectModal({
     });
   };
 
-  // 双击人员快捷确认（单选模式）
   const handleDoubleClickMember = (item: TreeMemberItem) => {
     if (!multiple && !excludeIds.includes(item.id)) {
       memberCacheRef.current.set(item.id, item);
@@ -351,7 +324,6 @@ export function MemberTreeSelectModal({
     }
   };
 
-  // 确定提交
   const handleConfirm = () => {
     const selectedMembers = selectedIds.map(
       (id) => memberCacheRef.current.get(id) || { id, name: id },
@@ -402,7 +374,6 @@ export function MemberTreeSelectModal({
         {/* 主体区域 */}
         <div className="flex-1 flex min-h-0 overflow-hidden">
           {searchKey.trim() !== '' ? (
-            /* 全局搜索结果平铺 */
             <div className="flex-1 flex flex-col min-h-0 bg-background p-3">
               <div className="flex items-center justify-between px-2 py-1.5 text-xs text-muted-foreground border-b border-border/50 mb-2">
                 <span>
@@ -481,7 +452,6 @@ export function MemberTreeSelectModal({
               </div>
             </div>
           ) : (
-            /* 标准双栏视图：左侧架构树 + 右侧部门成员 */
             <>
               {/* 左栏：部门架构树 */}
               <div className="w-[260px] border-r border-border/70 flex flex-col bg-muted/10 shrink-0">

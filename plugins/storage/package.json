@@ -1,7 +1,7 @@
 {
   "name": "@stm/admin-plugin-storage",
   "version": "0.1.0",
-  "description": "Admin 2.0 存储管理插件（支持多驱动 BYTEA / S3 适配、StorageProviderSPI 微内核契约与通用选择器原语）",
+  "description": "AIBase object storage management plugin",
   "type": "module",
   "main": "dist/index.js",
   "module": "dist/index.js",

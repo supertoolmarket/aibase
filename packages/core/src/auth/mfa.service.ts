@@ -15,14 +15,8 @@ import * as schema from '../database/schema.js';
 import { accounts } from '../database/schema.js';
 import { encryptSecret, decryptSecret } from './crypto.js';
 
-/** TOTP 签发方（展示在验证器 App 里的名称） */
 const MFA_ISSUER = process.env.MFA_ISSUER || 'AdminTemplate';
 
-/**
- * MFA / TOTP 两步验证服务。
- * 每账号自助启用：setup（生成密钥）→ enable（验证首个验证码后开启）→ 登录二次校验。
- * 密钥经 AES-256-GCM 加密后存 accounts.mfaSecret，绝不明文落库。
- */
 @Injectable()
 export class MfaService {
   private readonly logger = new Logger(MfaService.name);
@@ -33,7 +27,6 @@ export class MfaService {
     @Optional() @Inject(AUDIT_SINK_SPI) audit?: AuditSinkSPI,
   ) {
     this.auditSink = audit || new NoopAuditSink();
-    // 容忍 ±1 个时间步长（30s）的时钟漂移
     authenticator.options = { window: 1 };
   }
 
@@ -43,16 +36,11 @@ export class MfaService {
     return acc;
   }
 
-  /** 当前 MFA 状态 */
   async status(accountId: string): Promise<{ enabled: boolean }> {
     const acc = await this.getAccount(accountId);
     return { enabled: acc.mfaEnabled };
   }
 
-  /**
-   * 生成新的 TOTP 密钥并返回绑定信息（尚未启用）。
-   * 密钥加密暂存到 mfaSecret，enable 校验通过后再置 mfaEnabled=true。
-   */
   async setup(
     accountId: string,
     accountLabel: string,
@@ -78,7 +66,6 @@ export class MfaService {
     return { secret, otpauthUri, qrDataUrl };
   }
 
-  /** 校验验证码是否匹配账号当前（加密存储的）密钥 */
   private verifyAgainstStored(secretEnc: string | null, code: string): boolean {
     if (!secretEnc) return false;
     let secret: string;
@@ -91,7 +78,6 @@ export class MfaService {
     return authenticator.verify({ token, secret });
   }
 
-  /** 验证 setup 时的首个验证码，开启 MFA */
   async enable(accountId: string, code: string): Promise<{ enabled: true }> {
     const acc = await this.getAccount(accountId);
     if (acc.mfaEnabled) return { enabled: true };
@@ -113,7 +99,6 @@ export class MfaService {
     return { enabled: true };
   }
 
-  /** 关闭 MFA（需当前有效验证码，防止会话被盗后被关闭） */
   async disable(accountId: string, code: string): Promise<{ enabled: false }> {
     const acc = await this.getAccount(accountId);
     if (!acc.mfaEnabled) return { enabled: false };
@@ -135,7 +120,6 @@ export class MfaService {
     return { enabled: false };
   }
 
-  /** 登录二次校验：账号是否通过 TOTP（供登录流程调用） */
   async verifyLoginCode(accountId: string, code: string): Promise<boolean> {
     const acc = await this.getAccount(accountId);
     if (!acc.mfaEnabled) return true;

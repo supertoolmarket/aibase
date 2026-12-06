@@ -94,7 +94,6 @@ export class SessionService {
     };
 
     if (existingClient) {
-      // 外部事务拥有者必须在 COMMIT 后显式调用 publishKickedEvents，严禁事务未提交时提前踢出！
       const { revoked } = await insertSession(existingClient);
       return { id, token, revokedSessionIds: revoked };
     }
@@ -129,11 +128,9 @@ export class SessionService {
     const s = toSessionRow(res.rows[0]);
     if (!s) return null;
 
-    // 1. 物理绝对过期核验
     if (new Date(s.expiresAt).getTime() < Date.now()) return null;
 
-    // 2. 空闲超时严格核验（优先消费合规配置 idleTimeoutMin，其次消费租户 securityPolicy）
-    let idleTimeoutMinutes = 30; // 默认基线 30 分钟
+    let idleTimeoutMinutes = 30;
     const complianceIdle =
       this.compliance?.getConfig(s.currentTenantId ?? undefined).session.idleTimeoutMin ?? 0;
     if (complianceIdle > 0) {
@@ -153,7 +150,6 @@ export class SessionService {
       }
     }
 
-    // 0 表示禁用空闲超时（业务弹性永不空闲超时，但绝对物理过期 expiresAt 依然坚决生效）
     if (idleTimeoutMinutes !== 0) {
       const effectiveMinutes = idleTimeoutMinutes;
       const idleTimeoutMs = effectiveMinutes * 60 * 1000;
@@ -185,15 +181,11 @@ export class SessionService {
     return toSessionRow(res.rows[0]);
   }
 
-  /** 内核管理员按主键检索任意会话（供授权边界核验） */
   async findByIdGlobal(id: string): Promise<SessionRow | null> {
     const res = await this.pool.query('SELECT * FROM admin_sessions WHERE id = $1 LIMIT 1', [id]);
     return toSessionRow(res.rows[0]);
   }
 
-  /**
-   * 管理员强制吊销会话（原子防重复踢出，记录操作者账号并推送实时下线事件）
-   */
   async revokeByAdmin(
     id: string,
     reason: string,
@@ -278,12 +270,6 @@ export class SessionService {
     return s;
   }
 
-  /**
-   * 吊销指定账号除 exceptSessionId 之外的所有活动会话
-   * - 若传入 existingClient，则在外部事务中执行更新并返回实际被吊销的 session ID 列表，
-   *   由外部事务在 COMMIT 成功后调用 publishKickedEvents 统一发布通知，杜绝事务未提交/回滚时提前踢出会话！
-   * - 若未传入 existingClient，则内部开启独立事务，并在 COMMIT 成功后立即发布踢出通知。
-   */
   async revokeByAccountExcept(
     accountId: string,
     exceptSessionId: string | null,
@@ -327,9 +313,6 @@ export class SessionService {
     return revokedIds;
   }
 
-  /**
-   * 事务提交后向全平台广播 session.kicked 踢出事件
-   */
   async publishKickedEvents(accountId: string, sessionIds: string[]): Promise<void> {
     if (!this.eventBus || !sessionIds || sessionIds.length === 0) return;
     for (const sid of sessionIds) {

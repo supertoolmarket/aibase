@@ -1,16 +1,3 @@
-/**
- * Admin 2.0 全路由浏览器 E2E 自动化巡检套件 (Playwright)
- *
- * 覆盖：
- *  1. 登录页与多租户选租户闭环
- *  2. 全量核心 + 9 大插件前端路由遍历（40+ 路由）
- *  3. 零白屏、零未捕获异常 (pageerror)、零 HTTP 5xx、零 ErrorBoundary 崩溃
- *  4. 关键交互：AI 助手侧栏展开、语言切换
- *
- * 运行方式：
- *  确保 admin2 后端 (3008) 与前端 (8088) 已启动
- *  pnpm --filter @stm/admin-app test:ui-patrol
- */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -137,7 +124,6 @@ test('1. 登录与选择租户进入工作台', async () => {
   await page.locator('input[type="password"]').fill(LOGIN_PW);
   await page.locator('button[type="submit"]').click();
 
-  // 若出现租户选择弹窗，自动选择第一个租户
   const tenantDialog = page.getByRole('dialog');
   await Promise.race([
     page.waitForURL((u) => !u.pathname.includes('/login'), { timeout: 15_000 }),

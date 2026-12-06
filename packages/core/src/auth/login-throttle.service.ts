@@ -7,10 +7,6 @@ import { KERNEL_DRIZZLE } from '../database/kernel-tokens.js';
 import * as schema from '../database/schema.js';
 import { generateId, ID_PREFIXES } from '../common/utils/id.js';
 
-/**
- * 失败次数 → 锁定时长（分钟）；未达阈值返回 null。
- * 指数退避：≥5 次锁 15 分钟，≥10 次锁 30 分钟，≥20 次锁 60 分钟。
- */
 export function lockMinutesFor(fails: number): number | null {
   if (fails >= 20) return 60;
   if (fails >= 10) return 30;
@@ -18,32 +14,20 @@ export function lockMinutesFor(fails: number): number | null {
   return null;
 }
 
-/**
- * 登录限速服务（H2 / SOC 2 CC6.1 防暴力破解 + CC7.2 异常检测）。
- *
- * 计数存 PostgreSQL `admin_login_attempts`（identifier_hash/IP 维度），
- * 标识符只存 sha256 摘要，不落明文手机号/邮箱。
- */
 @Injectable()
 export class LoginThrottleService {
   constructor(
     @Optional() @Inject(KERNEL_DRIZZLE) private readonly db?: NodePgDatabase<typeof schema>,
   ) {}
 
-  /** 是否已挂载 PostgreSQL 持久化存储 */
   hasDb(): boolean {
     return Boolean(this.db);
   }
 
-  /** 标识符归一化哈希（不落明文） */
   hashKey(value: string): string {
     return createHash('sha256').update(value.trim().toLowerCase()).digest('hex');
   }
 
-  /**
-   * 距最近一次成功之后的连续失败统计（15 分钟窗口内）。
-   * identifier_hash 与 ip 任一条目命中即计入（IP 作为共享出口的粗粒度兜底）。
-   */
   async failureStats(
     identifierHash: string,
     ip?: string | null,
@@ -68,7 +52,6 @@ export class LoginThrottleService {
     };
   }
 
-  /** 若当前处于锁定窗口，抛 RATE_LIMITED；否则放行 */
   async assertNotLocked(identifierHash: string, ip?: string | null): Promise<void> {
     const { fails, lastFailureAt } = await this.failureStats(identifierHash, ip);
     const lockMin = lockMinutesFor(fails);
@@ -84,7 +67,6 @@ export class LoginThrottleService {
     );
   }
 
-  /** 记录一次失败尝试（登录密码错误 / MFA 验证失败） */
   async recordFailure(
     identifierHash: string,
     ip?: string | null,
@@ -98,7 +80,6 @@ export class LoginThrottleService {
     `);
   }
 
-  /** 记录一次成功（重置失败计数窗口） */
   async recordSuccess(identifierHash: string, ip?: string | null): Promise<void> {
     if (!this.db) return;
     await this.db.execute(sql`
@@ -107,7 +88,6 @@ export class LoginThrottleService {
     `);
   }
 
-  /** 惰性清理过期记录（24h），防止表无限增长；失败静默 */
   private async prune(): Promise<void> {
     if (!this.db) return;
     await this.db

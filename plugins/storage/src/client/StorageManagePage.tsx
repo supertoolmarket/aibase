@@ -49,17 +49,14 @@ export const StorageManagePage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [pageError, setPageError] = useState<string | null>(null);
 
-  // 用量统计
   const [stats, setStats] = useState<StorageStats | null>(null);
 
-  // 上传弹窗
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
   const [uploadBucket, setUploadBucket] = useState<string>('attachment');
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
-  // 预览弹窗
   const [previewItem, setPreviewItem] = useState<StorageObjectMeta | null>(null);
   const [previewBlobUrl, setPreviewBlobUrl] = useState<string | null>(null);
 
@@ -199,7 +196,6 @@ export const StorageManagePage: React.FC = () => {
     }
   };
 
-  // 数据表格列定义（编码先行：第一列固定为 bucket 存储桶）
   const columns: DataTableColumn<StorageObjectMeta>[] = useMemo(
     () => [
       {

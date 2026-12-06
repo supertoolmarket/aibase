@@ -1,7 +1,7 @@
 {
   "name": "@stm/admin-plugin-system-tools",
   "version": "0.1.0",
-  "description": "Admin 2.0 系统诊断工具箱与平台任务中心插件（基于微内核平台调度域 admin_sch_* 与 @stm/nest-module-graph 运行时依赖自省）",
+  "description": "AIBase diagnostics, task center, and module graph plugin",
   "type": "module",
   "main": "dist/index.js",
   "module": "dist/index.js",

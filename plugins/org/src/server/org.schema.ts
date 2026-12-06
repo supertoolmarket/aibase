@@ -24,7 +24,6 @@ const systemFields = {
   updater: text('updater'),
 };
 
-/** 部门树形拓扑表 */
 export const departments = pgTable(
   'admin_departments',
   {
@@ -49,7 +48,6 @@ export const departments = pgTable(
   ],
 );
 
-/** 成员部门兼岗任职表 */
 export const memberDepartments = pgTable(
   'admin_member_departments',
   {
@@ -68,7 +66,6 @@ export const memberDepartments = pgTable(
   ],
 );
 
-/** 跨部门扁平用户组 */
 export const userGroups = pgTable(
   'admin_user_groups',
   {
@@ -89,7 +86,6 @@ export const userGroups = pgTable(
   ],
 );
 
-/** 成员用户组关联表 */
 export const memberGroups = pgTable(
   'admin_member_groups',
   {
@@ -104,7 +100,6 @@ export const memberGroups = pgTable(
   ],
 );
 
-/** 部门角色关联表 */
 export const departmentRoles = pgTable(
   'admin_department_roles',
   {
@@ -121,7 +116,6 @@ export const departmentRoles = pgTable(
   ],
 );
 
-/** 用户组角色关联表 */
 export const userGroupRoles = pgTable(
   'admin_user_group_roles',
   {

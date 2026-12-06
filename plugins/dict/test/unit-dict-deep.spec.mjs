@@ -959,7 +959,6 @@ async function runTests() {
     });
   }
 
-  // Click "+ 新建" to open type modal
   const newTypeBtn = Array.from(pageView.container.querySelectorAll('button')).find((b) =>
     b.textContent?.includes('+ 新建'),
   );
@@ -987,7 +986,6 @@ async function runTests() {
     await new Promise((r) => setTimeout(r, 50));
   });
 
-  // Click "+ 添加字典项" to open item modal
   const newItemBtn = Array.from(pageView.container.querySelectorAll('button')).find((b) =>
     b.textContent?.includes('+ 添加字典项'),
   );
@@ -1097,7 +1095,6 @@ async function runTests() {
     });
   }
 
-  // Click "导入模板"
   apiClient.defaults.adapter = async (config) => {
     const url = String(config.url);
     if (url.includes('/dict/templates') && url.includes('/clone')) {

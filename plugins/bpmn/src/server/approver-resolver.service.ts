@@ -75,12 +75,6 @@ export class ApproverResolverService implements ApproverResolver {
     return effective;
   }
 
-  /**
-   * 角色 → 成员列表（三态明确区分）：
-   * 1. Org 已装配：委托 OrgContextSPI 展开（直授 + 启用用户组 + 部门子树继承），异常直接向上传播，严禁静默降级；
-   * 2. Org 未装配且为组织派生角色（dept_role:*）：触发显式阻断契约抛出 422；
-   * 3. Org 未装配且为系统直属角色：委托微内核 MemberQueryService 查询 admin_role_assignments。
-   */
   async resolveRoleMembers(roleRef: string, tenantId?: string): Promise<string[]> {
     const rawRef = (roleRef ?? '').trim();
     if (!rawRef) return [];
@@ -102,9 +96,6 @@ export class ApproverResolverService implements ApproverResolver {
     return this.memberQueryService.resolveDirectRoleMemberIds(rawRef, effectiveTenantId, { tx });
   }
 
-  /**
-   * 部门 → 成员列表（Org 必需）
-   */
   async resolveDeptMembers(
     deptIds: string[],
     tenantId?: string,
@@ -122,9 +113,6 @@ export class ApproverResolverService implements ApproverResolver {
     });
   }
 
-  /**
-   * 用户组 → 成员列表（Org 必需）
-   */
   async resolveGroupMembers(groupId: string, tenantId?: string): Promise<string[]> {
     const org = this.getOrgContext();
     if (!org) {
@@ -136,9 +124,6 @@ export class ApproverResolverService implements ApproverResolver {
     return org.resolveGroupMembers(ref, effectiveTenantId, { tx });
   }
 
-  /**
-   * 部门主管展开（Org 必需，保留 recursiveUp 语义）
-   */
   async resolveLeaderMember(
     deptId: string,
     tenantId?: string,
@@ -157,9 +142,6 @@ export class ApproverResolverService implements ApproverResolver {
     });
   }
 
-  /**
-   * 发起人所在部门及其主管查询（Org 必需，保留 primary / all 语义）
-   */
   async resolveStarterDeptHeads(
     starterMemberId: string,
     tenantId?: string,
@@ -177,9 +159,6 @@ export class ApproverResolverService implements ApproverResolver {
     });
   }
 
-  /**
-   * 发起人直属主管（基于主部门并逐级向上递归寻址，Org 必需）
-   */
   async resolveDirectManager(userId: string, tenantId?: string): Promise<string | null> {
     const org = this.getOrgContext();
     if (!org) {
@@ -199,9 +178,6 @@ export class ApproverResolverService implements ApproverResolver {
     });
   }
 
-  /**
-   * 成员归属部门判定（Org 必需）
-   */
   async isMemberInDept(userId: string, deptIds: string[], tenantId?: string): Promise<boolean> {
     if (!deptIds.length) return false;
     const org = this.getOrgContext();
@@ -213,9 +189,6 @@ export class ApproverResolverService implements ApproverResolver {
     return org.isMemberInDept(userId, deptIds, effectiveTenantId, { tx });
   }
 
-  /**
-   * 历史姓名回显（委托微内核 MemberQueryService，强制租户隔离且复用当前事务连接）
-   */
   async resolveUserNames(userIds: string[], tenantId?: string): Promise<Record<string, string>> {
     if (!userIds.length) return {};
     if (!this.memberQueryService) {
@@ -227,9 +200,6 @@ export class ApproverResolverService implements ApproverResolver {
     });
   }
 
-  /**
-   * 历史档案回显（委托微内核 MemberQueryService，强制租户隔离且复用当前事务连接）
-   */
   async resolveUserProfiles(
     userIds: string[],
     tenantId?: string,
@@ -244,9 +214,6 @@ export class ApproverResolverService implements ApproverResolver {
     });
   }
 
-  /**
-   * 活跃候选人批量过滤（供 AssignmentProviderService 复用）
-   */
   async filterActiveMembers(
     memberIds: string[],
     tenantId?: string,
@@ -331,9 +298,6 @@ export class ApproverResolverService implements ApproverResolver {
     throw new Error('[ApproverResolverService] TenantContextService 与 DatabaseService 均未就绪');
   }
 
-  /**
-   * 成员 → 所属用户组与有效角色 ID 列表（candidateGroups 展开，供引擎任务可见性与发起资格核验）
-   */
   async resolveMemberGroupIds(memberId: string, tenantId?: string): Promise<string[]> {
     if (!memberId?.trim()) return [];
     const effectiveTenantId = this.resolveEffectiveTenantId(tenantId);
@@ -364,9 +328,6 @@ export class ApproverResolverService implements ApproverResolver {
     }
   }
 
-  /**
-   * 结构化身份条目批量解析名称（供引擎设计器、候选发起人展示等回显）
-   */
   async resolveNames(
     entries: Array<{ type: string; id: string }>,
     tenantId?: string,
@@ -429,9 +390,6 @@ export class ApproverResolverService implements ApproverResolver {
     });
   }
 
-  /**
-   * 设计期变量元数据 Schema 提供器（向 BPMN / DMN 引擎提供宿主内置上下文变量列表）
-   */
   async getVariableSchemas(): Promise<VariableSchema[]> {
     return [
       {
@@ -495,9 +453,6 @@ export class ApproverResolverService implements ApproverResolver {
     ];
   }
 
-  /**
-   * 运行期流程启动变量补充器：自动注入发起人组织人事上下文变量（applicant & starter）
-   */
   async getVariableContext(ctx: {
     actorId?: string;
     tenantId?: string;

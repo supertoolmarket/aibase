@@ -117,7 +117,6 @@ try {
   const deptService = new DepartmentService(runtimePool, permissionService, tenantContextService);
   const roleMembershipResolver = new RoleMembershipResolver(runtimePool, tenantContextService, orgRoleService);
 
-  // 0. 创建测试租户与安全上下文执行环境
   await adminPool.query(
     `INSERT INTO admin_tenants (id, name, slug) VALUES ($1, $2, $3)`,
     [tenantId, `Tenant ${runId}`, `slug-${runId}`],
@@ -155,7 +154,6 @@ try {
     },
     async () => {
 
-  // 1. 创建 4 个角色（不同权限与数据范围，均不直授给成员）
   const roleRoot = `${runId}_r_root`;
   const roleParent = `${runId}_r_parent`;
   const roleChild = `${runId}_r_child`;
@@ -166,11 +164,6 @@ try {
   await createRole(roleChild, `${runId}_child_code`, '前端组发布角色', 'self', ['fe:app:deploy']);
   await createRole(roleSibling, `${runId}_sibling_code`, '财务审核角色', 'all', ['fin:bill:approve']);
 
-  // 2. 创建 3 级部门树 + 1 个旁支部门:
-  //    总经办 (rootDept)
-  //      └─ 研发中心 (parentDept)
-  //           └─ 前端组 (childDept)
-  //    财务中心 (siblingDept)
   const rootDept = await deptService.create(
     tenantId,
     { name: '总经办', code: `${runId}_hq`, sortOrder: 1 },
@@ -199,13 +192,11 @@ try {
   );
   trackedDepts.push(siblingDept.id);
 
-  // 3. 绑定角色到对应层级部门
   await deptService.setRoles(tenantId, rootDept.id, [roleRoot], { isSuperAdmin: true });
   await deptService.setRoles(tenantId, parentDept.id, [roleParent], { isSuperAdmin: true });
   await deptService.setRoles(tenantId, childDept.id, [roleChild], { isSuperAdmin: true });
   await deptService.setRoles(tenantId, siblingDept.id, [roleSibling], { isSuperAdmin: true });
 
-  // 4. 创建 4 名无直接角色赋权的测试成员并分别加入部门
   const mRoot = `${runId}_m_root`;
   const mParent = `${runId}_m_parent`;
   const mChild = `${runId}_m_child`;
@@ -223,7 +214,6 @@ try {
   await deptService.addMember(tenantId, siblingDept.id, mDual, '兼职核算', false, { isSuperAdmin: true });
 
   // ============================================================================
-  // [Case 1] 子部门成员继承本部门 + 父级 + 祖级全部角色与权限
   // ============================================================================
   console.log('>>> [Case 1] 子部门成员继承本级 + 父级 + 祖级角色与权限...');
   const childPerms = await permissionService.getMemberPermissions(mChild, tenantId);
@@ -241,7 +231,6 @@ try {
   console.log('  ✓ Case 1 通过：子部门成员完整继承 3 级路径角色与权限 (dataScope=dept)');
 
   // ============================================================================
-  // [Case 2] 权限继承严格单向向下，父级/祖级不反向继承子部门角色
   // ============================================================================
   console.log('>>> [Case 2] 权限继承仅向下传导（父级不继承子部门角色）...');
   const parentPerms = await permissionService.getMemberPermissions(mParent, tenantId);
@@ -260,7 +249,6 @@ try {
   console.log('  ✓ Case 2 通过：父/祖级成员未反向继承子部门权限');
 
   // ============================================================================
-  // [Case 3] 调整子部门上级（move）后，继承的父级权限动态重算
   // ============================================================================
   console.log('>>> [Case 3] 移动子部门到新上级后重算继承权限...');
   await deptService.move(tenantId, childDept.id, siblingDept.id, 1, { isSuperAdmin: true });
@@ -272,14 +260,12 @@ try {
   );
   assert.equal(movedChildPerms.dataScope, 'all', '改挂财务中心后应合并财务角色 dataScope=all');
 
-  // 还原前端组回到研发中心下
   await deptService.move(tenantId, childDept.id, parentDept.id, 3, { isSuperAdmin: true });
   const restoredPerms = await permissionService.getMemberPermissions(mChild, tenantId);
   assert.deepEqual(restoredPerms.permissions.slice().sort(), ['corp:portal:view', 'fe:app:deploy', 'rd:repo:read']);
   console.log('  ✓ Case 3 通过：子部门改挂上级后权限继承即时重算');
 
   // ============================================================================
-  // [Case 4] 停用父级部门使整条下游继承链失效；兼岗另一活跃分支仍保留
   // ============================================================================
   console.log('>>> [Case 4] 停用中间父部门：整条子树失效，兼岗活跃分支保留...');
   await deptService.update(tenantId, parentDept.id, { isActive: false }, { isSuperAdmin: true });
@@ -295,7 +281,6 @@ try {
     '兼岗成员在停用分支的角色失效，但活跃的财务中心分支角色权限依然保留',
   );
 
-  // 恢复父部门启用
   await deptService.update(tenantId, parentDept.id, { isActive: true }, { isSuperAdmin: true });
   const childAfterParentEnabled = await permissionService.getMemberPermissions(mChild, tenantId);
   assert.deepEqual(
@@ -305,7 +290,6 @@ try {
   console.log('  ✓ Case 4 通过：父部门停用/恢复严格遵循完整活跃路径规则');
 
   // ============================================================================
-  // [Case 5] 父级绑定的角色被停用时，自动剔除停用角色权限
   // ============================================================================
   console.log('>>> [Case 5] 父级绑定角色停用后过滤失效权限...');
   await adminPool.query(`UPDATE admin_roles SET status = 'disabled' WHERE tenant_id = $1 AND id = $2`, [
@@ -325,7 +309,6 @@ try {
   console.log('  ✓ Case 5 通过：停用角色不参与部门层级继承计算');
 
   // ============================================================================
-  // [Case 6] 逆向展开一致：按父级角色查成员包含全部活跃下级子部门成员
   // ============================================================================
   console.log('>>> [Case 6] 逆向展开与列表查询校验...');
   const rootRoleMembers = await roleMembershipResolver.resolveRoleMembers(roleRoot, tenantId);
@@ -342,7 +325,6 @@ try {
     '前端组角色逆向展开仅包含前端组下成员，不得包含父级成员',
   );
 
-  // 同时顺带实库校验 DepartmentService.getMembers / getRoles 子树与仅本级接口
   const parentAllMembers = await deptService.getMembers(tenantId, parentDept.id);
   assert.equal(parentAllMembers.length, 3, '研发中心默认应查出本级1人+前端组2人共3条任职');
   assert.ok(parentAllMembers.some((m) => m.deptName === '前端组'), '应附带子部门名称');

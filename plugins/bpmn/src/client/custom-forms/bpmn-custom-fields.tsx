@@ -164,9 +164,6 @@ const COMMON_PROPERTIES_PANEL_ENTRIES = [
   'multiple',
 ];
 
-/**
- * 在 Admin 2 宿主中注册人员选择与部门选择扩展表单字段
- */
 export function registerAdminCustomFields(): void {
   if (adminCustomFieldsRegistered) return;
 

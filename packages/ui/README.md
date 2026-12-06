@@ -1,4 +1,3 @@
 # @stm/admin-ui
 
-Admin 2.0 前端插槽容器与公共组件库。
-
+Frontend slot containers, layout shell, and shared UI component library for AIBase.

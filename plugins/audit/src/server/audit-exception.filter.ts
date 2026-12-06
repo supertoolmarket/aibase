@@ -21,7 +21,6 @@ export class AuditExceptionFilter implements ExceptionFilter {
     const res = ctx.getResponse<Response>();
     const status = exception.getStatus();
 
-    // 捕获 401 (未认证) 与 403 (权限拒绝)
     if (status === HttpStatus.UNAUTHORIZED || status === HttpStatus.FORBIDDEN) {
       if (req && !req.__auditDispatched) {
         if (!req.__auditEventId) {
@@ -29,7 +28,6 @@ export class AuditExceptionFilter implements ExceptionFilter {
         }
         req.__auditDispatched = true;
 
-        // 租户归属只接受经过身份认证的受信上下文；匿名请求进入平台作用域 __PLATFORM__
         const verifiedTenant = req.user?.tenantId || req.user?.currentTenantId || null;
         const tenantId = verifiedTenant || '__PLATFORM__';
         const untrustedHeaderTenant = req.headers?.['x-tenant-id'] || null;
@@ -59,7 +57,6 @@ export class AuditExceptionFilter implements ExceptionFilter {
       }
     }
 
-    // 保持原生异常响应不变，完全不篡改状态码与响应体
     const errRes = exception.getResponse();
     if (typeof errRes === 'object') {
       res.status(status).json(errRes);

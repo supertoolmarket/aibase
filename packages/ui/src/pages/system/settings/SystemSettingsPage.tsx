@@ -43,17 +43,11 @@ interface UpgradeResult {
   operatorAccountId: string;
 }
 
-/**
- * 系统设置：
- * - 当前租户安全合规等级（Basic / Standard / Strict）
- * - 单租户模式下：平台登录方式下发开关、单租户升级多租户向导
- */
 export function SystemSettingsPage() {
   const { t } = useTranslation();
   const deploymentMode = useAuthStore((s) => s.deploymentMode);
   const isSingle = deploymentMode === 'singleTenant';
 
-  // ── 登录方式 ──
   const [loginMethods, setLoginMethods] = useState<LoginMethods>({
     phone: true,
     email: true,
@@ -63,7 +57,6 @@ export function SystemSettingsPage() {
   const [loginMethodsLoading, setLoginMethodsLoading] = useState(true);
   const loginSaveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  // ── 升级多租户 ──
   const [operatorIdentifier, setOperatorIdentifier] = useState('');
   const [operatorPassword, setOperatorPassword] = useState('');
   const [operatorPassword2, setOperatorPassword2] = useState('');

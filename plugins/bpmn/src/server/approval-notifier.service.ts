@@ -25,11 +25,6 @@ export class ApprovalNotifierService {
     return undefined;
   }
 
-  /**
-   * 待办产生或流转变更处理：
-   * - 优先按引擎产出的 taskTargets（taskId -> recipients）精准发送携带权威 taskId 的直达链接；
-   * - 优雅降级：若 Message 插件未安装或派发失败，记录 warning 日志，绝不阻断流程主事务。
-   */
   async onTodoChanged(info: ApprovalTodoChangedInfo): Promise<void> {
     const tenantId = info.tenantId;
     if (!tenantId) return;
@@ -74,7 +69,6 @@ export class ApprovalNotifierService {
         return;
       }
 
-      // 兜底兼容（仅当上游未传 taskTargets 时）
       const fallbackLink = instId ? `/bpm/todo?instId=${encodeURIComponent(instId)}` : '/bpm/todo';
       for (const memberId of Array.from(new Set((info.recipients || []).filter(Boolean)))) {
         await this.sendNotificationSafe(channel, tenantId, {
@@ -121,9 +115,6 @@ export class ApprovalNotifierService {
     }
   }
 
-  /**
-   * 仅在受控用户或系统作业安全上下文下经 MessageChannelSPI 持久化通知
-   */
   async sendNotificationSafe(
     channel: MessageChannelSPI,
     tenantId: string,
@@ -164,10 +155,6 @@ export class ApprovalNotifierService {
     }
   }
 
-  /**
-   * 审批终态回调（APPROVED / REJECTED / WITHDRAWN）：向申请人发送审批结果站内信，
-   * 并转发 approval_sudo 终态给微内核 SudoService。
-   */
   async handleTerminal(info: ApprovalTerminalInfo): Promise<void> {
     if (info?.defCode === 'approval_sudo') {
       const handler = this.spiRegistry?.getSudoApprovalTerminalHandler();

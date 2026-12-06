@@ -38,13 +38,8 @@ export class OrgRoleService implements OrgRoleResolverSPI {
     }
   }
 
-  /**
-   * 解析成员的派生角色 ID（用户组角色 + 部门完整祖先有效路径继承角色）
-   * 严格遵守停用过滤：任一祖先节点停用整条路径作废，停用用户组与停用角色一律过滤
-   */
   async resolveAdditionalRoleIds(memberId: string, tenantId: string): Promise<string[]> {
     return this.withClient(tenantId, async (client) => {
-      // 1. 用户组角色（仅限启用用户组 + 启用角色）
       const groupRoleRes = await client.query(
         `SELECT DISTINCT ugr.role_id
          FROM admin_member_groups mg
@@ -58,7 +53,6 @@ export class OrgRoleService implements OrgRoleResolverSPI {
       );
       const groupRoleIds = groupRoleRes.rows.map((r: { role_id: string }) => r.role_id);
 
-      // 2. 部门角色（沿物化路径继承，完整路径有效性规则）
       const deptRes = await client.query(
         `SELECT d.id, d.path
          FROM admin_member_departments md
@@ -70,7 +64,6 @@ export class OrgRoleService implements OrgRoleResolverSPI {
       const validDeptIdsToInherit = new Set<string>();
 
       if (deptRes.rows.length > 0) {
-        // 收集所有涉及的部门 ID
         const allSegments = new Set<string>();
         for (const row of deptRes.rows) {
           if (row.path) {
@@ -90,7 +83,6 @@ export class OrgRoleService implements OrgRoleResolverSPI {
 
           for (const row of deptRes.rows) {
             const segs = row.path ? row.path.split('/').filter(Boolean) : [];
-            // 完整路径上所有部门必须全部为 is_active = true
             const allActive = segs.length > 0 && segs.every((sid: string) => activeMap.get(sid) === true);
             if (allActive) {
               for (const sid of segs) {

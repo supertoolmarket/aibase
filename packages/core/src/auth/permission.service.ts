@@ -36,14 +36,10 @@ export interface ComputedPermissions {
   isSuperAdmin: boolean;
   dataScope: DataScope;
   fieldModes: Record<string, FieldMode>;
-  /** 本租户真实分配/继承的角色（不含平台运营官跨租户合成角色） */
   tenantRoles?: RoleBrief[];
-  /** 本租户真实分配/继承的权限点（不含平台运营官跨租户自动注入的 *） */
   tenantPermissions?: string[];
-  /** 是否在当前租户拥有原生超管角色 */
   tenantIsSuperAdmin?: boolean;
   tenantDataScope?: DataScope;
-  /** 本租户真实角色合并后的字段可见性模式 */
   tenantFieldModes?: Record<string, FieldMode>;
 }
 
@@ -73,9 +69,6 @@ export class PermissionService {
     this.#registry = registry ?? defaultPermissionRegistry;
   }
 
-  /**
-   * 聚合计算指定成员在指定租户下的有效角色与权限（单一事实来源 SSOT）
-   */
   async getMemberPermissions(memberId: string, tenantId: string): Promise<ComputedPermissions> {
     if (!memberId || !tenantId) {
       return {
@@ -92,7 +85,6 @@ export class PermissionService {
       };
     }
 
-    // 0. 校验成员存在性与有效性（禁用状态严禁下发权限）
     const [m] = await this.#db
       .select({
         id: memberships.id,
@@ -111,7 +103,6 @@ export class PermissionService {
 
     const isPlatformOp = !!m.isPlatformOperator;
 
-    // 1. 查询成员在租户下分配的所有启用角色
     const assignedRows = await this.#db
       .select({
         roleId: roles.id,
@@ -130,7 +121,6 @@ export class PermissionService {
         ),
       );
 
-    // 2. 调度微内核 SPI 扩展，获取组织架构/部门/用户组等派生额外角色
     const spiRoleIds: string[] = [];
     const resolver = this.#spiRegistry?.getOrgRoleResolver();
     if (resolver) {
@@ -212,7 +202,6 @@ export class PermissionService {
 
     const activeRoleIds = allRoles.map((r) => r.id);
 
-    // 3. 查询这些有效角色关联的所有权限记录（含 fieldMode）
     const permRows = await this.#db
       .select({
         permission: rolePermissions.permission,
@@ -228,12 +217,10 @@ export class PermissionService {
 
     const permSet = new Set<string>(tenantPermSet);
 
-    // 若角色标记为超管特权或平台运营，自动补全通配符 *
     if (isSuperAdmin) {
       permSet.add('*');
     }
 
-    // 4. 计算字段三态合并（editable > readonly > hidden）；超管全部 editable
     const tenantFieldModes: Record<string, FieldMode> = {};
     if (tenantIsSuperAdmin) {
       Object.assign(tenantFieldModes, this.#buildDefaultSuperAdminFieldModes());
@@ -269,7 +256,6 @@ export class PermissionService {
     };
   }
 
-  /** 判断租户是否为系统平台租户 */
   async isSystemTenant(tenantId: string): Promise<boolean> {
     if (!tenantId) return false;
     try {
@@ -296,9 +282,6 @@ export class PermissionService {
     return out;
   }
 
-  /**
-   * 判定指定权限集合是否满足要求
-   */
   checkPermission(
     operatorPermissions: string[] = [],
     isSuperAdmin: boolean = false,
@@ -320,10 +303,6 @@ export class PermissionService {
     return requiredArray.some((code) => operatorPermissions.includes(code));
   }
 
-  /**
-   * 权限授予范围闭包校验（反提权核心规则）：
-   * 严禁普通管理员授予自身未持有的权限，严禁向普通角色授予超级通配符 *
-   */
   validateGrantablePermissions(
     operatorPermissions: string[] = [],
     isSuperAdmin: boolean = false,
@@ -355,11 +334,6 @@ export class PermissionService {
     }
   }
 
-  /**
-   * 角色授予范围闭包校验（反提权核心规则）：
-   * 校验角色列表中是否含有超管角色（仅超管可赋），并校验角色包含的所有权限点是否在操作人持有范围内。
-   * 支持通过 storeOrClient 复用当前事务受控连接，杜绝单连接池死锁与连接饥饿
-   */
   async validateRolesGrantable(
     tenantId: string,
     roleIds: string[],
@@ -426,9 +400,6 @@ export class PermissionService {
     this.validateGrantablePermissions(operatorPermissions, isSuperAdmin, permCodes);
   }
 
-  /**
-   * 获取当前成员已授予的权限明细清单（基于 PermissionRegistry 权限树聚合，供 /auth/my-permissions 展示）
-   */
   async getMyPermissions(
     memberId?: string,
     tenantId?: string,
@@ -480,7 +451,6 @@ export class PermissionService {
       }
     }
 
-    // 兜底：若存在未登记在注册表中的自定义授权码，归入 custom 模块展示
     if (!isAll) {
       for (const code of grantedCodes) {
         if (seen.has(code)) continue;

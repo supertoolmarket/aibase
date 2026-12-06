@@ -28,7 +28,6 @@ export function MemberAffiliationField({
   const [departments, setDepartments] = useState<Array<{ id: string; name: string; fullPathName?: string }>>([]);
   const [loadingDepts, setLoadingDepts] = useState(false);
 
-  // 数据字典探活状态
   const [dictStatus, setDictStatus] = useState<'text' | 'dict' | 'disabled' | 'error'>('text');
   const [dictItems, setDictItems] = useState<Array<{ value: string; label: string }>>([]);
   const [dictLoading, setDictLoading] = useState(false);
@@ -37,7 +36,6 @@ export function MemberAffiliationField({
   const affiliations = (value && typeof value === 'object' && Array.isArray(value.affiliations)) ? value.affiliations : [];
   const primaryDeptId = (value && typeof value === 'object') ? value.primaryDeptId : null;
 
-  // 1. 获取部门列表选项
   const fetchDepartments = async () => {
     setLoadingDepts(true);
     try {
@@ -54,7 +52,6 @@ export function MemberAffiliationField({
     }
   };
 
-  // 2. 探测职务字典状态（四态判定）
   const probeDictStatus = async () => {
     setDictLoading(true);
     setErrorMsg(null);

@@ -1741,7 +1741,6 @@ console.log('>>> [SUITE 9] Client UI <MessageCenterPage />');
     assert.equal(lastGetConfig?.params?.page, 1);
 
     // 2. Tab switching
-    // Click "未读消息"
     const unreadTab = Array.from(view.container.querySelectorAll('button')).find((b) => b.textContent.includes('未读消息'));
     assert.ok(unreadTab);
     act(() => {
@@ -1752,7 +1751,6 @@ console.log('>>> [SUITE 9] Client UI <MessageCenterPage />');
     });
     assert.equal(lastGetConfig?.params?.isRead, false);
 
-    // Click "已读通知"
     const readTab = Array.from(view.container.querySelectorAll('button')).find((b) => b.textContent.includes('已读通知'));
     assert.ok(readTab);
     act(() => {
@@ -1763,7 +1761,6 @@ console.log('>>> [SUITE 9] Client UI <MessageCenterPage />');
     });
     assert.equal(lastGetConfig?.params?.isRead, true);
 
-    // Click "历史归档"
     const archiveTab = Array.from(view.container.querySelectorAll('button')).find((b) => b.textContent.includes('历史归档'));
     assert.ok(archiveTab);
     act(() => {
@@ -1832,7 +1829,6 @@ console.log('>>> [SUITE 9] Client UI <MessageCenterPage />');
     });
     assert.ok(view.container.textContent.includes('加载消息通知失败'));
 
-    // Switch back to "全部通知" with valid data
     apiClient.get = async (url) => {
       if (url === '/message/my') return { items: sampleMessages, total: 3 };
       return {};
@@ -1847,7 +1843,6 @@ console.log('>>> [SUITE 9] Client UI <MessageCenterPage />');
     });
 
     // 3. Mark read when detailMessage is null (b13[1]@L139 -> : prev)
-    // and error branch without message (b14[1]@L150 -> ?? '标记已读失败')
     apiClient.post = async () => {
       throw {};
     };
@@ -1904,7 +1899,6 @@ console.log('>>> [SUITE 9] Client UI <MessageCenterPage />');
       await new Promise((r) => setTimeout(r, 30));
     });
 
-    // Click "详情" button in the table actions column (fn40@L336)
     const detailBtnInTable = Array.from(view.container.querySelectorAll('button')).find((b) => b.title === '查看详情并自动标为已读');
     if (detailBtnInTable) {
       act(() => {
@@ -1927,7 +1921,6 @@ console.log('>>> [SUITE 9] Client UI <MessageCenterPage />');
       assert.ok(postUrl.includes('/read'));
     }
 
-    // 4. Click row status "未读" button
     const unreadRowBtn = Array.from(view.container.querySelectorAll('button')).find((b) => b.textContent.includes('未读') && b.title === '点击立即标为已读');
     if (unreadRowBtn) {
       act(() => {
@@ -1955,7 +1948,6 @@ console.log('>>> [SUITE 9] Client UI <MessageCenterPage />');
     // Verify detail drawer opened
     assert.ok(document.body.textContent.includes('5月1日至5月5日休假'));
 
-    // Click "跳转到相关业务页面" inside detail drawer
     const jumpBtn = Array.from(document.querySelectorAll('button')).find((b) => b.textContent.includes('跳转到相关业务页面'));
     if (jumpBtn) {
       act(() => {
@@ -1985,7 +1977,6 @@ console.log('>>> [SUITE 9] Client UI <MessageCenterPage />');
       });
     }
 
-    // 6. Header action: "全部标为已读" & error branches
     apiClient.post = async (url) => {
       postUrl = url;
       return { updatedCount: 2 };
@@ -2022,7 +2013,6 @@ console.log('>>> [SUITE 9] Client UI <MessageCenterPage />');
       await new Promise((r) => setTimeout(r, 40));
     });
 
-    // 7. Header action: "发送通知" Modal Flow
     apiClient.post = async (url, data) => {
       postUrl = url;
       postData = data;
@@ -2196,7 +2186,6 @@ console.log('>>> [SUITE 9] Client UI <MessageCenterPage />');
       });
     }
 
-    // Cancel modal via 取消 button (fn57@L581)
     act(() => {
       sendModalBtn.click();
     });

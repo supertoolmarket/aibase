@@ -31,7 +31,7 @@ export class MessageArchiveJobHandler implements AdminPluginJobHandler {
   }
 
   async execute(ctx?: AdminPluginJobExecutionContext): Promise<AdminPluginJobExecutionResult> {
-    const retentionDays = 90; // 默认保留 90 天
+    const retentionDays = 90;
     const batchSize = 1000;
 
     this.logger.log(`开始执行消息归档作业 retentionDays=${retentionDays}, batchSize=${batchSize}`);

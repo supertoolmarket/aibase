@@ -1,7 +1,7 @@
 {
   "name": "@stm/admin-plugin-message",
   "version": "0.1.0",
-  "description": "Admin 2.0 消息通知中心插件（支持站内信收发、角色/部门多模式广播展开、未读计数、平台调度历史归档与顶栏铃铛插槽）",
+  "description": "AIBase notification center and message archiving plugin",
   "type": "module",
   "main": "dist/index.js",
   "module": "dist/index.js",

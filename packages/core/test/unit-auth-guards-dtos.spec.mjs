@@ -57,7 +57,6 @@ try {
   assert.throws(() => decryptSecret('invalid:format'), /密文格式非法/);
   assert.throws(() => decryptSecret('other:iv:tag:ct'), /密文格式非法/);
   assert.throws(() => {
-    // 篡改密文字节
     const parts = enc2.split(':');
     parts[2] = Buffer.from('corrupted_tag_16b!').toString('base64');
     decryptSecret(parts.join(':'));
@@ -76,7 +75,6 @@ const origIdleTimeout = process.env.SESSION_IDLE_TIMEOUT_SECONDS;
 const origAbsLifetime = process.env.SESSION_ABSOLUTE_LIFETIME_SECONDS;
 
 try {
-  // 生产模式校验
   process.env.NODE_ENV = 'production';
   delete process.env.JWT_SECRET;
   assert.throws(() => getJwtSecret(), /JWT_SECRET must be explicitly configured/);
@@ -87,7 +85,6 @@ try {
   process.env.JWT_SECRET = 'this_is_a_very_secure_production_secret_key_32_chars';
   assert.equal(getJwtSecret(), 'this_is_a_very_secure_production_secret_key_32_chars');
 
-  // 开发模式校验
   process.env.NODE_ENV = 'development';
   delete process.env.JWT_SECRET;
   assert.ok(getJwtSecret().startsWith('admin2_dev_jwt_secret_'));
@@ -98,7 +95,6 @@ try {
   process.env.JWT_SECRET = 'valid_dev_secret_16c!';
   assert.equal(getJwtSecret(), 'valid_dev_secret_16c!');
 
-  // 超时与有效期参数分支
   delete process.env.ACCESS_TOKEN_EXPIRES_IN;
   assert.equal(getAccessTokenExpiresIn(), '15m');
   process.env.ACCESS_TOKEN_EXPIRES_IN = '30m';
@@ -141,7 +137,6 @@ let notifiedCount = 0;
 const unreg = exRegistry.register(() => { notifiedCount++; });
 assert.equal(exRegistry.size, 1);
 
-// 注册抛出异常的监听器验证容错
 exRegistry.register(() => { throw new Error('LISTENER_FAIL'); });
 
 const origConsoleError = console.error;
@@ -245,7 +240,6 @@ filter.catch(new BusinessException('RATE_LIMITED', 'Rate limited', 429), createM
 assert.equal(out1.status, 429);
 assert.equal(out1.headers['Retry-After'], '60');
 
-// cause 内置 BusinessException
 const outCause = {};
 const wrappedEx = new Error('outer');
 wrappedEx.cause = new BusinessException('FORBIDDEN', 'Inner forbidden', 403);
@@ -336,28 +330,22 @@ const mockPlatformDb = {
 };
 const platformGuard = new PlatformGuard(mockPlatformDb);
 
-// 未授权用户
 await assert.rejects(async () => {
   await platformGuard.canActivate({ switchToHttp: () => ({ getRequest: () => ({ user: null }) }) });
 }, /仅平台运营可访问/);
 
-// 待改密用户
 await assert.rejects(async () => {
   await platformGuard.canActivate({ switchToHttp: () => ({ getRequest: () => ({ user: { accountId: 'a1', passwordResetRequired: true } }) }) });
 }, /首次登录必须修改初始密码/);
 
-// 平台运营放行
 assert.equal(await platformGuard.canActivate({ switchToHttp: () => ({ getRequest: () => ({ user: { accountId: 'a1', isPlatformOperator: true } }) }) }), true);
 
-// 缺少租户
 await assert.rejects(async () => {
   await platformGuard.canActivate({ switchToHttp: () => ({ getRequest: () => ({ user: { accountId: 'a1', isPlatformOperator: false } }) }) });
 }, /仅平台运营可访问/);
 
-// 系统租户放行
 assert.equal(await platformGuard.canActivate({ switchToHttp: () => ({ getRequest: () => ({ user: { accountId: 'a1', isPlatformOperator: false, tenantId: 'sys_tenant_id' } }) }) }), true);
 
-// 非系统租户阻断
 await assert.rejects(async () => {
   await platformGuard.canActivate({ switchToHttp: () => ({ getRequest: () => ({ user: { accountId: 'a1', isPlatformOperator: false, tenantId: 'other_tenant_id' } }) }) });
 }, /仅平台运营可访问/);
@@ -385,14 +373,12 @@ const mockSysDb = {
 };
 const secInterceptor = new SecurityContextInterceptor(mockAuditSink, mockSysDb);
 
-// 无用户直接穿透
 const pass$ = secInterceptor.intercept(
   { switchToHttp: () => ({ getRequest: () => ({}) }) },
   { handle: () => of('passthrough') },
 );
 assert.equal(await lastValueFrom(pass$), 'passthrough');
 
-// 有用户 + 普通 URL
 const userReq = {
   user: { accountId: 'u1', tenantId: 't1' },
   originalUrl: '/api/members/list?page=1',
@@ -404,7 +390,6 @@ const user$ = secInterceptor.intercept(
 );
 assert.deepEqual(await lastValueFrom(user$), { ok: true });
 
-// 有用户 + Sudo 提权态 + Sudo status 轮询 URL (跳过审计)
 const sudoReq = {
   user: { accountId: 'u1', tenantId: 't1' },
   sudoSession: { id: 'sudo_1', reason: 'Emergency fix' },
@@ -417,7 +402,6 @@ const sudoStatus$ = secInterceptor.intercept(
 );
 assert.deepEqual(await lastValueFrom(sudoStatus$), { sudoActive: true });
 
-// Sudo 状态正常写请求 + 失败触发 sysErrorLog 记录
 const sudoWriteReq = {
   user: { accountId: 'u1', tenantId: 't1' },
   sudoSession: { id: 'sudo_1', reason: 'Emergency fix' },
@@ -447,7 +431,6 @@ const streamRoot$ = interceptorNoAudit.intercept(
 );
 assert.equal(await lastValueFrom(streamRoot$), 'OK');
 
-// sysErrorLog 写入抛出异常分支测试
 const throwDb = {
   insert: () => ({
     values: () => Promise.reject(new Error('INSERT_FAIL')),
@@ -481,10 +464,8 @@ assert.equal(exp30Min.getTime() - baseTime.getTime(), 30 * 60 * 1000);
 assert.equal(isElevationActive(null), false);
 assert.equal(isElevationActive(undefined), false);
 assert.equal(isElevationActive({ status: 'pending', expiresAt: '2026-01-01T01:00:00Z' }), false);
-// expiresAt 为 Date 对象分支
 assert.equal(isElevationActive({ status: 'active', expiresAt: new Date(Date.now() + 60000) }), true);
 assert.equal(isElevationActive({ status: 'active', expiresAt: new Date(Date.now() - 60000) }), false);
-// expiresAt 为字符串分支
 assert.equal(isElevationActive({ status: 'active', expiresAt: new Date(Date.now() + 60000).toISOString() }), true);
 console.log('✓ sudo.logic.ts 100% 测试通过');
 
@@ -534,7 +515,6 @@ const mockPermService = {
 };
 const dataScopeService = new DataScopeService(mockPermService, spiRegistry);
 
-// all / self / custom 分支
 const resAll = await dataScopeService.resolveMemberScope('m1', 't1', 'all');
 assert.equal(resAll.visibleMemberIds, null);
 
@@ -544,11 +524,9 @@ assert.deepEqual(resSelf.visibleMemberIds, ['m1']);
 const resCustom = await dataScopeService.resolveMemberScope('m1', 't1', 'custom');
 assert.deepEqual(resCustom.visibleMemberIds, ['m1']);
 
-// dept 无 orgContext 回退为 self
 const resNoOrg = await dataScopeService.resolveMemberScope('m1', 't1', 'dept');
 assert.deepEqual(resNoOrg.visibleMemberIds, ['m1']);
 
-// 装配 mock orgContext
 const mockOrgHierarchy = {
   loadMemberOrgHierarchy: async () => ({ deptIds: ['d1'], deptAndChildIds: ['d1', 'd2'] }),
   resolveMemberIdsByDepts: async (depts, tId, opts) => ['m1', 'm2'],
@@ -557,7 +535,6 @@ spiRegistry.registerOrgContext(mockOrgHierarchy);
 const resDept = await dataScopeService.resolveMemberScope('m1', 't1', 'dept');
 assert.deepEqual(resDept.visibleMemberIds, ['m1', 'm2']);
 
-// orgContext 返回空 depts 回退 self
 spiRegistry.registerOrgContext({
   loadMemberOrgHierarchy: async () => ({ deptIds: [] }),
   resolveMemberIdsByDepts: async () => [],
@@ -565,7 +542,6 @@ spiRegistry.registerOrgContext({
 const resEmptyDepts = await dataScopeService.resolveMemberScope('m1', 't1', 'dept');
 assert.deepEqual(resEmptyDepts.visibleMemberIds, ['m1']);
 
-// orgContext 返回 null depts (b5[1]@L56)
 spiRegistry.registerOrgContext({
   loadMemberOrgHierarchy: async () => ({ deptIds: null }),
   resolveMemberIdsByDepts: async () => [],
@@ -573,7 +549,6 @@ spiRegistry.registerOrgContext({
 const resNullDepts = await dataScopeService.resolveMemberScope('m1', 't1', 'dept');
 assert.deepEqual(resNullDepts.visibleMemberIds, ['m1']);
 
-// orgContext 抛错回退 self
 spiRegistry.registerOrgContext({
   loadMemberOrgHierarchy: async () => { throw new Error('HIERARCHY_FAIL'); },
   resolveMemberIdsByDepts: async () => [],
@@ -581,7 +556,6 @@ spiRegistry.registerOrgContext({
 const resOrgError = await dataScopeService.resolveMemberScope('m1', 't1', 'dept');
 assert.deepEqual(resOrgError.visibleMemberIds, ['m1']);
 
-// precomputedScope 为空调用 permissionService 分支
 const resFromService = await dataScopeService.resolveMemberScope('m1', 't1');
 assert.deepEqual(resFromService.visibleMemberIds, ['m1']);
 console.log('✓ data-scope.service.ts 100% 测试通过');
@@ -600,7 +574,7 @@ assert.throws(() => {
 // unlock
 assert.equal(await rateLimiter.unlock('user1'), true);
 assert.equal(await rateLimiter.unlock('user_nonexistent'), false);
-rateLimiter.checkLimit('user1'); // 解锁后正常
+rateLimiter.checkLimit('user1');
 
 // clearFailure without ip (b13[1]@L101)
 rateLimiter.clearFailure('user1');
@@ -609,7 +583,6 @@ rateLimiter['records'].set('expired_locked', { failures: 5, lastAttemptAt: Date.
 rateLimiter['cleanExpired'](Date.now());
 assert.equal(rateLimiter['records'].has('expired_locked'), false);
 
-// 带 throttle 的异步记录与清理
 const mockThrottle = {
   hashKey: (k) => `hash_${k}`,
   recordFailure: async () => {},
@@ -619,7 +592,6 @@ const rateLimiterWithThrottle = new RateLimiterService(mockThrottle);
 await rateLimiterWithThrottle.recordFailureAsync('user2', '127.0.0.1', 'acc1');
 await rateLimiterWithThrottle.clearFailureAsync('user2', '127.0.0.1');
 
-// 当 throttle.hasDb() === true 时，以 DB 为唯一真实来源（解锁 DB 后即使曾有内存记录也不再被内存锁定阻断）
 let dbLocked = false;
 const dbBackedThrottle = {
   hasDb: () => true,
@@ -649,7 +621,6 @@ await noDbThrottle.recordFailure('h1');
 await noDbThrottle.recordSuccess('h1');
 await noDbThrottle.assertNotLocked('h1');
 
-// 带 mock db 的统计与锁定判定
 let throttleStatsFails = 0;
 const mockThrottleDb = {
   execute: async (sql) => {
@@ -661,7 +632,7 @@ const mockThrottleDb = {
 const throttleWithDb = new LoginThrottleService(mockThrottleDb);
 await throttleWithDb.recordFailure('h2', '127.0.0.1', 'a1');
 await throttleWithDb.recordSuccess('h2', '127.0.0.1');
-await throttleWithDb.assertNotLocked('h2'); // fails = 0, 放行
+await throttleWithDb.assertNotLocked('h2');
 
 // recordFailure & recordSuccess without optional ip and accountId (b12[1]@L92, b14[1]@L101)
 await throttleWithDb.recordFailure('h_null', null, null);
@@ -672,19 +643,17 @@ const mockEmptyThrottleDb = { execute: async () => ({ rows: [] }) };
 const throttleEmptyDb = new LoginThrottleService(mockEmptyThrottleDb);
 assert.deepEqual(await throttleEmptyDb.failureStats('h_empty'), { fails: 0, lastFailureAt: null });
 
-throttleStatsFails = 5; // 命中 15 分钟锁定
+throttleStatsFails = 5;
 await assert.rejects(async () => {
   await throttleWithDb.assertNotLocked('h2', '127.0.0.1');
 }, (err) => err.code === 'RATE_LIMITED');
 console.log('✓ login-throttle.service.ts 100% 测试通过');
 
-// 15. DTOs 实例化与 assertValidUsername
 assert.throws(() => assertValidUsername(null), /用户名必须以英文字母开头/);
 assert.throws(() => assertValidUsername(' user'), /用户名严禁包含首尾空白字符/);
 assert.throws(() => assertValidUsername('123abc'), /用户名必须以英文字母开头/);
 assert.equal(assertValidUsername('valid_user-1'), 'valid_user-1');
 
-// 实例化各类 DTO 类以覆盖类定义与装饰器元数据挂载
 const dtos = [
   authDto,
   complianceDto,
@@ -894,7 +863,6 @@ console.log('✓ DTOs 实例化与用户名校验 100% 测试通过');
 
   console.log('✓ jwt.strategy.ts 100% 测试通过');
 
-  // 12. TokenService 完整分支覆盖
   const tokenService = new TokenService();
   assert.equal(computeCredentialVersion(null), 'none');
   assert.equal(computeCredentialVersion(''), 'none');

@@ -52,7 +52,6 @@ export function AdminApp({
   const passwordResetRequired = useAuthStore((s) => s.passwordResetRequired);
   const platformBranding = useAuthStore((s) => s.platformBranding);
 
-  // M2-03 扩展中心与作用域同步
   const activeRegistry = useMemo(() => {
     const reg = registry || defaultExtensionRegistry;
     bindExtensionRegistry(reg);
@@ -70,7 +69,6 @@ export function AdminApp({
     });
   }, [activeRegistry]);
 
-  // M2-02 租户切换状态机字段
   const isSwitchingTenant = useAuthStore((s) => s.isSwitchingTenant);
   const tenantSwitchError = useAuthStore((s) => s.tenantSwitchError);
   const targetTenantId = useAuthStore((s) => s.targetTenantId);
@@ -80,13 +78,9 @@ export function AdminApp({
   const upgradeTargetTenantId = useAuthStore((s) => s.upgradeTargetTenantId);
   const setUpgradeRequired = useAuthStore((s) => s.setUpgradeRequired);
 
-  // 渲染期同步对齐注册中心作用域：
-  // 切换在途或未认证时租户必须为 null，彻底防止切换在途消费旧租户残留资源与在途写入
   const effectiveSessionId = account ? (sessionId || account.id) : null;
   const effectiveTenantId = isSwitchingTenant || authStage !== 'authenticated' ? null : (currentTenant?.id || null);
 
-  // 渲染期判定当前注册中心是否与当前期望作用域一致
-  // 若处于在途切换或未认证，或者作用域尚未对齐，动态资源直接返回空，避免首屏残留旧租户脏数据
   const isScopeAligned =
     activeRegistry.getScopeState().sessionId === effectiveSessionId &&
     activeRegistry.getScopeState().tenantId === effectiveTenantId;
@@ -141,7 +135,6 @@ export function AdminApp({
     };
   }, [account]);
 
-  // 挂载全平台多路复用实时长连接
   useEffect(() => {
     if (effectiveTenantId && effectiveSessionId) {
       realtimeClient.start();
@@ -160,7 +153,6 @@ export function AdminApp({
     }
   }, [effectiveTenantId, effectiveSessionId, logout]);
 
-  // 路由状态
   const [currentPath, setCurrentPath] = useState<string>(() => {
     return window.location.pathname;
   });
@@ -210,7 +202,6 @@ export function AdminApp({
     setCurrentPath('/login');
   };
 
-  // 当已认证用户停留在或意外访问 /login（如历史记录、直接键入或登录后残留），平滑自动重定向至工作台或目标页，杜绝出现 404
   useEffect(() => {
     if (ready && authStage === 'authenticated' && account) {
       const norm = currentPath.toLowerCase();
@@ -252,7 +243,6 @@ export function AdminApp({
     authStage === 'unauthenticated' ||
     (authStage === 'select_tenant' && !isSwitchingTenant && !tenantSwitchError && !upgradeRequired);
 
-  // 聚合动态扩展的菜单、路由与上下文提供者（未对齐或在途期间一律为 []，杜绝首屏消费旧租户资源）
   const dynamicNavItems = useMemo(
     () => (isScopeAligned ? activeRegistry.getNavItems() : []),
     [activeRegistry, isScopeAligned, activeRegistry.getAllExtensions()],
@@ -295,7 +285,6 @@ export function AdminApp({
     }
   }, [setupStatus.checked, setupStatus.completed, currentPath]);
 
-  // 动态同步浏览器标签页标题（优先租户自定义品牌标题，回退登录前品牌配置，再回退默认 智搭 AIBase）
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const brandName = currentTenant?.brandTitle || platformBranding?.brandTitle || '智搭 AIBase';
@@ -427,7 +416,6 @@ export function AdminApp({
     );
   }
 
-  // 应用根级 Provider 管道包裹全站所有状态机与视图，外层注入扩展上下文
   return (
     <ExtensionProvider registry={activeRegistry} scopeAligned={isScopeAligned}>
       <ProviderPipeline location="app" providers={allCustomProviders}>

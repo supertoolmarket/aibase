@@ -1,7 +1,7 @@
 {
   "name": "@stm/admin-plugin-dict",
   "version": "0.1.0",
-  "description": "Admin 2.0 系统数据字典插件（支持多租户双层确定性回退、受控共享通道、单默认项原子维护与精准失效网格）",
+  "description": "AIBase system dictionary and enum management plugin",
   "type": "module",
   "main": "dist/index.js",
   "module": "dist/index.js",

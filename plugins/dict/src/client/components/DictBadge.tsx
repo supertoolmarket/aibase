@@ -1,7 +1,3 @@
-/**
- * DictBadge.tsx — 通用字典状态徽章原语组件
- * 根据字典项配置的色彩与多语言映射高保真渲染业务状态
- */
 
 import React from 'react';
 import { useDict } from '../hooks/useDict.js';

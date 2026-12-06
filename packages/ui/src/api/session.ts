@@ -34,7 +34,6 @@ export interface ListSessionsParams {
 
 export type SessionStatus = 'online' | 'idle' | 'expired' | 'revoked';
 
-/** 计算会话状态：吊销 > 过期 > 在线（≤5min）> 空闲 */
 export function computeStatus(s: SessionListItem): SessionStatus {
   if (s.revokedAt) return 'revoked';
   if (new Date(s.expiresAt).getTime() < Date.now()) return 'expired';

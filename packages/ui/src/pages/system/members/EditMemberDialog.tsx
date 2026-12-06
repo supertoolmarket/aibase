@@ -91,7 +91,6 @@ export function EditMemberDialog({
     setSubmitting(true);
 
     try {
-      // 客户端扩展字段验证
       for (const f of extensionFields) {
         if (typeof f.validate === 'function') {
           const valErr = await f.validate(formData.extensions?.[f.name]);

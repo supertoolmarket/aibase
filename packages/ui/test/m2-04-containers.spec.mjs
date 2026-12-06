@@ -1,7 +1,3 @@
-/**
- * M2-04 单元测试套件：前端通用内页骨架与组件原语
- * 覆盖 M2-04-MODAL-001 ~ 003, M2-04-TABLE-001 ~ 004, M2-04-PAGE-001 ~ 004 (共 11 项)
- */
 
 import './setup-env.mjs';
 import assert from 'node:assert/strict';
@@ -64,12 +60,10 @@ function changeInputValue(input, val) {
 console.log('=== 开始执行 M2-04 前端通用容器与原语测试套件 (11 项) ===\n');
 
 // ==========================================
-// 3.1 弹窗/抽屉内聚报错测试 (M2-04-MODAL)
 // ==========================================
 
 console.log('--- 3.1 弹窗/抽屉内聚报错测试 (M2-04-MODAL) ---');
 
-// [M2-04-MODAL-001] 系统铁律 4：弹窗表单提交异常内聚展示
 {
   console.log('测试 [M2-04-MODAL-001]: 系统铁律 4：弹窗表单提交异常内聚展示...');
 
@@ -107,16 +101,13 @@ console.log('--- 3.1 弹窗/抽屉内聚报错测试 (M2-04-MODAL) ---');
 
   const { container, unmount } = renderToContainer(h(TestForm));
 
-  // 初始无报错
   assert.equal(container.querySelector('[role="alert"]'), null);
 
-  // 点击提交触发异常
   const submitBtn = container.querySelector('[data-testid="submit-btn"]');
   await act(async () => {
     submitBtn.click();
   });
 
-  // 验证：错误以 Alert 呈现在弹窗内部
   const alertEl = container.querySelector('[role="alert"]');
   assert.ok(alertEl, '弹窗内部必须呈现 Alert 警示条');
   assert.ok(alertEl.textContent.includes('该手机号对应的账号已被占用'), 'Alert 必须展示准确的后端错误信息');
@@ -125,7 +116,6 @@ console.log('--- 3.1 弹窗/抽屉内聚报错测试 (M2-04-MODAL) ---');
   console.log('  ✓ 通过: 弹窗提交异常 100% 内聚于弹窗顶部 Alert 渲染');
 }
 
-// [M2-04-MODAL-002] 字段编辑与重试自动清除错误状态
 {
   console.log('测试 [M2-04-MODAL-002]: 字段编辑与重试自动清除错误状态...');
 
@@ -161,13 +151,11 @@ console.log('--- 3.1 弹窗/抽屉内聚报错测试 (M2-04-MODAL) ---');
 
   const { container, unmount } = renderToContainer(h(TestForm));
 
-  // 设置错误
   act(() => {
     container.querySelector('[data-testid="set-err-btn"]').click();
   });
   assert.ok(container.querySelector('[role="alert"]'), '已展示错误');
 
-  // 修改输入框触发 setValue -> 验证错误自动销毁
   act(() => {
     testSetValue('name', '新名称');
   });
@@ -178,7 +166,6 @@ console.log('--- 3.1 弹窗/抽屉内聚报错测试 (M2-04-MODAL) ---');
   console.log('  ✓ 通过: 输入字段编辑时自动清除旧错误提示');
 }
 
-// [M2-04-MODAL-003] 防重复提交与提交中加载态锁定
 {
   console.log('测试 [M2-04-MODAL-003]: 防重复提交与提交中加载态锁定...');
 
@@ -210,7 +197,6 @@ console.log('--- 3.1 弹窗/抽屉内聚报错测试 (M2-04-MODAL) ---');
   const { container, unmount } = renderToContainer(h(TestForm));
   const btn = container.querySelector('[data-testid="submit-btn"]');
 
-  // 首次点击发起异步在途请求
   act(() => {
     btn.click();
   });
@@ -218,7 +204,6 @@ console.log('--- 3.1 弹窗/抽屉内聚报错测试 (M2-04-MODAL) ---');
   assert.equal(btn.disabled, true, '正在提交中按钮置为 disabled');
   assert.equal(btn.textContent, '提交中...', '按钮切换为提交中加载态');
 
-  // 在途重复高频点击 3 次
   act(() => {
     btn.click();
     btn.click();
@@ -226,7 +211,6 @@ console.log('--- 3.1 弹窗/抽屉内聚报错测试 (M2-04-MODAL) ---');
   });
   assert.equal(callCount, 1, '在途重复点击被物理拦截，不可发起二次调用');
 
-  // 释放完成请求
   await act(async () => {
     resolvePromise({ ok: true });
   });
@@ -239,12 +223,10 @@ console.log('--- 3.1 弹窗/抽屉内聚报错测试 (M2-04-MODAL) ---');
 }
 
 // ==========================================
-// 3.2 通用数据表格与单元格隔离测试 (M2-04-TABLE)
 // ==========================================
 
 console.log('\n--- 3.2 通用数据表格与单元格隔离测试 (M2-04-TABLE) ---');
 
-// [M2-04-TABLE-001] 数据表格核心交互：多选、排序与空态展示
 {
   console.log('测试 [M2-04-TABLE-001]: 数据表格核心交互：多选、排序与空态展示...');
 
@@ -287,7 +269,6 @@ console.log('\n--- 3.2 通用数据表格与单元格隔离测试 (M2-04-TABLE) 
 
   const { container, rerender, unmount } = renderToContainer(h(TestTable, { currentData: data }));
 
-  // 1. 验证行勾选
   const rowCheckboxes = container.querySelectorAll('tbody input[type="checkbox"]');
   assert.equal(rowCheckboxes.length, 2);
   act(() => {
@@ -295,14 +276,12 @@ console.log('\n--- 3.2 通用数据表格与单元格隔离测试 (M2-04-TABLE) 
   });
   assert.deepEqual(lastSelected, ['1'], '单行勾选准确返回 ID');
 
-  // 2. 验证全选
   const headerCheckbox = container.querySelector('thead input[type="checkbox"]');
   act(() => {
     headerCheckbox.click();
   });
   assert.deepEqual(lastSelected, ['1', '2'], '全选准确返回全部 ID');
 
-  // 3. 验证列排序回调
   const nameHeader = container.querySelectorAll('thead th')[1];
   act(() => {
     nameHeader.click();
@@ -314,7 +293,6 @@ console.log('\n--- 3.2 通用数据表格与单元格隔离测试 (M2-04-TABLE) 
   });
   assert.deepEqual(sortState, { sortBy: 'name', sortOrder: 'desc' });
 
-  // 4. 验证空态渲染
   rerender(h(TestTable, { currentData: [] }));
   assert.ok(container.textContent.includes('没有找到匹配的记录'), '空数据呈现友好空态提示');
 
@@ -322,7 +300,6 @@ console.log('\n--- 3.2 通用数据表格与单元格隔离测试 (M2-04-TABLE) 
   console.log('  ✓ 通过: 表格多选、列排序与空态插画交互完备');
 }
 
-// [M2-04-TABLE-002] 列插槽拓扑合并：锚点排序、缺失降级与逆序稳定性
 {
   console.log('测试 [M2-04-TABLE-002]: 列插槽拓扑合并：锚点排序、缺失降级与逆序稳定性...');
 
@@ -336,25 +313,17 @@ console.log('\n--- 3.2 通用数据表格与单元格隔离测试 (M2-04-TABLE) 
 
   const pluginA = { id: 'department', header: '部门', after: 'role' };
   const pluginB = { id: 'level', header: '职级', before: 'status' };
-  const pluginC = { id: 'score', header: '绩效评分', after: 'non_existent_column' }; // 缺失锚点
+  const pluginC = { id: 'score', header: '绩效评分', after: 'non_existent_column' };
 
-  // 正序注册测试
   const forwardResult = mergeDataTableColumns(defaultCols, [pluginA, pluginB, pluginC]);
   const forwardIds = forwardResult.map((c) => c.id);
 
-  // 验证完整预期序列：
-  // 1. selection (首列保护)
   // 2. name
   // 3. role
-  // 4. department (紧跟 role 之后)
-  // 5. level (紧跟 status 之前)
   // 6. status
-  // 7. score (缺失锚点安全追加在所有普通列之后、操作列之前)
-  // 8. actions (尾列保护)
   const expectedSequence = ['selection', 'name', 'role', 'department', 'level', 'status', 'score', 'actions'];
   assert.deepEqual(forwardIds, expectedSequence, '正序注册应生成严格预期的拓扑顺序');
 
-  // 逆序注册测试 [C, B, A]
   const reverseResult = mergeDataTableColumns(defaultCols, [pluginC, pluginB, pluginA]);
   const reverseIds = reverseResult.map((c) => c.id);
 
@@ -363,7 +332,6 @@ console.log('\n--- 3.2 通用数据表格与单元格隔离测试 (M2-04-TABLE) 
   console.log('  ✓ 通过: 列拓扑合并满足相对锚点、缺失降级与声明逆序稳定性');
 }
 
-// [M2-04-TABLE-003] 首尾保护铁律：插件列严禁超越复选列与操作列
 {
   console.log('测试 [M2-04-TABLE-003]: 首尾保护铁律：插件列严禁超越复选列与操作列...');
 
@@ -387,7 +355,6 @@ console.log('\n--- 3.2 通用数据表格与单元格隔离测试 (M2-04-TABLE) 
   console.log('  ✓ 通过: 复选首列与操作尾列系统级硬保护 100% 成立');
 }
 
-// [M2-04-TABLE-004] TableCellErrorBoundary 局部隔离与重试/更新恢复
 {
   console.log('测试 [M2-04-TABLE-004]: TableCellErrorBoundary 局部隔离与重试/更新恢复...');
 
@@ -418,14 +385,11 @@ console.log('\n--- 3.2 通用数据表格与单元格隔离测试 (M2-04-TABLE) 
     h(DataTable, { columns, data }),
   );
 
-  // 验证第 1 行正常
   assert.ok(container.textContent.includes('张三'), '第 1 行正常显示');
 
-  // 验证第 2 行插件单元格崩溃被隔离
   assert.ok(container.textContent.includes('李四'), '第 2 行普通列正常运行');
   assert.ok(container.textContent.includes('渲染异常'), '第 2 行插件单元格原位展示警告图标');
 
-  // 故障解除并重试
   shouldCrash = false;
   const retryBtn = container.querySelector('button[aria-label="重试单元格"]');
   assert.ok(retryBtn, '存在局部重试按钮');
@@ -441,12 +405,10 @@ console.log('\n--- 3.2 通用数据表格与单元格隔离测试 (M2-04-TABLE) 
 }
 
 // ==========================================
-// 3.3 标准页面容器与自愈测试 (M2-04-PAGE)
 // ==========================================
 
 console.log('\n--- 3.3 标准页面容器与自愈测试 (M2-04-PAGE) ---');
 
-// [M2-04-PAGE-001] FilterBar 搜索防抖与条件一键重置
 {
   console.log('测试 [M2-04-PAGE-001]: FilterBar 搜索防抖与条件一键重置...');
 
@@ -464,7 +426,6 @@ console.log('\n--- 3.3 标准页面容器与自愈测试 (M2-04-PAGE) ---');
   const { container, unmount } = renderToContainer(h(TestFilter));
   const input = container.querySelector('input');
 
-  // 快速连续键入
   act(() => {
     changeInputValue(input, 'a');
     changeInputValue(input, 'ad');
@@ -473,7 +434,6 @@ console.log('\n--- 3.3 标准页面容器与自愈测试 (M2-04-PAGE) ---');
 
   assert.equal(filterCalls.length, 0, '防抖等待期间不应触发回调');
 
-  // 等待 150ms 超出防抖时间
   await act(async () => {
     await new Promise((r) => setTimeout(r, 150));
   });
@@ -481,7 +441,6 @@ console.log('\n--- 3.3 标准页面容器与自愈测试 (M2-04-PAGE) ---');
   assert.equal(filterCalls.length, 1, '防抖结束后仅触发 1 次回调');
   assert.deepEqual(filterCalls[0], { keyword: 'admin' });
 
-  // 点击重置
   const resetBtn = container.querySelector('button');
   act(() => {
     resetBtn.click();
@@ -494,7 +453,6 @@ console.log('\n--- 3.3 标准页面容器与自愈测试 (M2-04-PAGE) ---');
   console.log('  ✓ 通过: FilterBar 搜索防抖与一键重置验证成功');
 }
 
-// [M2-04-PAGE-002] ListPage 整体容器装配与响应式骨架
 {
   console.log('测试 [M2-04-PAGE-002]: ListPage 整体容器装配与响应式骨架...');
 
@@ -538,7 +496,6 @@ console.log('\n--- 3.3 标准页面容器与自愈测试 (M2-04-PAGE) ---');
   assert.ok(container.textContent.includes('Item 1'), '表格数据正常展示');
   assert.ok(container.textContent.includes('共 50 条数据'), '分页汇总信息展示');
 
-  // 点击下一页
   const nextBtn = container.querySelectorAll('button')[2];
   act(() => {
     nextBtn.click();
@@ -549,7 +506,6 @@ console.log('\n--- 3.3 标准页面容器与自愈测试 (M2-04-PAGE) ---');
   console.log('  ✓ 通过: ListPage 整体容器装配与分页联动验证成功');
 }
 
-// [M2-04-PAGE-003] 批量操作栏 BulkActionSlot 浮动显隐与透传
 {
   console.log('测试 [M2-04-PAGE-003]: 批量操作栏 BulkActionSlot 浮动显隐与透传...');
 
@@ -572,16 +528,13 @@ console.log('\n--- 3.3 标准页面容器与自愈测试 (M2-04-PAGE) ---');
 
   const { container, rerender, unmount } = renderToContainer(h(TestBulk, { keys: [] }));
 
-  // 未选时浮动栏不渲染
   assert.equal(container.querySelector('[data-testid="batch-delete"]'), null, '未选时浮动条隐匿');
 
-  // 选中 2 项数据
   rerender(h(TestBulk, { keys: ['1', '2'] }));
   assert.ok(container.textContent.includes('已选中'), '浮动条平滑弹出');
   assert.ok(container.textContent.includes('2'), '准确展示已选数量');
   assert.ok(container.querySelector('[data-testid="batch-delete"]'), '注入的批量动作按钮展示');
 
-  // 点击清空
   const cancelBtn = container.querySelector('button[aria-label="取消选择"]');
   act(() => {
     cancelBtn.click();
@@ -592,11 +545,9 @@ console.log('\n--- 3.3 标准页面容器与自愈测试 (M2-04-PAGE) ---');
   console.log('  ✓ 通过: BulkActionSlot 浮动显隐与操作透传自洽');
 }
 
-// [M2-04-PAGE-004] DetailPage 顶层 entityId 透传与故障实体自愈
 {
   console.log('测试 [M2-04-PAGE-004]: DetailPage 顶层 entityId 透传与故障实体自愈...');
 
-  // 构造真实故障夹具：实体 mem_001 触发严重渲染异常，mem_002 正常
   function FaultyPluginCard({ context }) {
     if (context?.entityId === 'mem_001') {
       throw new Error('Entity mem_001 Data Corrupted!');
@@ -634,24 +585,20 @@ console.log('\n--- 3.3 标准页面容器与自愈测试 (M2-04-PAGE) ---');
     );
   }
 
-  // 1. 挂载故障实体 mem_001
   const { container, rerender, unmount } = renderToContainer(
     h(TestDetail, { entityId: 'mem_001', entityData: { id: 'mem_001', name: '李故障', role: '测试' } }),
   );
 
-  // 验证故障实体局部报错隔离
   assert.ok(container.textContent.includes('李故障'), '宿主详情头与键值卡完好展示');
   assert.ok(
     container.textContent.includes('扩展部件渲染异常') || container.querySelector('[data-slot="slot-error-boundary"]'),
     '插件卡片触发错误边界展示警告',
   );
 
-  // 2. 跨实体切换自愈：不点击重试，直接切换至正常实体 mem_002
   rerender(
     h(TestDetail, { entityId: 'mem_002', entityData: { id: 'mem_002', name: '王正常', role: '操作员' } }),
   );
 
-  // 验证 Context Healing：检测到顶层 entityId 变动，自动清空旧实体报错并正常渲染新实体卡片
   assert.ok(container.textContent.includes('王正常'), '新实体详情头正常展示');
   assert.ok(
     container.querySelector('[data-testid="plugin-card-success"]'),
@@ -667,10 +614,8 @@ console.log('\n--- 3.3 标准页面容器与自愈测试 (M2-04-PAGE) ---');
   console.log('  ✓ 通过: DetailPage 顶层 entityId 透传与故障实体 Context Healing 自愈验证成功');
 }
 
-// 3.4 凭据升级与租户准入事件分离与竞态回归测试 (M2-04-UPGRADE)
 console.log('\n--- 3.4 凭据升级与租户准入事件分离与竞态回归测试 (M2-04-UPGRADE) ---');
 
-// [M2-04-UPGRADE-001] CredentialUpgradeDialog 事件解耦：升级成功仅调用 onSuccess，严禁误触发 onCancel
 {
   console.log('测试 [M2-04-UPGRADE-001]: 升级成功路径仅调用 onSuccess，杜绝调用 onCancel...');
   let successCalled = 0;
@@ -719,7 +664,6 @@ console.log('\n--- 3.4 凭据升级与租户准入事件分离与竞态回归测
   }
 }
 
-// [M2-04-UPGRADE-002] CredentialUpgradeDialog 取消事件：点击取消按钮仅调用 onCancel，严禁触发 onSuccess
 {
   console.log('测试 [M2-04-UPGRADE-002]: 点击取消按钮仅调用 onCancel，杜绝触发 onSuccess...');
   let successCalled = 0;
@@ -752,7 +696,6 @@ console.log('\n--- 3.4 凭据升级与租户准入事件分离与竞态回归测
   console.log('  ✓ 通过: 取消按钮仅触发 onCancel，绝不触发 onSuccess');
 }
 
-// [M2-04-UPGRADE-003] authStore.cancelCredentialUpgrade 迟到响应竞态拦截：新租户准入后丢弃过期取消响应
 {
   console.log('测试 [M2-04-UPGRADE-003]: 新租户准入后丢弃迟到 /auth/me 响应，保护新租户状态...');
   const origGet = apiClient.get;
@@ -770,7 +713,6 @@ console.log('\n--- 3.4 凭据升级与租户准入事件分离与竞态回归测
   };
 
   try {
-    // 初始状态：正在原租户 tnt_old 中，并触发了凭据升级 upgradeRequired
     useAuthStore.setState({
       sessionId: 'sess_orig_001',
       currentTenant: { id: 'tnt_old', name: '旧演示租户', slug: 'old' },
@@ -781,10 +723,8 @@ console.log('\n--- 3.4 凭据升级与租户准入事件分离与竞态回归测
       authStage: 'authenticated',
     });
 
-    // 用户在弹窗中取消，启动 cancelCredentialUpgrade（发出异步 /auth/me）
     const cancelPromise = useAuthStore.getState().cancelCredentialUpgrade();
 
-    // 在 /auth/me 在途期间，用户并发完成了升级并成功切入新租户 tnt_new
     useAuthStore.setState({
       sessionId: 'sess_new_002',
       currentTenant: { id: 'tnt_new', name: '新企业空间', slug: 'new' },
@@ -795,7 +735,6 @@ console.log('\n--- 3.4 凭据升级与租户准入事件分离与竞态回归测
       authStage: 'authenticated',
     });
 
-    // 此时迟到的旧租户 /auth/me 返回（甚至返回不含租户或旧租户信息）
     resolveMe({
       account: { id: 'acct_1' },
       tenant: { id: 'tnt_old', name: '旧演示租户' },
@@ -803,10 +742,8 @@ console.log('\n--- 3.4 凭据升级与租户准入事件分离与竞态回归测
       permissions: [],
     });
 
-    // 等待取消流程全部结束
     await cancelPromise;
 
-    // 核心安全断言：新租户状态完好保持，绝未被旧响应覆盖回 select_tenant 或清空角色
     const finalState = useAuthStore.getState();
     assert.equal(finalState.currentTenant?.id, 'tnt_new', '新租户 currentTenant 完好保持');
     assert.equal(finalState.upgradeRequired, false, 'upgradeRequired 保持 false');
@@ -820,7 +757,6 @@ console.log('\n--- 3.4 凭据升级与租户准入事件分离与竞态回归测
   }
 }
 
-// [M2-04-UPGRADE-004] 目标准入失败异步等待：异常在弹窗 Alert 内聚展示且保持提交锁防护
 {
   console.log('测试 [M2-04-UPGRADE-004]: 升级成功但目标准入失败时，错误内聚展示且严禁解封或误清退...');
   const origPost = apiClient.post;
@@ -854,7 +790,6 @@ console.log('\n--- 3.4 凭据升级与租户准入事件分离与竞态回归测
       submitBtn.click();
     });
 
-    // 铁律 4 核心断言：异常必须内聚于弹窗内的 ModalAlert 渲染
     const alertEl = document.body.querySelector('[role="alert"]');
     assert.ok(alertEl, '弹窗内部必须呈现 ModalAlert 警示条');
     assert.ok(

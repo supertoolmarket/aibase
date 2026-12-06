@@ -821,7 +821,6 @@ async function runPerfect100Suite() {
         if (wp?.onMouseEnter) act(() => { wp.onMouseEnter(); });
         if (wp?.onClick) act(() => { wp.onClick(); });
       }
-      // Re-open and search '多语言'
       if (trigger) {
         const tp = getReactProps(trigger);
         if (tp?.onClick) act(() => { tp.onClick(); });
@@ -1326,7 +1325,6 @@ async function runPerfect100Suite() {
     );
     await act(async () => { await new Promise((r) => setTimeout(r, 80)); });
 
-    // Click department row ('技术部') via cursor-pointer div inside [role="dialog"]
     const dlg = document.body.querySelector('[role="dialog"]');
     if (dlg) {
       for (const tb of dlg.querySelectorAll('button')) {

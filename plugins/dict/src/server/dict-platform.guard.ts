@@ -1,7 +1,3 @@
-/**
- * dict-platform.guard.ts — 平台运营端点专享守卫
- * 校验当前登录主体是否具备权威平台超管 (isPlatformOperator / isSuperAdmin) 身份
- */
 
 import { Injectable, CanActivate, ExecutionContext } from '@nestjs/common';
 import { BusinessException } from '@stm/admin-common';

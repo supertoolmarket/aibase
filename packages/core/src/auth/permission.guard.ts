@@ -18,7 +18,6 @@ import type { RequestContext } from './types.js';
 
 const AI_PERMISSIONS_KEY = 'ai:required_permissions';
 
-/** Auth、平台级治理及本人账密/会话/消息/工作台自查白名单（不涉及跨租户越权数据，免 Sudo） */
 const SUDO_BYPASS_PREFIXES = [
   '/api/auth/',
   '/api/compliance/status',
@@ -37,7 +36,6 @@ const SUDO_BYPASS_PREFIXES = [
   '/api/ai-agent/sessions',
 ];
 
-/** 仅限 GET 的只读个人工作台 / 租户基础展示 / 字典消耗白名单（免 Sudo） */
 const SUDO_BYPASS_GET_PREFIXES = [
   '/api/bpmn/badges',
   '/api/bpmn/my-badges',
@@ -64,7 +62,6 @@ function matchPathPrefixes(pathOnly: string, prefixes: string[]): boolean {
 function isPlatformTenantsRoute(pathOnly: string, method: string): boolean {
   if (pathOnly === '/api/tenants') return true;
   if (!pathOnly.startsWith('/api/tenants/')) return false;
-  // /api/tenants/current/settings、/api/tenants/current/compliance 与 PATCH /api/tenants/current 属当前业务租户治理，不走平台直通豁免
   if (pathOnly.startsWith('/api/tenants/current/')) return false;
   if (pathOnly === '/api/tenants/current') return method === 'GET';
   return true;
@@ -83,7 +80,6 @@ function resolveBpmnRequiredPermissions(
     path.startsWith('/admin');
   if (!isBpmnScope) return null;
 
-  // 员工个人工作台与自服务流程视图不需要提升权限
   if (
     path.includes('/badges') ||
     path.includes('/my-badges') ||
@@ -101,7 +97,6 @@ function resolveBpmnRequiredPermissions(
     return null;
   }
 
-  // 与 BpmnAuthGuard 完全一致的权限优先级矩阵
   if (
     (path.includes('/ops') && !path.includes('/ops/delegation/my-rules')) ||
     path.includes('/deadletters') ||
@@ -285,7 +280,6 @@ export class PermissionGuard implements CanActivate {
   }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    // 1. 公开路由免检
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
       context.getHandler(),
       context.getClass(),
@@ -305,8 +299,6 @@ export class PermissionGuard implements CanActivate {
     );
     const effectiveMeta = this.resolveEffectiveRequiredPermissions(context, rawUrl, method);
 
-    // 2. 跨租户 Sudo 门控：仅在「确实需要借助平台运营官身份跨越本租户原生权限边界」时触发；
-    // 若该成员在本租户内原本就拥有所需权限（如自身为该租户 admin/已获授权角色）或属平台/本人自查路由，则无需 Sudo。
     if (user?.isPlatformOperator && user?.tenantId) {
       if (!this.isWhitelistedPath(rawUrl, method)) {
         const isSys = await this.isSystemTenant(user.tenantId);
@@ -352,13 +344,10 @@ export class PermissionGuard implements CanActivate {
       }
     }
 
-    // 3. 检查路由元数据是否有权限要求
     if (!meta || !meta.permissions || meta.permissions.length === 0) {
-      // 未声明 @RequirePermissions 的受保护接口，已通过认证（及跨租户 Sudo 门控）即可访问
       return true;
     }
 
-    // 4. 从经过 JwtAuthGuard 认证的上下文中提取主体
     if (!user || !user.accountId) {
       throw new BusinessException('UNAUTHORIZED', '请求未携带有效身份认证凭据', 401);
     }
@@ -367,12 +356,10 @@ export class PermissionGuard implements CanActivate {
       throw new BusinessException('FORBIDDEN', '未选择租户上下文，无法执行租户业务操作', 403);
     }
 
-    // 5. 超管特权放行判定
     if (user.isPlatformOperator || user.isSuperAdmin || user.permissions?.includes('*')) {
       return true;
     }
 
-    // 6. 比对权限列表
     const userPerms = user.permissions || [];
     if (!this.matchesPermissions(userPerms, meta)) {
       throw new BusinessException(

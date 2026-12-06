@@ -1,7 +1,3 @@
-/**
- * setup-env.mjs — 注册 Happy-DOM 全局对象与 Web API
- * 确保 React 19 与组件在 Node.js 测试环境中具备真实 DOM 环境
- */
 
 import { GlobalWindow } from 'happy-dom';
 

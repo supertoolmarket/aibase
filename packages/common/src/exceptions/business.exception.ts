@@ -1,6 +1,5 @@
 export const IS_BUSINESS_EXCEPTION = Symbol.for('@stm/admin:IS_BUSINESS_EXCEPTION');
 
-/** 标准错误码 → HTTP 状态映射（下沉自原 error-codes.ts 与 api_response_code.ts） */
 export const DEFAULT_ERROR_CODE_HTTP_STATUS: Record<string, number> = {
   // 401 Unauthorized
   AUTH_REQUIRED: 401,
@@ -58,7 +57,6 @@ export interface BusinessExceptionOptions {
 }
 
 export class BusinessException extends Error {
-  /** 稳定全局跨包标记 */
   readonly [IS_BUSINESS_EXCEPTION] = true;
   readonly isBusinessException = true;
   public readonly httpStatus?: number;
@@ -96,20 +94,11 @@ export class BusinessException extends Error {
     Object.setPrototypeOf(this, new.target.prototype);
   }
 
-  /**
-   * 获取 HTTP 状态码：
-   * 优先使用显式指定的 httpStatus，缺失时自动查表匹配；未命中则兜底 400。
-   */
   getHttpStatus(): number {
     return this.httpStatus ?? DEFAULT_ERROR_CODE_HTTP_STATUS[this.code] ?? 400;
   }
 }
 
-/**
- * 标准业务阻断异常类：继承自统一的 BusinessException，
- * 携带标准错误码 STORAGE_NOT_CONFIGURED，由 getHttpStatus() 自动推导为 HTTP 400，
- * 配合 isBusinessException 类型守卫，杜绝 HTTP 500 内部错误。
- */
 export class StorageNotConfiguredException extends BusinessException {
   constructor(message = '系统未启用对象存储插件 (@stm/admin-plugin-storage)，无法处理文件上传、下载与附件操作') {
     super('STORAGE_NOT_CONFIGURED', message, 400);
@@ -117,10 +106,6 @@ export class StorageNotConfiguredException extends BusinessException {
   }
 }
 
-/**
- * 跨包跨格式鲁棒类型守卫：
- * 综合检验稳定标识符、错误码与状态码提取函数，杜绝跨 Bundle 伪造对象导致运行时崩溃或 500 退化。
- */
 export function isBusinessException(error: unknown): error is BusinessException {
   if (!error || typeof error !== 'object') return false;
   const err = error as any;

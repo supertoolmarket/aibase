@@ -1060,7 +1060,6 @@ ${routesSummary || '- /'}
     ],
   );
 
-  // 当重新生成流式完成后，把历史版本与新版本合并到最后一条助手消息的 revisions 中
   useEffect(() => {
     const pending = pendingRegenerateRef.current;
     if (!pending || isLoading) return;

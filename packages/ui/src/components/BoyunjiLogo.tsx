@@ -1,6 +1,3 @@
-/**
- * STM 品牌 Logo 组件（根据设计稿矢量化，使用 currentColor 跟随主题自动变色）
- */
 
 function StmGlyph({ strokeWidth = 17 }: { strokeWidth?: number }) {
   return (
@@ -15,7 +12,6 @@ function StmGlyph({ strokeWidth = 17 }: { strokeWidth?: number }) {
   );
 }
 
-/** STM Logo — 使用 currentColor 跟随主题自动变色 */
 export function BoyunjiLogo({ className }: { className?: string }) {
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 250" className={className} fill="none">
@@ -24,7 +20,6 @@ export function BoyunjiLogo({ className }: { className?: string }) {
   );
 }
 
-/** STM Logo（带圆角方框，自适应主题色） */
 export function BoyunjiLogoBoxed({ className }: { className?: string }) {
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 250" className={className} fill="none">

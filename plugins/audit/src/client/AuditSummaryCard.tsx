@@ -31,7 +31,6 @@ export function AuditSummaryCard({
   todayFailureCount: initialTodayFailure,
   recentLogs: initialRecent,
 }: AuditSummaryCardProps) {
-  // 普通员工与高管日常协同工作台聚焦于业务审批流转，审计与技术日志收敛至【系统管理 -> 安全权限 -> 审计日志】独立页面
   if (!context?.showAuditSummary) {
     return null;
   }

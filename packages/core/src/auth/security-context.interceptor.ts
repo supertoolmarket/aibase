@@ -28,7 +28,6 @@ const SUDO_NOISE_PATHS = new Set([
   '/api/health',
 ]);
 
-/** 判断 Sudo 模式下该请求是否属于高频轮询/握手/自查噪音（仅跳过噪音，关键业务读写仍全量留痕）。 */
 export function shouldSkipSudoBreakGlassTrail(method: string, rawUrl: string): boolean {
   const pathOnly = (rawUrl || '').split('?')[0] || '';
   if (SUDO_NOISE_PATHS.has(pathOnly)) {
@@ -47,12 +46,6 @@ function extractTargetType(rawUrl: string): string {
   return seg || 'tenant';
 }
 
-/**
- * 安全上下文拦截器
- * 包裹完整的后续请求执行链（包括控制器、业务服务与插件代码），
- * 将经过 JwtAuthGuard 鉴权认证的不可伪造主体可靠注入 AsyncLocalStorage，
- * 并在 Sudo 跨租户提权态下对读/写全量请求自动记录 Break-Glass 不可篡改审计日志。
- */
 @Injectable()
 export class SecurityContextInterceptor implements NestInterceptor {
   private readonly logger = new Logger(SecurityContextInterceptor.name);

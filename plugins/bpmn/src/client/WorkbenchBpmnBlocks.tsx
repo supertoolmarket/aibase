@@ -112,9 +112,6 @@ export function getProcessCategoryIcon(name: string = '') {
   return { icon: FileText, color: 'text-amber-600 bg-amber-50 dark:bg-amber-950/40 border-amber-200/60' };
 }
 
-/**
- * 工作台右上角操作栏插件注入：【审批委托】【发起申请】【待办审批】
- */
 export const DelegationRulesDialog: React.FC<{
   open: boolean;
   onClose: () => void;
@@ -189,9 +186,6 @@ export const WorkbenchBpmnActionBar: React.FC = () => {
   );
 };
 
-/**
- * 工作台就地免跳页查看单据详情与快速流转弹窗
- */
 export const QuickTaskViewModal: React.FC<{
   task: TodoItem | null;
   onClose: () => void;
@@ -214,7 +208,6 @@ export const QuickTaskViewModal: React.FC<{
         setTaskContext(res?.data || res);
       })
       .catch((err) => {
-        // 部分测试任务无上下文时保持基础视图
         setTaskContext(null);
       })
       .finally(() => {
@@ -597,11 +590,6 @@ const BPMN_WORKBENCH_COPY = {
   },
 } as const;
 
-/**
- * 工作台主区块（面向普通员工与企业高管设计）：
- * 1. 4 维核心效能 KPI（待办/申请/可用/消息）
- * 2. 8:4 双栏布局：左侧核心待办列表（直接展示，无需跳页就地快速查看办理）+ 右侧常用发起与委托助手
- */
 export const WorkbenchBpmnDashboard: React.FC<{
   context?: { tenant?: { id?: string } | null };
   onTestHandlers?: (handlers: any) => void;
@@ -616,7 +604,6 @@ export const WorkbenchBpmnDashboard: React.FC<{
   const storeTenantId = useAuthStore((s) => s.currentTenant?.id);
   const tenantId = context?.tenant?.id ?? storeTenantId;
 
-  // 状态集合
   const [activeTab, setActiveTab] = useState<'todo' | 'my' | 'cc'>('todo');
   const [todoList, setTodoList] = useState<TodoItem[]>([]);
   const [todoTotal, setTodoTotal] = useState<number>(0);
@@ -630,7 +617,6 @@ export const WorkbenchBpmnDashboard: React.FC<{
   const [loading, setLoading] = useState(true);
   const [searchKeyword, setSearchKeyword] = useState('');
 
-  // 弹窗状态
   const [previewTask, setPreviewTask] = useState<TodoItem | null>(null);
   const [delegationOpen, setDelegationOpen] = useState(false);
 
@@ -699,7 +685,6 @@ export const WorkbenchBpmnDashboard: React.FC<{
     });
   });
 
-  // 4 维核心效能 KPI 卡片
   const kpis = [
     {
       id: 'todo',
@@ -739,7 +724,6 @@ export const WorkbenchBpmnDashboard: React.FC<{
     },
   ];
 
-  // 过滤待办数据
   const filteredTodos = useMemo(() => {
     const kw = searchKeyword.trim().toLowerCase();
     if (!kw) return todoList;
@@ -750,7 +734,6 @@ export const WorkbenchBpmnDashboard: React.FC<{
     });
   }, [todoList, searchKeyword]);
 
-  // 常用业务流程入口（预置常用 + 真实流程定义智能合并）
   const quickLaunchItems = useMemo(() => {
     if (defs.length > 0) {
       return defs.slice(0, 6).map((d) => ({

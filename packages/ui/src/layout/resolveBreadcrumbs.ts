@@ -21,7 +21,6 @@ export interface BreadcrumbNode {
   isCurrent?: boolean;
   i18nKey?: string;
   labelI18n?: Partial<Record<'zh' | 'en' | 'ja', string>>;
-  /** 下拉快捷切换子页面集合：父分组节点列出所有有权限的下级页面；末级节点列出同级页面 */
   dropdownItems?: BreadcrumbSubItem[];
 }
 
@@ -83,14 +82,6 @@ function collectLeafDescendants(
   return result;
 }
 
-/**
- * 根据当前路由路径与导航菜单树解析动态面包屑节点链
- * 规则：
- * 1. 工作台（首节点）如果有后续路径，则为超链接；如果是当前页则为纯文本；
- * 2. 纯层级无独立页面的父分组节点（如系统管理），严格作为纯文本/非链接节点（isGroup: true, isLink: false），并附带可访问的下级页面下拉列表；
- * 3. 目标激活叶子节点作为当前项展示（isCurrent: true, isLink: false），若存在多个同级页面则附带同级快速切换列表；
- * 4. 独立注册但不在侧边栏菜单内的核心页（如 /security）直接命中独立面包屑映射。
- */
 export function resolveBreadcrumbs(
   currentPath: string,
   navItems: NavMenuItem[] = DEFAULT_CORE_NAV_ITEMS,
@@ -109,7 +100,6 @@ export function resolveBreadcrumbs(
     return [workbenchNode];
   }
 
-  // 递归寻找当前路由节点及其父节点
   function findPathTrail(
     nodes: NavMenuItem[],
     targetPath: string,
@@ -136,7 +126,6 @@ export function resolveBreadcrumbs(
       return [workbenchNode, ...standaloneTrail];
     }
 
-    // 404 或未知路由
     return [
       workbenchNode,
       {

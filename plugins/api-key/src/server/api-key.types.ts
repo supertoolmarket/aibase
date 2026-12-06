@@ -49,7 +49,6 @@ export interface ApiKeyMeta {
   createdAt: Date;
   revokedAt: Date | null;
   creator: string | null;
-  // 明文密钥（仅在创建成功时单次揭示）
   appSecret?: string;
 }
 

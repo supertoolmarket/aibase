@@ -19,31 +19,20 @@ export interface ListPagePagination {
 }
 
 export interface ListPageProps<T = any> extends Omit<DataTableProps<T>, 'columns' | 'onSelectChange'> {
-  /** 页面唯一编码，用于绑定操作栏插槽、列插槽与批量操作插槽 */
   pageId: string;
-  /** 页面大标题 */
   title: React.ReactNode;
-  /** 页面副标题/描述文字 */
   description?: React.ReactNode;
-  /** 宿主内联操作项（如“新建”按钮等） */
   headerActions?: React.ReactNode;
-  /** 筛选过滤栏容器（通常传入 FilterBar） */
   filterBar?: React.ReactNode;
-  /** 快捷筛选字段配置 */
   filterFields?: Array<{ id: string; label: string; options?: Array<{ label: string; value: any }> }>;
   onFilterChange?: (filters: Record<string, any>) => void;
-  /** 宿主默认列清单 */
   columns: DataTableColumn<T>[];
-  /** 分页配置对象 */
   pagination?: ListPagePagination;
-  /** 快捷分页属性 */
   page?: number;
   pageSize?: number;
   total?: number;
   onPageChange?: (page: number) => void;
-  /** 行选择回调 */
   onSelectChange?: (keys: (string | number)[], selectedRows: T[]) => void;
-  /** 批量操作插槽渲染项（勾选行后在浮动条内展示） */
   bulkActions?: React.ReactNode;
 }
 
@@ -73,13 +62,10 @@ export function ListPage<T extends Record<string, any> = any>({
   bulkActions,
   className,
 }: ListPageProps<T>): React.ReactElement {
-  // 从扩展注册中心提取针对当前 pageId 的表格列插槽（响应式订阅 resourceVersion 外部递增）
   const pluginColumns = useExtensionDataTableColumns(pageId);
 
-  // 列拓扑排序合并：落实首尾保护与相对定位
   const mergedColumns = useDataTableColumns(hostColumns, pluginColumns);
 
-  // 统一选择回调
   const handleSelectChange = React.useCallback(
     (keys: (string | number)[], selectedItems: T[]) => {
       onSelectChange?.(keys, selectedItems);
@@ -87,7 +73,6 @@ export function ListPage<T extends Record<string, any> = any>({
     [onSelectChange],
   );
 
-  // 计算当前选中的完整行对象
   const selectedRows = React.useMemo(() => {
     if (!selectedKeys || selectedKeys.length === 0) return [];
     const set = new Set(selectedKeys);
@@ -99,7 +84,6 @@ export function ListPage<T extends Record<string, any> = any>({
     handleSelectChange([], []);
   };
 
-  // 统一分页状态计算
   const effectivePagination = React.useMemo<ListPagePagination | undefined>(() => {
     if (pagination) return pagination;
     if (total !== undefined) {

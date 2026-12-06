@@ -56,13 +56,11 @@ export class AuditLogInterceptor implements NestInterceptor {
     if (!req) return next.handle();
 
     const method = req.method?.toUpperCase();
-    // 仅拦截可能产生数据变更的写方法 (POST, PUT, PATCH, DELETE)
     if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
       return next.handle();
     }
 
     const path = req.path || req.url || '';
-    // 豁免无状态只读探测与系统探活端点 (如 /api/health, /metrics, 表单即时查重 /check-phone 等)
     if (
       path.includes('/health') ||
       path.includes('/metrics') ||
@@ -73,14 +71,12 @@ export class AuditLogInterceptor implements NestInterceptor {
       return next.handle();
     }
 
-    // 内部审计事件 ID (服务端内生，杜绝外部追踪头篡改)
     if (!req.__auditEventId) {
       req.__auditEventId = `evt_${randomUUID().replace(/-/g, '')}`;
     }
     const eventId = req.__auditEventId;
     const action = methodToAction(method, path);
 
-    // 租户归属只接受经过身份认证的受信上下文；无受信租户归入平台作用域 __PLATFORM__
     const verifiedTenant = req.user?.tenantId || req.user?.currentTenantId || null;
     const tenantId = verifiedTenant || '__PLATFORM__';
     const untrustedHeaderTenant = req.headers?.['x-tenant-id'] || null;

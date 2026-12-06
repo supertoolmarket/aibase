@@ -530,7 +530,6 @@ async function runTests() {
     });
   }
 
-  // Remove member using bottom summary "清空" button
   const bottomClearBtn = Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent === '清空');
   act(() => {
     bottomClearBtn?.click();

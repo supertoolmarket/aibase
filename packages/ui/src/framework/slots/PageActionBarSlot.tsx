@@ -24,10 +24,6 @@ export interface PageActionBarSlotProps {
   className?: string;
 }
 
-/**
- * 页面操作栏插槽容器（PageActionBarSlot）
- * 挂载于列表页或详情页标题右侧，自动收集该页面注册的操作栏按钮，执行流水线拓扑排序并渲染
- */
 export function PageActionBarSlot({
   pageId,
   slotId,
@@ -40,10 +36,8 @@ export function PageActionBarSlot({
   const storePermissions = useAuthStore((s) => s.permissions);
   const permissions = propPermissions || storePermissions;
 
-  // 从扩展中心获取目标 pageId 的所有扩展操作项
   const rawExtensionItems = useActionBarItems(targetPageId);
 
-  // 格式化为流水线标准项
   const normalizedDefaults: PipelineSlotItem[] = useMemo(() => {
     return defaultItems.map((d: any) => ({
       id: d.id,
@@ -64,7 +58,6 @@ export function PageActionBarSlot({
     }));
   }, [rawExtensionItems]);
 
-  // 运行流水线拓扑排序与降级引擎
   const sortedItems = useMemo(() => {
     return resolveSlotPipeline(normalizedDefaults, normalizedExtensions, {
       permissions,

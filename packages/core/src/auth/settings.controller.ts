@@ -84,8 +84,6 @@ export class SettingsController {
     }
   }
 
-  // ===================== 平台运营：租户全量管理（静态路由声明在 :id 之前） =====================
-
   @UseGuards(JwtAuthGuard, PlatformGuard, PermissionGuard)
   @RequirePermissions(['op:tenant-mgmt:edit', 'sys:tenant:manage'], { mode: 'any' })
   @Get('accounts')
@@ -123,8 +121,6 @@ export class SettingsController {
     return created;
   }
 
-  // ===================== 原有租户安全基线设置（保持 100% 兼容） =====================
-
   @Get('current/settings')
   @RequirePermissions(['sys:tenant:manage', 'sys:config:manage'], { mode: 'any' })
   async getSettings(@CurrentUser() user: RequestContext) {
@@ -145,8 +141,6 @@ export class SettingsController {
     }
     return this.settingsService.updateSettings(user.tenantId, dto);
   }
-
-  // ===================== 合规配置（平台默认 + 当前租户 + 指定租户） =====================
 
   @Get('compliance-default')
   @RequirePermissions(['sys:tenant:manage', 'menu:tenant-mgmt'], { mode: 'any' })
@@ -229,8 +223,6 @@ export class SettingsController {
     return this.tenantView(comp.getTenantEntry(user.tenantId));
   }
 
-  // ===================== 当前租户详情与基本资料更新 =====================
-
   @Get('current')
   current(@CurrentUser() user: RequestContext) {
     if (!user?.tenantId) {
@@ -251,8 +243,6 @@ export class SettingsController {
       logo: dto.logo,
     });
   }
-
-  // ===================== 指定租户合规配置（平台运营） =====================
 
   @Get(':id/compliance')
   @RequirePermissions(['sys:tenant:manage', 'menu:tenant-mgmt'], { mode: 'any' })

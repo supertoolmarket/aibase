@@ -209,7 +209,6 @@ export const MenuLayoutPage: React.FC = () => {
     [currentLang, t],
   );
 
-  // 按层级渲染（根菜单 + 子菜单）
   const rootItems = useMemo(
     () => items.filter((i) => !i.parentCode).sort((a, b) => a.sortOrder - b.sortOrder),
     [items],

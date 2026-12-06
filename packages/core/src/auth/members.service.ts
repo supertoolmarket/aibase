@@ -100,7 +100,6 @@ export class MembersService {
     };
   }
 
-  /** 查询成员列表（分页、检索、状态与角色筛选） */
   async listMembers(
     tenantId: string,
     params: {
@@ -133,7 +132,6 @@ export class MembersService {
     const pageSize = Math.max(1, Math.min(200, params.pageSize || 10));
     const offset = (page - 1) * pageSize;
 
-    // 查询租户下成员基本信息（受 DataScope 行级过滤约束）
     const baseWhere =
       visibleMemberIds !== null
         ? visibleMemberIds.length > 0
@@ -160,7 +158,6 @@ export class MembersService {
       .where(baseWhere)
       .orderBy(desc(memberships.createdAt));
 
-    // 获取所有成员的角色映射
     const allAssignments = await this.#db
       .select({
         memberId: roleAssignments.memberId,
@@ -186,7 +183,6 @@ export class MembersService {
       });
     }
 
-    // 获取各账号的独立登录标识（username / email / phone）
     const allAccountIds = Array.from(new Set(membersList.map((m) => m.accountId)));
     const identByAccount = new Map<string, { username?: string; email?: string; phone?: string; primary?: string }>();
     if (allAccountIds.length > 0) {
@@ -214,7 +210,6 @@ export class MembersService {
     const hideName = fieldModes['field:member:name'] === 'hidden';
     const hideStatus = fieldModes['field:member:status'] === 'hidden';
 
-    // 内存过滤组装（隐藏字段不向前端泄露明文且不参与关键词检索）
     let filtered = membersList.map((m) => {
       const assignedRoles = roleMap.get(m.id) || [];
       const hasSuper = assignedRoles.some((r) => r.isSuperAdmin);
@@ -288,7 +283,6 @@ export class MembersService {
     return computed.fieldModes;
   }
 
-  /** 查询单个成员详情 */
   async getMember(tenantId: string, memberId: string, operator?: RequestContext) {
     const op = await this.#resolveOperatorContext(tenantId, operator, 'sys:member:list');
     const fieldModes = await this.#assertMemberInScopeAndGetFieldModes(tenantId, memberId, op);
@@ -357,7 +351,6 @@ export class MembersService {
     };
   }
 
-  /** 轻量手机号检测 */
   async checkPhone(phone: string) {
     const [ident] = await this.#db
       .select({
@@ -381,15 +374,11 @@ export class MembersService {
     };
   }
 
-  /**
-   * 成员管理双轨制创建（新建自然人账号 vs 关联/邀请已有账号）
-   */
   async createMember(tenantId: string, dto: CreateMemberDto, operator: RequestContext) {
     const op = await this.#resolveOperatorContext(tenantId, operator, 'sys:member:create');
     const actor = op.operatorMemberId ?? null;
 
     const roleIds = dto.roleIds || [];
-    // 权限最大闭包校验：严禁授予超出自身权限的角色，非超管严禁授予超管角色
     if (roleIds.length > 0) {
       const targetRoles = await this.#db
         .select()
@@ -420,7 +409,6 @@ export class MembersService {
       }
     }
 
-    // 解析独立的 username / email / phone（兼容仅传 identifier 的调用方）
     let resolvedUsername = dto.username?.trim() || '';
     let resolvedEmail = dto.email?.trim() || '';
     let resolvedPhone = dto.phone?.trim() || '';
@@ -451,7 +439,6 @@ export class MembersService {
 
     const identValues = identEntries.map((e) => e.value);
 
-    // 检查登录标识是否已被注册
     const [existingIdent] = await this.#db
       .select({
         accountId: identities.accountId,
@@ -471,7 +458,6 @@ export class MembersService {
       await this.#lockOrgDepartmentsIfPresent(client, tenantId, dto.extensions);
 
       // ----------------------------------------------------------------------
-      // 分支 A：新建自然人账号与成员
       // ----------------------------------------------------------------------
       if (!existingIdent) {
         if (!dto.password || dto.password.length < 8) {
@@ -553,7 +539,6 @@ export class MembersService {
           }
         }
 
-        // 调用插件实体扩展保存钩子（同事务执行，原子回滚）
         await this.#pluginExtensionService.dispatchSaveEntityExtensions(
           'member',
           tenantId,
@@ -571,11 +556,9 @@ export class MembersService {
       }
 
       // ----------------------------------------------------------------------
-      // 分支 B：关联已有账号（直接添加 vs 邀请确认）
       // ----------------------------------------------------------------------
       const targetAccountId = existingIdent.accountId;
 
-      // 检查该账号是否已在当前租户存在成员记录
       const [existingMember] = await txDb
         .select()
         .from(memberships)
@@ -586,7 +569,6 @@ export class MembersService {
         throw new BusinessException('BAD_REQUEST', '该账号已是当前租户正式成员', 400);
       }
 
-      // 重新关联或恢复成员时的权限闭包校验：若成员存在历史角色，检查既有角色的授权闭包与超管保护
       if (existingMember) {
         const existingAssignments = await txDb
           .select({ roleId: roleAssignments.roleId })
@@ -656,7 +638,6 @@ export class MembersService {
           mem = updated;
         }
 
-        // 分配角色
         if (roleIds.length > 0) {
           for (const rid of roleIds) {
             await txDb
@@ -672,7 +653,6 @@ export class MembersService {
           }
         }
 
-        // 调用插件实体扩展保存钩子（同事务执行，原子回滚）
         await this.#pluginExtensionService.dispatchSaveEntityExtensions(
           'member',
           tenantId,
@@ -689,7 +669,6 @@ export class MembersService {
         return { mode: 'direct_added', member: mem, accountId: targetAccountId };
       }
 
-      // 模式：邀请加入（状态置为 pending，角色暂不生效，生成待确认邀请记录）
       let mem = existingMember;
       if (!mem) {
         const [inserted] = await txDb
@@ -735,7 +714,6 @@ export class MembersService {
         })
         .returning();
 
-      // 调用插件实体扩展保存钩子（同事务执行，原子回滚）
       await this.#pluginExtensionService.dispatchSaveEntityExtensions(
         'member',
         tenantId,
@@ -758,7 +736,6 @@ export class MembersService {
     }
   }
 
-  /** 接受租户邀请（从可信安全上下文提取当前账号，杜绝伪造身份冒名接受） */
   async acceptInvitation(tenantId: string, invitationId: string) {
     const current = getCurrentSecurityContext();
     if (!current || !current.accountId) {
@@ -776,17 +753,14 @@ export class MembersService {
       throw new BusinessException('NOT_FOUND', '邀请记录不存在', 404);
     }
 
-    // 负例防线 1：校验当前调用者凭据身份与受邀账号一致
     if (inv.accountId !== callerAccountId) {
       throw new BusinessException('FORBIDDEN', '无权接受非本人的邀请', 403);
     }
 
-    // 负例防线 2：已撤销邀请拦截
     if (inv.status === 'canceled') {
       throw new BusinessException('BAD_REQUEST', '邀请已被撤销或取消', 400);
     }
 
-    // 负例防线 3：已过期邀请拦截
     const isExpired = inv.status === 'expired' || new Date(inv.expiresAt).getTime() < Date.now();
     if (isExpired) {
       if (inv.status !== 'expired') {
@@ -806,7 +780,6 @@ export class MembersService {
     try {
       await client.query('BEGIN');
 
-      // 原子条件更新邀请状态为 accepted，阻断竞态覆盖（仅当 status 为 pending 且未过期）
       const updateRes = await client.query(
         `UPDATE admin_invitations
          SET status = 'accepted', accepted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
@@ -818,7 +791,6 @@ export class MembersService {
         throw new BusinessException('BAD_REQUEST', '邀请已失效、已处理或已被撤销', 400);
       }
 
-      // 激活成员身份
       if (inv.membershipId) {
         await client.query(
           `UPDATE admin_memberships
@@ -827,7 +799,6 @@ export class MembersService {
           [inv.membershipId, tenantId],
         );
 
-        // 激活分配的角色
         const assignedRoleIds = (inv.roles as string[]) || [];
         for (const rid of assignedRoleIds) {
           await client.query(
@@ -849,7 +820,6 @@ export class MembersService {
     }
   }
 
-  /** 撤回/取消邀请 */
   async cancelInvitation(tenantId: string, invitationId: string, operator: RequestContext) {
     await this.#resolveOperatorContext(tenantId, operator, 'sys:member:delete');
 
@@ -880,7 +850,6 @@ export class MembersService {
     return { success: true };
   }
 
-  /** 查询自然人当前所有待确认的企业租户邀请（从可信安全上下文提取当前账号） */
   async listPendingInvitations() {
     const current = getCurrentSecurityContext();
     if (!current || !current.accountId) {
@@ -909,7 +878,6 @@ export class MembersService {
     return list;
   }
 
-  /** 更新成员信息、角色与扩展（遵循 共享咨询锁 -> 祖先及容器行锁 -> 成员行锁 规约） */
   async updateMember(
     tenantId: string,
     memberId: string,
@@ -927,10 +895,8 @@ export class MembersService {
     try {
       await client.query('BEGIN TRANSACTION ISOLATION LEVEL READ COMMITTED');
 
-      // 1. 若载荷中包含组织任职扩展，先遵循读写锁互斥协议与升序锁容器规约
       await this.#lockOrgDepartmentsIfPresent(client, tenantId, dto.extensions);
 
-      // 2. 锁定目标成员行
       const memberLock = await client.query(
         `SELECT id, account_id, name, nickname, status FROM admin_memberships WHERE tenant_id = $1 AND id = $2 FOR UPDATE`,
         [tenantId, memberId],
@@ -940,7 +906,6 @@ export class MembersService {
       }
       targetStatus = memberLock.rows[0].status;
 
-      // 3. 更新成员基础信息（姓名受 field:member:name 只读/隐藏约束）
       if (effectiveName !== undefined || dto.nickname !== undefined) {
         await client.query(
           `UPDATE admin_memberships
@@ -953,7 +918,6 @@ export class MembersService {
         );
       }
 
-      // 4. 更新角色分配（若传入 roleIds，强制要求 sys:role:assign 权限并执行防提权闭包校验）
       if (Array.isArray(dto.roleIds)) {
         if (!op.isSuperAdmin && !op.permissions.includes('sys:role:assign')) {
           throw new BusinessException('FORBIDDEN', '缺少分配角色的必要权限: [sys:role:assign]', 403);
@@ -989,7 +953,6 @@ export class MembersService {
           }
         }
 
-        // 清理原直接角色分配并重新写入
         await client.query(
           `DELETE FROM admin_role_assignments WHERE tenant_id = $1 AND member_id = $2`,
           [tenantId, memberId],
@@ -1003,7 +966,6 @@ export class MembersService {
         }
       }
 
-      // 5. 分发插件实体扩展保存钩子（同事务执行）
       if (dto.extensions !== undefined) {
         await this.#pluginExtensionService.dispatchSaveEntityExtensions(
           'member',
@@ -1035,7 +997,6 @@ export class MembersService {
     };
   }
 
-  /** 启停成员状态（内置超管防停用防线） */
   async updateMemberStatus(
     tenantId: string,
     memberId: string,
@@ -1049,7 +1010,6 @@ export class MembersService {
       throw new BusinessException('FORBIDDEN', '当前角色对成员状态字段仅限只读或隐藏，禁止修改', 403);
     }
 
-    // 权威检查目标成员是否为内置超管
     const isTargetSuper = await this.#checkIsSuperAdminMember(tenantId, memberId);
     if (isTargetSuper) {
       throw new BusinessException('FORBIDDEN', '系统内置超级管理员不可停用或移除', 403);
@@ -1077,7 +1037,6 @@ export class MembersService {
     return updated;
   }
 
-  /** 移除租户成员（内置超管与当前登录成员防移除防线） */
   async deleteMember(tenantId: string, memberId: string, operator: RequestContext) {
     const op = await this.#resolveOperatorContext(tenantId, operator, 'sys:member:delete');
 
@@ -1137,10 +1096,8 @@ export class MembersService {
     const orgPayload = extensions?.org_affiliations;
     if (!orgPayload) return;
 
-    // 先获取同租户共享咨询锁
     await client.query("SELECT pg_advisory_xact_lock_shared(hashtext('org_dept_tree_' || $1))", [tenantId]);
 
-    // 收集涉及的目标部门
     const targetDeptIds: string[] = [];
     if (orgPayload.primaryDeptId) targetDeptIds.push(orgPayload.primaryDeptId);
     if (Array.isArray(orgPayload.affiliations)) {
@@ -1167,7 +1124,6 @@ export class MembersService {
         allDeptIdsToLock.add(dId);
       }
       const sortedDeptIds = Array.from(allDeptIdsToLock).sort();
-      // 按字典序升序加行排他锁
       await client.query(
         `SELECT id FROM admin_departments WHERE tenant_id = $1 AND id = ANY($2::text[]) ORDER BY id ASC FOR UPDATE`,
         [tenantId, sortedDeptIds],

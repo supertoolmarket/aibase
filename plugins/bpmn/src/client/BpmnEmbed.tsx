@@ -43,7 +43,6 @@ export interface BpmnEmbedProps<T extends BpmnWcTagName = BpmnWcTagName> {
   dark?: boolean;
   lang?: 'zh' | 'en' | 'ja';
   attributes?: Record<string, string | undefined>;
-  /** 透传至 Web Component 的原生 DOM Property（如 starterPicker / approverPicker / reassignPicker / ccEditor） */
   properties?: Record<string, unknown>;
   events?: Record<string, (e: Event) => void>;
   style?: React.CSSProperties;
@@ -137,7 +136,6 @@ export default function BpmnEmbed<T extends BpmnWcTagName = BpmnWcTagName>({
       el.removeAttribute('user-id');
     }
 
-    // 绑定宿主统一 WC 请求适配器（单一 401 重放层 + 实例级隔离）
     (el as any).customRequest = createHostWcRequestAdapter({
       signal: abortController.signal,
       getToken: () => getAccessToken() || el?.getAttribute('auth-token') || null,
@@ -187,7 +185,6 @@ export default function BpmnEmbed<T extends BpmnWcTagName = BpmnWcTagName>({
       window.removeEventListener('stm-nav', onNav);
     });
 
-    // 订阅宿主统一作用域失效事件（切租户/登出/跨标签页同步）：立即中止在途请求并清空旧绑定
     const unsubScope = subscribeSessionScopeInvalidation(() => {
       abortController.abort(new DOMException('scope-invalidated', 'AbortError'));
       for (const k of appliedPropKeysRef.current) {
@@ -213,7 +210,6 @@ export default function BpmnEmbed<T extends BpmnWcTagName = BpmnWcTagName>({
     };
   }, [wcReady, tag, currentUserId]);
 
-  // 无损增量同步 attributes（如 SSE 推送触发的 refresh-key 更新），绝不中止在途请求
   React.useEffect(() => {
     const el = elementRef.current;
     if (!wcReady || !el) return;
@@ -242,7 +238,6 @@ export default function BpmnEmbed<T extends BpmnWcTagName = BpmnWcTagName>({
     }
   }, [wcReady, tag, attributes, currentUserId]);
 
-  // 无损增量同步原生 DOM Properties（如组织选人器与抄送编辑器），不中止在途请求
   React.useEffect(() => {
     const el = elementRef.current;
     if (!wcReady || !el) return;
@@ -260,7 +255,6 @@ export default function BpmnEmbed<T extends BpmnWcTagName = BpmnWcTagName>({
     appliedPropKeysRef.current = nextApplied;
   }, [wcReady, tag, properties]);
 
-  // 无损同步事件监听，不中止在途请求
   React.useEffect(() => {
     const el = elementRef.current;
     if (!wcReady || !el || !events) return;
@@ -274,7 +268,6 @@ export default function BpmnEmbed<T extends BpmnWcTagName = BpmnWcTagName>({
     };
   }, [wcReady, tag, events]);
 
-  // 宿主语言/主题变更时无损同步属性到已有 WC 实例（不中止在途请求、不重置组件状态）
   React.useEffect(() => {
     const el = elementRef.current;
     if (!el) return;
@@ -316,27 +309,16 @@ export default function BpmnEmbed<T extends BpmnWcTagName = BpmnWcTagName>({
 }
 
 export interface BpmnWcPageOptions {
-  /** 订阅微内核实时主题，触发时递增 refresh-key 刷新 WC */
   refreshOnTopic?: string;
-  /** 从 URL 查询参数透传至 WC 的属性名列表 */
   searchParamAttrs?: string[];
-  /** 从 URL 查询参数映射到 WC 属性名的多别名映射 */
   searchParamAliases?: Record<string, string[]>;
-  /** 按需从 ExtensionRegistry 消费 org 组织选择器能力并透传至 WC */
   orgPickerMode?: 'manage' | 'monitor' | 'runtime';
-  /** 是否透传当前租户 ID（用于作业调度/故障死信/流程版本等组件） */
   injectTenantId?: boolean;
-  /** 是否透传作业管理权限属性（can-manage / can-system-manage） */
   injectJobPermissions?: boolean;
-  /** 是否挂载内部跳转事件（navigate-launch / navigate-todo） */
   handleNavigationEvents?: boolean;
-  /** 是否外包标准内边距卡片容器（调度运维类页面与 Admin 1.0 BpmnPage 保持一致） */
   cardContainer?: boolean;
 }
 
-/**
- * 声明式 Web Component 页面工厂：消除每个 WC 页面重复手写样板壳文件
- */
 export function createBpmnWcPage<T extends BpmnWcTagName>(tag: T, options: BpmnWcPageOptions = {}): React.FC {
   const {
     refreshOnTopic,

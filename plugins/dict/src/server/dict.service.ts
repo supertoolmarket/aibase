@@ -1,7 +1,3 @@
-/**
- * dict.service.ts — 系统数据字典核心业务服务
- * 封装多租户双层确定性回退算法、单默认项原子切换、精准失效依赖网格与受控存储过程调用
- */
 
 import { Injectable, Inject, Optional, type OnModuleDestroy } from '@nestjs/common';
 import { EventEmitter } from 'node:events';
@@ -22,7 +18,6 @@ interface CacheEntry {
   version: number;
 }
 
-// 跨实例缓存失效总线与全局版本管理
 export const globalDictCacheBus = new EventEmitter();
 let globalPlatformVersion = 1;
 
@@ -49,7 +44,6 @@ export class DictService implements OnModuleDestroy {
     this.#pool = pool;
     this.#tenantContextService = tenantContextService;
 
-    // 1. 进程内事件监听
     this.#busListener = (evt: any) => {
       if (evt?.senderId === this.#instanceId || evt?.sender === this) return;
       if (evt?.type === 'tenant') {
@@ -67,7 +61,6 @@ export class DictService implements OnModuleDestroy {
     };
     globalDictCacheBus.on('invalidate', this.#busListener);
 
-    // 2. 跨进程/跨节点 PostgreSQL LISTEN 订阅 (数据库级变更传播)
     this.#listenerInitPromise = this.#initPgListener();
   }
 
@@ -81,7 +74,6 @@ export class DictService implements OnModuleDestroy {
       }
       this.#listenerClient = client;
 
-      // 注册连接异常与断开监听，防止 Unhandled error 导致进程崩溃，并启动受控重连补偿
       const handleDisconnect = () => {
         this.#isListenerReady = false;
         if (this.#listenerClient === client) {
@@ -90,7 +82,6 @@ export class DictService implements OnModuleDestroy {
           } catch (_) {}
           this.#listenerClient = null;
         }
-        // 重连补偿：清空既有缓存与代数，补偿断线期间丢失的通知
         this.#cache.clear();
         this.#bumpAllKeyGens();
         this.#globalClearGeneration++;
@@ -114,7 +105,6 @@ export class DictService implements OnModuleDestroy {
       await client.query('LISTEN admin2_dict_cache_invalidate');
       this.#listenerClient = client;
 
-      // 重新完成 LISTEN 后，再次清空缓存并推进全局代数，阻断断线期间及重连在途的迟到回填
       this.#cache.clear();
       this.#bumpAllKeyGens();
       this.#globalClearGeneration++;
@@ -142,7 +132,6 @@ export class DictService implements OnModuleDestroy {
         }
       });
     } catch (_) {
-      // 初始连接建立失败，清空缓存并安排受控重试重连
       this.#isListenerReady = false;
       this.#cache.clear();
       this.#bumpAllKeyGens();
@@ -177,9 +166,6 @@ export class DictService implements OnModuleDestroy {
     await this.destroy();
   }
 
-  /**
-   * 基础受控上下文执行器
-   */
   async withTenantContext<T>(
     tenantId: string,
     fn: (client: pg.PoolClient) => Promise<T>,
@@ -204,7 +190,6 @@ export class DictService implements OnModuleDestroy {
   }
 
   // ==========================================================================
-  // 1. 缓存管理与精准失效 (代数校验 + PG/总线广播)
   // ==========================================================================
 
   #getKeyGen(key: string): number {
@@ -324,7 +309,6 @@ export class DictService implements OnModuleDestroy {
     this.#pool.query("SELECT pg_notify('admin2_dict_cache_invalidate', $1)", [JSON.stringify(evt)]).catch(() => {});
   }
 
-  /** 测试专用：让所有缓存项在逻辑上立即过期以验证真实 TTL 回退 */
   expireAllCacheForTest(): void {
     for (const entry of this.#cache.values()) {
       entry.expireAt = Date.now() - 1000;
@@ -332,12 +316,8 @@ export class DictService implements OnModuleDestroy {
   }
 
   // ==========================================================================
-  // 2. 通用消费端点：确定性双层回退解析算法
   // ==========================================================================
 
-  /**
-   * 面向普通消费端的字典类型探活方法（支持双层回退与停用阻断）
-   */
   async getActiveType(typeCode: string, tenantId?: string) {
     const effectiveTenantId = tenantId && tenantId !== '__PLATFORM__' ? tenantId : null;
 
@@ -361,7 +341,6 @@ export class DictService implements OnModuleDestroy {
       }
     }
 
-    // 检查平台共享：通过受控只读存储函数跨越 RLS 屏障安全获取（精准区分未共享 vs 已停用）
     const pType = await this.withTenantContext(effectiveTenantId || '__PLATFORM__', async (client) => {
       const pRes = await client.query(
         `SELECT id, code, name, is_enabled FROM fn_admin_dict_probe_shared_template($1)`,
@@ -386,7 +365,6 @@ export class DictService implements OnModuleDestroy {
     const effectiveTenantId = tenantId && tenantId !== '__PLATFORM__' ? tenantId : null;
 
     if (!effectiveTenantId) {
-      // 平台上下文直接查询平台共享
       return this.#consumePlatform(typeCode);
     }
 
@@ -397,12 +375,10 @@ export class DictService implements OnModuleDestroy {
       return cached.data;
     }
 
-    // 预登记键并捕获查询前失效代数与全局清理代数 (防止并发写事务提交或全量清退后旧读取回填过期脏数据)
     this.#ensureKeyGen(cacheKey);
     const genAtStart = this.#getKeyGen(cacheKey);
     const globalGenAtStart = this.#globalClearGeneration;
 
-    // 权威决策：优先检索当前租户是否定义了该字典类型（不区分启用状态）
     const result = await this.withTenantContext(effectiveTenantId, async (client: pg.PoolClient) => {
       const typeRes = await client.query(
         `SELECT id, is_enabled FROM admin_dict_types WHERE tenant_id = $1 AND code = $2`,
@@ -411,7 +387,6 @@ export class DictService implements OnModuleDestroy {
 
       if (typeRes.rows.length > 0) {
         const privateType = typeRes.rows[0];
-        // 若租户私有类型已主动停用，严格阻断回退至平台，直接返回空集合
         if (!privateType.is_enabled) {
           return {
             typeCode,
@@ -420,7 +395,6 @@ export class DictService implements OnModuleDestroy {
           };
         }
 
-        // 私有类型已启用：查询本租户已启用的字典项
         const itemsRes = await client.query(
           `SELECT id, label, i18n_label, value, color, icon, extra, is_default, sort_order
            FROM admin_dict_items
@@ -436,12 +410,10 @@ export class DictService implements OnModuleDestroy {
         };
       }
 
-      // 租户私有类型完全不存在：回退至平台共享字典
       return null;
     });
 
     if (result) {
-      // 核心代数与就绪拦截：仅当订阅连接就绪、查询期间该键未被本地/异机失效且全局未执行清退时，才允许回填缓存
       if (
         this.#isListenerReady &&
         this.#getKeyGen(cacheKey) === genAtStart &&
@@ -452,7 +424,6 @@ export class DictService implements OnModuleDestroy {
       return result;
     }
 
-    // 触发共享回退读取 (回退结果由 #consumePlatform 统一维护全局共享缓存，无需在租户层重复冗余缓存)
     return this.#consumePlatform(typeCode, effectiveTenantId);
   }
 
@@ -469,7 +440,6 @@ export class DictService implements OnModuleDestroy {
     const genAtStart = this.#getKeyGen(platformCacheKey);
     const globalGenAtStart = this.#globalClearGeneration;
 
-    // 通过受控共享函数只读获取平台数据
     const items = await this.withTenantContext(callerTenantId, async (client: pg.PoolClient) => {
       const res = await client.query(
         `SELECT * FROM fn_admin_dict_get_shared_items($1)`,
@@ -515,7 +485,6 @@ export class DictService implements OnModuleDestroy {
   }
 
   // ==========================================================================
-  // 3. 租户私有字典管理 (普通租户业务端点)
   // ==========================================================================
 
   async listTenantTypes(
@@ -666,7 +635,6 @@ export class DictService implements OnModuleDestroy {
   }
 
   // ==========================================================================
-  // 4. 共享模板发现与克隆派生
   // ==========================================================================
 
   async getSharedTemplates(tenantId: string): Promise<DictTemplateMeta[]> {
@@ -697,7 +665,6 @@ export class DictService implements OnModuleDestroy {
     options?: { targetCode?: string; targetName?: string },
   ): Promise<{ clonedTypeId: string; itemCount: number }> {
     return this.withTenantContext(tenantId, async (client: pg.PoolClient) => {
-      // 1. 校验目标平台模板，必须为共享且启用 (通过受控函数查询，绕过普通租户在 RLS 下对平台表的行级隔离)
       const tplRes = await client.query(
         `SELECT * FROM fn_admin_dict_get_shared_templates() WHERE id = $1`,
         [templateId],
@@ -710,7 +677,6 @@ export class DictService implements OnModuleDestroy {
       const effectiveCode = options?.targetCode || tpl.code;
       const effectiveName = options?.targetName || tpl.name;
 
-      // 2. 检查当前租户是否已存在同名编码
       const conflictRes = await client.query(
         `SELECT 1 FROM admin_dict_types WHERE tenant_id = $1 AND code = $2`,
         [tenantId, effectiveCode],
@@ -719,7 +685,6 @@ export class DictService implements OnModuleDestroy {
         throw new BusinessException('CONFLICT', `字典类型编码 ${effectiveCode} 在当前租户已存在`, 409);
       }
 
-      // 3. 创建租户私有类型
       const newTypeId = `dict_type_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
       await client.query(
         `INSERT INTO admin_dict_types (
@@ -743,7 +708,6 @@ export class DictService implements OnModuleDestroy {
         ],
       );
 
-      // 4. 批量深拷贝条目 (通过受控函数 fn_admin_dict_preview_template 获取平台模板条目)
       const itemsRes = await client.query(
         `SELECT * FROM fn_admin_dict_preview_template($1)`,
         [templateId],
@@ -786,7 +750,6 @@ export class DictService implements OnModuleDestroy {
   }
 
   // ==========================================================================
-  // 5. 租户条目维护
   // ==========================================================================
 
   async listTenantItems(tenantId: string, dictTypeId: string, includeDisabled = false): Promise<DictItem[]> {
@@ -819,7 +782,6 @@ export class DictService implements OnModuleDestroy {
     },
   ): Promise<DictItem> {
     const { item, typeCode } = await this.withTenantContext(tenantId, async (client: pg.PoolClient) => {
-      // 验证父类型属主为本租户
       const typeRes = await client.query(
         `SELECT code FROM admin_dict_types WHERE id = $1 AND tenant_id = $2`,
         [dto.dictTypeId, tenantId],
@@ -829,7 +791,6 @@ export class DictService implements OnModuleDestroy {
       }
       const typeCode = typeRes.rows[0].code;
 
-      // 若设为默认项，在同一事务中先将原有默认项清为 false
       if (dto.isDefault === true) {
         await client.query(
           `UPDATE admin_dict_items
@@ -904,7 +865,6 @@ export class DictService implements OnModuleDestroy {
       }
       const existing = existingRes.rows[0];
 
-      // 若设为默认项，在同一事务中先将原有默认项清为 false
       if (dto.isDefault === true) {
         await client.query(
           `UPDATE admin_dict_items
@@ -983,7 +943,6 @@ export class DictService implements OnModuleDestroy {
   }
 
   // ==========================================================================
-  // 6. 平台超管专用受控方法 (走受控函数，杜绝通用事务跨租户冲突)
   // ==========================================================================
 
   async listPlatformTypes(keyword?: string, isEnabled?: boolean, callerTenantId?: string): Promise<{ items: DictType[]; total: number }> {

@@ -1,9 +1,6 @@
 -- ==============================================================================
--- M3-03 组织架构与部门人员插件私有 DDL (admin2/plugins/org/src/server/schema.sql)
--- 包含 6 张私有表、同租户复合外键、部分唯一索引与字段注释
 -- ==============================================================================
 
--- 1. 部门树形拓扑表
 CREATE TABLE IF NOT EXISTS "admin_departments" (
   "id" text PRIMARY KEY NOT NULL,
   "tenant_id" text NOT NULL,
@@ -31,7 +28,6 @@ CREATE INDEX IF NOT EXISTS "idx_dept_tenant" ON "admin_departments" ("tenant_id"
 CREATE INDEX IF NOT EXISTS "idx_dept_path" ON "admin_departments" ("path");
 CREATE INDEX IF NOT EXISTS "idx_dept_active" ON "admin_departments" ("tenant_id", "is_active");
 
--- 部门主管清理触发器（保证主管成员删除时仅清空 head_member_id，严格保持 tenant_id 完整）
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'admin_memberships') THEN
@@ -50,7 +46,6 @@ BEGIN
   END IF;
 END $$;
 
--- 2. 成员部门多对多任职与兼岗表
 CREATE TABLE IF NOT EXISTS "admin_member_departments" (
   "member_id" text NOT NULL,
   "dept_id" text NOT NULL,
@@ -71,12 +66,10 @@ CREATE TABLE IF NOT EXISTS "admin_member_departments" (
 
 CREATE INDEX IF NOT EXISTS "idx_member_dept_member" ON "admin_member_departments" ("tenant_id", "member_id");
 CREATE INDEX IF NOT EXISTS "idx_member_dept_dept" ON "admin_member_departments" ("tenant_id", "dept_id");
--- 单成员主部门物理部分唯一索引
 CREATE UNIQUE INDEX IF NOT EXISTS "uq_member_primary_dept" 
   ON "admin_member_departments" ("tenant_id", "member_id") 
   WHERE "is_primary" = true;
 
--- 3. 跨部门扁平用户组
 CREATE TABLE IF NOT EXISTS "admin_user_groups" (
   "id" text PRIMARY KEY NOT NULL,
   "tenant_id" text NOT NULL,
@@ -96,7 +89,6 @@ CREATE TABLE IF NOT EXISTS "admin_user_groups" (
 CREATE INDEX IF NOT EXISTS "idx_ug_tenant" ON "admin_user_groups" ("tenant_id");
 CREATE INDEX IF NOT EXISTS "idx_ug_active" ON "admin_user_groups" ("tenant_id", "is_active");
 
--- 4. 成员与用户组关联
 CREATE TABLE IF NOT EXISTS "admin_member_groups" (
   "member_id" text NOT NULL,
   "group_id" text NOT NULL,
@@ -114,7 +106,6 @@ CREATE TABLE IF NOT EXISTS "admin_member_groups" (
 
 CREATE INDEX IF NOT EXISTS "idx_member_groups_group" ON "admin_member_groups" ("tenant_id", "group_id");
 
--- 5. 部门角色绑定表
 CREATE TABLE IF NOT EXISTS "admin_department_roles" (
   "tenant_id" text NOT NULL,
   "dept_id" text NOT NULL,
@@ -129,7 +120,6 @@ CREATE TABLE IF NOT EXISTS "admin_department_roles" (
 
 CREATE INDEX IF NOT EXISTS "idx_dept_roles_role" ON "admin_department_roles" ("tenant_id", "role_id");
 
--- 6. 用户组角色绑定表
 CREATE TABLE IF NOT EXISTS "admin_user_group_roles" (
   "tenant_id" text NOT NULL,
   "group_id" text NOT NULL,
@@ -144,7 +134,6 @@ CREATE TABLE IF NOT EXISTS "admin_user_group_roles" (
 
 CREATE INDEX IF NOT EXISTS "idx_ug_roles_role" ON "admin_user_group_roles" ("tenant_id", "role_id");
 
--- 中文注释
 COMMENT ON TABLE "admin_departments" IS '组织架构部门（树形物化路径）';
 COMMENT ON COLUMN "admin_departments"."id" IS '部门ID（dept_前缀）';
 COMMENT ON COLUMN "admin_departments"."tenant_id" IS '租户ID';

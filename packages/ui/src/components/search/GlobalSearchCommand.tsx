@@ -24,9 +24,6 @@ export interface SearchableMenuEntry {
   searchText: string;
 }
 
-/**
- * 纯函数：从经过布局融合与权限过滤后的菜单树中扁平化提取可检索的叶子菜单项。
- */
 export function flattenSearchableMenus(
   tree: NavMenuItem[],
   resolveLabel: (item: NavMenuItem) => string = (item) => item.label,

@@ -26,10 +26,6 @@ export interface PageBlockSlotProps {
   className?: string;
 }
 
-/**
- * 页面卡片区块插槽容器（PageBlockSlot）
- * 挂载于详情页或工作台内容流，自动收集该页面注册的扩展卡片，执行流水线拓扑排序并纵向堆叠渲染
- */
 export function PageBlockSlot({
   pageId,
   slotId,
@@ -44,10 +40,8 @@ export function PageBlockSlot({
   const storePermissions = useAuthStore((s) => s.permissions);
   const permissions = propPermissions || storePermissions;
 
-  // 从扩展中心获取目标 pageId 的所有卡片区块项
   const rawPageBlocks = usePageBlocks(targetPageId);
 
-  // 格式化为流水线标准项 (blockId/id -> id, targetBlockId/targetId -> targetId)
   const normalizedDefaults: PipelineSlotItem[] = useMemo(() => {
     return defaultBlocks.map((d: any) => ({
       id: d.blockId || d.id,
@@ -68,7 +62,6 @@ export function PageBlockSlot({
     }));
   }, [rawPageBlocks]);
 
-  // 运行流水线拓扑排序与降级引擎
   const sortedBlocks = useMemo(() => {
     return resolveSlotPipeline(normalizedDefaults, normalizedExtensions, {
       permissions,

@@ -2231,7 +2231,7 @@ console.log('--- Testing PlatformSettingsController & SettingsService Edge Branc
         createPlatStep++;
         if (createPlatStep === 1) return []; // slug does not exist
         if (createPlatStep === 2) return [{ id: 'role_admin' }]; // admin role exists
-        if (createPlatStep === 3) return [{ id: 'acc_single', displayName: '' }]; // account with empty displayName triggers '管理员' (L668)
+        if (createPlatStep === 3) return [{ id: 'acc_single', displayName: '' }];
         return []; // membership does not exist -> triggers insert membership
       },
       insert: (t, v) => [{ id: 't_single_adm', ...v }],

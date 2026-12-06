@@ -51,10 +51,8 @@ export const MessageCenterPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [pageError, setPageError] = useState<string | null>(null);
 
-  // 详情查看抽屉
   const [detailMessage, setDetailMessage] = useState<MessageMeta | null>(null);
 
-  // 发送消息弹窗
   const [sendModalOpen, setSendModalOpen] = useState(false);
   const [sendCategory, setSendCategory] = useState<'announcement' | 'notification' | 'todo'>('notification');
   const [sendType, setSendType] = useState('system_notice');
@@ -100,7 +98,6 @@ export const MessageCenterPage: React.FC = () => {
     fetchMessages();
   }, [fetchMessages]);
 
-  // 监听跨组件未读变更广播（如顶栏 NotificationBell 触发），静默对账
   useEffect(() => {
     const handleLocalUnreadChanged = () => {
       fetchMessages(true);
@@ -111,7 +108,6 @@ export const MessageCenterPage: React.FC = () => {
     };
   }, [fetchMessages]);
 
-  // 订阅平台微内核实时通信事件与全状态对账生命周期（实时刷新列表）
   useRealtimeTopic('message:new', () => {
     fetchMessages(true);
   });
@@ -131,23 +127,18 @@ export const MessageCenterPage: React.FC = () => {
     fetchMessages(true);
   });
 
-  // 单条标记为已读（乐观更新当前列表 + 顶栏 Badge 即时联动）
   const handleMarkRead = useCallback(async (msg: MessageMeta, e?: React.MouseEvent) => {
     e?.stopPropagation();
 
-    // 1. 前端立即乐观更新状态
     setItems((prev) =>
       prev.map((item) => (item.id === msg.id ? { ...item, isRead: true } : item))
     );
     setDetailMessage((prev) => (prev?.id === msg.id ? { ...prev, isRead: true } : prev));
 
-    // 2. 触发全局事件广播（顶栏铃铛实时 -1）
     notifyUnreadChanged();
 
-    // 3. 异步请求服务端
     try {
       await apiPost(`/message/my/${msg.id}/read`, {});
-      // 静默重新同步对账
       fetchMessages(true);
     } catch (err: any) {
       setPageError(err?.message ?? t('ui:messagePlugin.errMarkRead', '标记已读失败'));
@@ -155,20 +146,16 @@ export const MessageCenterPage: React.FC = () => {
     }
   }, [fetchMessages, t]);
 
-  // 打开详情抽屉（若未读则自动触发标记为已读）
   const openDetail = useCallback(async (msg: MessageMeta) => {
     const isUnread = !msg.isRead && activeTab !== 'archive';
     const updatedMsg = isUnread ? { ...msg, isRead: true } : msg;
     setDetailMessage(updatedMsg);
 
     if (isUnread) {
-      // 1. 立即乐观更新列表中的状态与抽屉状态
       setItems((prev) =>
         prev.map((item) => (item.id === msg.id ? { ...item, isRead: true } : item))
       );
-      // 2. 触发全局事件通知顶栏铃铛即时减计数
       notifyUnreadChanged();
-      // 3. 异步向远端提交已读标记
       try {
         await apiPost(`/message/my/${msg.id}/read`, {});
       } catch (err: any) {
@@ -177,7 +164,6 @@ export const MessageCenterPage: React.FC = () => {
     }
   }, [activeTab]);
 
-  // 全部标为已读（乐观清空未读）
   const handleMarkAllRead = useCallback(async () => {
     setItems((prev) => prev.map((item) => ({ ...item, isRead: true })));
     setDetailMessage((prev) => (prev ? { ...prev, isRead: true } : null));
@@ -229,7 +215,6 @@ export const MessageCenterPage: React.FC = () => {
     }
   };
 
-  // 若 URL 中携带 ?id=xxx 参数，自动弹出详情并标记为已读
   useEffect(() => {
     if (typeof window === 'undefined' || detailMessage) return;
     const urlParams = new URLSearchParams(window.location.search);

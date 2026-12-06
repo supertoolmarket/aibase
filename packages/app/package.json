@@ -1,7 +1,7 @@
 {
   "name": "@stm/admin-app",
   "version": "0.1.0",
-  "description": "Admin 2.0 极简薄宿主：配置驱动一键启动服务与应用分发",
+  "description": "AIBase reference host application (NestJS API + React SPA)",
   "private": true,
   "type": "module",
   "scripts": {

@@ -115,7 +115,6 @@ export function ResultBadge({ result }: { result: string | null }) {
   );
 }
 
-/** 归一化当前 i18next 语言码为 MultiLangInput 支持的语种。 */
 export function normalizeUiLang(lang?: string): LangCode {
   const lower = (lang || '').toLowerCase();
   if (lower.startsWith('en')) return 'en';
@@ -123,7 +122,6 @@ export function normalizeUiLang(lang?: string): LangCode {
   return 'zh';
 }
 
-/** 解析结构化多语言备注 JSON；纯文本或非法 JSON 返回 null。 */
 export function parseStructuredRemark(remark?: string | null): MultiLangValue | null {
   const raw = remark?.trim();
   if (!raw || !raw.startsWith('{')) return null;
@@ -149,7 +147,6 @@ export function parseStructuredRemark(remark?: string | null): MultiLangValue | 
   }
 }
 
-/** 将 MultiLangValue 序列化为备注存储字符串：含多语译文时存 JSON，否则存纯文本。 */
 export function serializeRemarkValue(val: MultiLangValue): string {
   const fallback = val.default.trim();
   const i18nMap = toI18nName(val);
@@ -184,7 +181,6 @@ export function TaskCenterPage() {
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
 
-  // 编辑频率对话框
   const [editing, setEditing] = useState<TaskDefinition | null>(null);
   const [editCron, setEditCron] = useState('');
   const [editRemark, setEditRemark] = useState<MultiLangValue>(EMPTY_MULTI_LANG_VALUE);
@@ -192,7 +188,6 @@ export function TaskCenterPage() {
   const [editError, setEditError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  // 死信重投
   const [reprocessingId, setReprocessingId] = useState<string | null>(null);
   const [monitorError, setMonitorError] = useState<string | null>(null);
 
@@ -223,7 +218,6 @@ export function TaskCenterPage() {
     }
   }, []);
 
-  // 挂载加载一次 + 后台静默轮询（3s），让「处理中」实时状态与上次结果自动刷新
   useEffect(() => {
     void load();
     const timer = setInterval(() => {
@@ -232,7 +226,6 @@ export function TaskCenterPage() {
     return () => clearInterval(timer);
   }, [load]);
 
-  // 当前正在执行的平台任务 handler 类型集合（来自调度器运行中 job）
   const runningTypes = new Set((monitor?.running ?? []).map((j) => j.handlerType));
 
   const toggleEnabled = async (def: TaskDefinition, enabled: boolean) => {
@@ -331,7 +324,6 @@ export function TaskCenterPage() {
       await load(true);
     } catch (e) {
       const msg = errMsg(e);
-      // 弹窗表单报错展示：在弹窗内部以 Alert 警示条展示，严禁仅依靠屏幕边缘 Toast (Rule 4)
       setEditError(msg);
       toast.error(msg);
     } finally {

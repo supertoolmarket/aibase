@@ -28,7 +28,6 @@ describe('M4-05 前端菜单布局融合与路由拦截', () => {
         { menuCode: 'system_roles', parentCode: 'system', groupCode: null, sortOrder: 10, disabled: false },
         { menuCode: 'system_members', parentCode: 'system', groupCode: null, sortOrder: 20, disabled: false },
         { menuCode: 'system_sessions', parentCode: 'system', groupCode: null, sortOrder: 30, disabled: true },
-        // 已禁用插件的历史覆盖行应被忽略不报错
         { menuCode: 'plugin_removed_item', parentCode: 'system', groupCode: null, sortOrder: 40, disabled: false },
       ],
       disabledCodes: ['system_sessions'],

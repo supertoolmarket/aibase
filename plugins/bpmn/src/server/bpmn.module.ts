@@ -138,11 +138,6 @@ interface BpmnInternalConfig {
   options?: AdminBpmnModuleOptions;
 }
 
-/**
- * 模块内部专用受控调度运行时：
- * 每个 AdminBpmnModule 实例持有独立运行时闭包，彻底隔离多容器实例，
- * 并在引擎构造期即完成向 EngineJobGateway 注入，确保 Scheduler、Executor 与事务绑定恒定指向同一物理存储。
- */
 class BpmnPrivateRuntime {
   #schedulerPool: pg.Pool | null = null;
   #ownsSchedulerPool = false;
@@ -729,8 +724,6 @@ export class AdminBpmnModule implements OnModuleInit, OnModuleDestroy {
   onModuleInit() {
     const tablePrefix = this.runtime?.tablePrefix || this.internalConfig?.options?.pgTablePrefix || BPMN_SCHEDULER_PREFIX;
 
-    // 1. 若底层装配了 JobSchedulerService，注册 JobExecutionObserver
-    // 覆盖整个作业生命周期（业务执行 + 状态终局迁移 + 事务参与者审计轨迹，同一物理连接与事务提交，保留人工与后台身份分流）
     if (this.jobScheduler && this.tenantContextService) {
       this.jobScheduler.addObserver({
         observe: async (job, next) => {
@@ -753,10 +746,8 @@ export class AdminBpmnModule implements OnModuleInit, OnModuleDestroy {
       });
     }
 
-    // 2. 同时在 BpmnJobHandlerRegistrar 挂接 scopeWrapper（兼容直接调用 Handler.execute 的单元测试或调试场景）
     if (this.jobRegistrar && this.tenantContextService) {
       this.jobRegistrar.setScopeWrapper(async (ctx, next) => {
-        // 如果当前外层已有处于活动状态的安全上下文，说明已被 Observer 包裹，直接复用
         if (this.tenantContextService?.hasActiveTransaction()) {
           return next();
         }
@@ -805,7 +796,6 @@ export class AdminBpmnModule implements OnModuleInit, OnModuleDestroy {
         {
           provide: BPMN_PRIVATE_RUNTIME,
           useFactory: (internalConfig?: BpmnInternalConfig) => {
-            // 容器实例级私有运行时工厂：每个 Nest 容器实例化该 Provider 时创建独立私有运行时实例
             return new BpmnPrivateRuntime(rawOptions ?? internalConfig?.options);
           },
           inject: [{ token: BPMN_INTERNAL_CONFIG, optional: true }],

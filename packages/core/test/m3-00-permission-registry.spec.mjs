@@ -25,7 +25,6 @@ let passedCount = 0;
 
 try {
   // -----------------------------------------------------------------------------
-  // TC-PERM-01：微内核内置基础权限目录预加载
   // -----------------------------------------------------------------------------
   console.log('[TC-PERM-01] 正在测试微内核内置基础权限目录预加载...');
   const registry = new PermissionRegistry();
@@ -46,7 +45,6 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-PERM-02：插件权限动态注册与同名冲突去重
   // -----------------------------------------------------------------------------
   console.log('\n[TC-PERM-02] 正在测试插件权限动态注册与同名冲突去重...');
   registry.register('sample', '样板模块', [
@@ -54,7 +52,6 @@ try {
   ]);
   assert.equal(registry.has('sample:record:view'), true, '权限点已成功注册');
 
-  // 第二次注册同名权限编码（不同名称，验证以先注册者为准保持去重稳定）
   registry.register('sample_conflict', '冲突模块', [
     { code: 'sample:record:view', name: '重复注册冲突名称' },
   ]);
@@ -65,7 +62,6 @@ try {
   const viewPerm = sampleMod.permissions.find((p) => p.code === 'sample:record:view');
   assert.equal(viewPerm?.name, '查看样板记录', '先注册者名称未被篡改覆盖');
 
-  // 冲突模块中不应存在重复编码项
   const conflictMod = updatedTree.find((m) => m.module === 'sample_conflict');
   const dupInConflict = conflictMod?.permissions.some((p) => p.code === 'sample:record:view');
   assert.equal(dupInConflict || false, false, '重复编码未在冲突模块中重复生成');
@@ -73,7 +69,6 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-PERM-03：父节点缺失时的容错挂载
   // -----------------------------------------------------------------------------
   console.log('\n[TC-PERM-03] 正在测试父节点缺失时的容错挂载...');
   registry.register('sample', '样板模块', [
@@ -89,17 +84,14 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-PERM-04：现有角色授权接口统一消费 Registry
   // -----------------------------------------------------------------------------
   console.log('\n[TC-PERM-04] 正在测试现有角色授权接口统一消费 Registry...');
   const testRegistry = new PermissionRegistry();
   const rolesServiceWithRegistry = new RolesService(db, permissionService, testRegistry);
 
-  // 1. 纯净内核状态下的角色树
   const initialTree = rolesServiceWithRegistry.getPermissionsTree();
   assert.equal(initialTree.some((m) => m.module === 'sample'), false, '未启用插件时树中无 sample 模块');
 
-  // 2. 启用样板插件动态注册权限点
   testRegistry.register('sample', '样板演示', [
     { code: 'sample:record:view', name: '查看样板记录' },
     { code: 'sample:record:edit', name: '编辑样板记录' },
@@ -109,7 +101,6 @@ try {
   assert.ok(dynamicSample, 'RolesService.getPermissionsTree() 动态长出样板模块分类');
   assert.equal(dynamicSample.permissions.length, 2, '动态挂载了 2 个样板权限点');
 
-  // 3. 停用插件注销后该分类自动消失
   testRegistry.unregisterModule('sample');
   const prunedTree = rolesServiceWithRegistry.getPermissionsTree();
   assert.equal(prunedTree.some((m) => m.module === 'sample'), false, '停用插件注销后该分类自动消失');

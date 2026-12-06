@@ -61,7 +61,6 @@ export function isFrontendExtensionConfig(obj: any): boolean {
 
 export function resolveFrontendExtension(exp: any, declName: string): AdminFrontendPlugin | null {
   if (!exp) return null;
-  // 1. 若导出的本身就是标准 AdminFrontendPlugin（含 extension 属性）
   if (exp.extension !== undefined) {
     return {
       name: exp.name || declName,
@@ -71,7 +70,6 @@ export function resolveFrontendExtension(exp: any, declName: string): AdminFront
       extension: exp.extension,
     };
   }
-  // 2. 若导出的是扩展配置数组 AdminDashboardExtensionConfig[] (如 demoExtensions.tsx)
   if (Array.isArray(exp) && (exp.length === 0 || exp.some((item) => isFrontendExtensionConfig(item)))) {
     return {
       name: declName,
@@ -79,7 +77,6 @@ export function resolveFrontendExtension(exp: any, declName: string): AdminFront
       extension: exp,
     };
   }
-  // 3. 若导出的是单个扩展配置对象 AdminDashboardExtensionConfig (含 actionBarItems / pageBlocks / dataTables 等合法插槽)
   if (isFrontendExtensionConfig(exp)) {
     return {
       name: exp.name || declName,
@@ -93,11 +90,7 @@ export function resolveFrontendExtension(exp: any, declName: string): AdminFront
 }
 
 export class PluginBootstrapper {
-  /**
-   * 拓扑排序与依赖合法性校验（Kahn 算法）
-   */
   public static sortPlugins(plugins: AdminBackendPlugin[]): AdminBackendPlugin[] {
-    // 1. 唯一名称冲突检测
     const seenNames = new Set<string>();
     for (const p of plugins) {
       if (seenNames.has(p.name)) {
@@ -111,7 +104,6 @@ export class PluginBootstrapper {
       pluginMap.set(p.name, p);
     }
 
-    // 2. 必需依赖检测
     for (const p of plugins) {
       const required = p.dependencies?.required || [];
       for (const req of required) {
@@ -121,8 +113,6 @@ export class PluginBootstrapper {
       }
     }
 
-    // 3. 构建有向图与入度表（Kahn 算法）
-    // 边：req -> p （表示 req 必须先于 p 初始化）
     const inDegree = new Map<string, number>();
     const adjList = new Map<string, string[]>();
 
@@ -143,7 +133,6 @@ export class PluginBootstrapper {
       }
     }
 
-    // 队列：所有入度为 0 的节点
     const queue: string[] = [];
     for (const [name, deg] of inDegree.entries()) {
       if (deg === 0) {
@@ -166,7 +155,6 @@ export class PluginBootstrapper {
       }
     }
 
-    // 4. 成环检测
     if (sortedNames.length !== plugins.length) {
       const cycleNodes = plugins.filter((p) => inDegree.get(p.name)! > 0).map((p) => p.name);
       throw new CircularDependencyError(`检测到插件依赖循环成环: ${cycleNodes.join(' -> ')} -> ${cycleNodes[0]}`);
@@ -175,9 +163,6 @@ export class PluginBootstrapper {
     return sortedNames.map((name) => pluginMap.get(name)!);
   }
 
-  /**
-   * 全栈插件一致性静态校验（单侧配置强阻断，在特权安装前发生，零 DDL 执行）
-   */
   public static validateFullstackConsistency(
     backendPlugins: AdminBackendPlugin[] = [],
     frontendPlugins: AdminFrontendPlugin[] = [],
@@ -189,14 +174,12 @@ export class PluginBootstrapper {
       frontendPlugins.filter((p) => p.kind === 'fullstack').map((p) => p.name),
     );
 
-    // 检查前端有而后端无
     for (const feName of frontendFullstack) {
       if (!backendFullstack.has(feName)) {
         throw new ConfigurationError(`全栈插件 ${feName} 未同时配置前后端组件: 缺少后端模块`);
       }
     }
 
-    // 检查后端有而前端无
     for (const beName of backendFullstack) {
       if (!frontendFullstack.has(beName)) {
         throw new ConfigurationError(`全栈插件 ${beName} 未同时配置前后端组件: 缺少前端组件`);
@@ -204,9 +187,6 @@ export class PluginBootstrapper {
     }
   }
 
-  /**
-   * 动态装配宿主 NestJS AppModule
-   */
   public static createAppModule(
     backendPlugins: AdminBackendPlugin[] = [],
     frontendPlugins: AdminFrontendPlugin[] = [],
@@ -216,13 +196,10 @@ export class PluginBootstrapper {
       providers?: any[];
     },
   ): Type<any> {
-    // 1. 全栈一致性校验（失败直接抛出 ConfigurationError，不执行任何安装）
     this.validateFullstackConsistency(backendPlugins, frontendPlugins);
 
-    // 2. 依赖拓扑排序与循环检测
     const sortedPlugins = this.sortPlugins(backendPlugins);
 
-    // 3. 为当前应用创建独立的扩展服务与权限中心实例（杜绝跨应用与测试生命周期共享污染）
     const appPermissionRegistry = new PermissionRegistry();
     const appExtensionService = new PluginExtensionService();
     appExtensionService.setPlugins(sortedPlugins);
@@ -235,7 +212,6 @@ export class PluginBootstrapper {
       }
     }
 
-    // 4. 收集各插件的动态模块、控制器与提供者
     const dynamicImports: any[] = [
       DatabaseModule,
       RealtimeModule,
@@ -304,9 +280,6 @@ export class PluginBootstrapper {
     return resolveFrontendExtension(exp, targetName);
   }
 
-  /**
-   * 消费 admin.config.ts 配置文件加载全栈插件
-   */
   public static async resolvePluginsFromConfig(
     configOrPath?: string | { plugins?: any[] },
   ): Promise<{ backendPlugins: AdminBackendPlugin[]; frontendPlugins: AdminFrontendPlugin[] }> {
@@ -369,12 +342,10 @@ export class PluginBootstrapper {
         const exp = this.extractRawConfig(mod);
         const declBaseName = path.basename(decl, path.extname(decl));
 
-        // 依据真实契约结构精确解析前后端插件
         const b = this.extractBackendPlugin(mod, exp);
         const targetFrontendName = b?.name || declBaseName;
         const f = this.extractFrontendPlugin(mod, exp, targetFrontendName);
 
-        // 如果后端插件声明了 kind === 'fullstack'，且前端插件也是该插件导出的，确保前端插件的 name 与 kind 保持 fullstack 一致
         if (b && b.kind === 'fullstack' && f && (!f.kind || f.kind === 'client-only')) {
           f.name = b.name;
           f.kind = 'fullstack';
@@ -414,9 +385,6 @@ export class PluginBootstrapper {
     return { backendPlugins, frontendPlugins };
   }
 
-  /**
-   * 特权安装全部已启用插件的 Schema 与调度权威 7 表结构
-   */
   public static async installPluginsSchema(
     pool: pg.Pool,
     backendPlugins: AdminBackendPlugin[] = [],
@@ -426,10 +394,8 @@ export class PluginBootstrapper {
     this.validateFullstackConsistency(backendPlugins, frontendPlugins);
     const sortedPlugins = this.sortPlugins(backendPlugins);
 
-    // 1. 特权部署调度权威 7 表及版本初始化，向受限运行账号赋权
     await JobReconciliationService.installAuthoritativeSchema(pool, options);
 
-    // 2. 特权部署各插件声明的 Schema、表结构、RLS 策略与受限账号赋权
     for (const plugin of sortedPlugins) {
       if (plugin.schemaSql) {
         await PluginSchemaInstaller.installPluginSchema(pool, {

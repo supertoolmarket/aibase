@@ -21,7 +21,7 @@
   }
 }
 
-/* 侧边栏极细柔和滚动条（消除粗黑原生滚动条，悬停微显） */
+/* Subtle thin sidebar scrollbar (visible on hover) */
 .admin-sidebar-scroll {
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;

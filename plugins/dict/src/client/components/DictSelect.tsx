@@ -1,7 +1,3 @@
-/**
- * DictSelect.tsx — 通用字典下拉选择器原语组件
- * 支持自动匹配多语言、单默认项自动回填、默认项停用兜底与占位符提示
- */
 
 import React, { useEffect, useRef } from 'react';
 import type { i18n as hostI18n } from '@stm/admin-ui';
@@ -35,7 +31,6 @@ export const DictSelect: React.FC<DictSelectProps> = ({
   const { items, loading, defaultItem, getLabel } = useDict(typeCode, { locale, tenantId, i18n });
   const hasAutoSelectedRef = useRef<boolean>(false);
 
-  // 默认项自动回填契约：当尚未选择值且存在有效启用默认项时，自动选中该默认值
   useEffect(() => {
     if (value === undefined && defaultItem && onChange && !hasAutoSelectedRef.current) {
       hasAutoSelectedRef.current = true;

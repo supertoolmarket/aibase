@@ -3,10 +3,6 @@ import { Public } from './public.decorator.js';
 import { SetupService } from './setup.service.js';
 import { DbConfigDto, SetupDto } from './dto/setup.dto.js';
 
-/**
- * 首次安装向导公开接口（全部标 @Public() 供冷启动空库访问；
- * test-db / init-db / POST /setup 在系统初始化完成后永久锁死返回 403）。
- */
 @Controller('setup')
 export class SetupController {
   constructor(private readonly setup: SetupService) {}

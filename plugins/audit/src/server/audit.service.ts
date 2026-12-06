@@ -61,9 +61,6 @@ export class AuditService {
     @Optional() private readonly tenantContextService?: TenantContextService,
   ) {}
 
-  /**
-   * 在受控租户安全上下文事务内执行数据库操作（满足 PostgreSQL RLS 校验）
-   */
   async withTenantContext<T>(
     tenantId: string,
     fn: (client: pg.PoolClient) => Promise<T>,
@@ -97,9 +94,6 @@ export class AuditService {
     }
   }
 
-  /**
-   * 异步追加一条审计日志（受控写入，绝不阻断业务事务）
-   */
   async record(input: AuditRecordInput): Promise<any> {
     try {
       const sanitizedDetail = input.detail ? sanitizeForAudit(input.detail) : null;
@@ -133,9 +127,6 @@ export class AuditService {
     }
   }
 
-  /**
-   * 纪元原子结转（截断归档当前活跃纪元，锚定终态哈希并开启新纪元）
-   */
   async rolloverEpoch(tenantId: string, reason: string = 'manual_rollover'): Promise<any> {
     const res = await this.pool.query(
       `SELECT fn_admin_audit_rollover_epoch($1, $2) AS result`,
@@ -144,9 +135,6 @@ export class AuditService {
     return res.rows[0]?.result;
   }
 
-  /**
-   * 分页多维查询审计日志
-   */
   async list(options: AuditQueryOptions): Promise<{ items: any[]; total: number }> {
     const page = Math.max(1, Number(options.page) || 1);
     const pageSize = Math.max(1, Math.min(100, Number(options.pageSize) || 20));
@@ -223,9 +211,6 @@ export class AuditService {
     );
   }
 
-  /**
-   * 根据 ID 查询审计日志详情
-   */
   async getById(tenantId: string, id: string): Promise<any> {
     return this.withTenantContext(
       tenantId,
@@ -249,9 +234,6 @@ export class AuditService {
     );
   }
 
-  /**
-   * 获取工作台合规审计概览（今日事件总数、今日异常数、最近 5 条动态）
-   */
   async getSummary(tenantId: string): Promise<{
     todayCount: number;
     failureCount: number;
@@ -288,9 +270,6 @@ export class AuditService {
     );
   }
 
-  /**
-   * 导出审计日志为 CSV (大容量有界导出，强制严格 90 天阈值)
-   */
   async exportCsv(options: AuditExportOptions): Promise<string> {
     if (!options.from || !options.to) {
       throw new BusinessException('AUDIT_EXPORT_RANGE_REQUIRED', '导出审计报表必须明确指定起止时间 (from 与 to)');
@@ -381,9 +360,6 @@ export class AuditService {
     );
   }
 
-  /**
-   * 全生命周期哈希链在线自检（在 REPEATABLE READ 一致性快照下覆盖所有纪元与存证）
-   */
   async verifyChain(tenantId: string): Promise<{
     intact: boolean;
     totalVerified: number;
@@ -416,7 +392,6 @@ export class AuditService {
             activeEpochId = ep.id;
           }
 
-          // 跨纪元元哈希连贯性检查
           if (prevTerminalHash && ep.genesis_hash !== prevTerminalHash) {
             return {
               intact: false,
@@ -428,7 +403,6 @@ export class AuditService {
           }
 
           if (ep.status === 'purged') {
-            // 已清理纪元：校验存证摘要完整性
             if (!ep.archived_digest || !ep.archived_digest.terminalHash) {
               return {
                 intact: false,
@@ -439,7 +413,6 @@ export class AuditService {
               };
             }
 
-            // 严格核对存证摘要终态哈希与纪元权威终态
             const epochTerminal = ep.terminal_hash || ep.latest_hash;
             if (ep.archived_digest.terminalHash !== epochTerminal) {
               return {
@@ -451,7 +424,6 @@ export class AuditService {
               };
             }
 
-            // 校验已清理纪元中豁免保留的永久维护记录 (is_break_glass = true)
             const bgLogsRes = await client.query(
               `SELECT id, chain_seq, chain_hash, prev_hash, tenant_id, event_id, actor_account_id, actor_member_id, action, audit_type, target_table, target_id, result, actor_ip, actor_user_agent, session_id, request_id, is_break_glass, error_message, detail::text AS detail_text
                FROM admin_audit_logs
@@ -471,7 +443,6 @@ export class AuditService {
               };
             }
 
-            // 强制核对永久日志内容存证根 (breakGlassDigest)：所有 purged 纪元必须包含合法 64 字节 SHA256 存证根
             if (
               !ep.archived_digest ||
               typeof ep.archived_digest.breakGlassDigest !== 'string' ||
@@ -500,7 +471,6 @@ export class AuditService {
               };
             }
 
-            // 逐行核对保留的永久记录哈希
             for (const bgRow of bgLogsRes.rows) {
               const expectedHash = computeChainHash(ep.id, bgRow.chain_seq, bgRow.prev_hash, bgRow);
               if (bgRow.chain_hash !== expectedHash) {
@@ -519,7 +489,6 @@ export class AuditService {
             continue;
           }
 
-          // active 或 archived 纪元：读取全部日志按序号正序逐行校验
           const logsRes = await client.query(
             `SELECT id, chain_seq, chain_hash, prev_hash, tenant_id, event_id, actor_account_id, actor_member_id, action, audit_type, target_table, target_id, result, actor_ip, actor_user_agent, session_id, request_id, is_break_glass, error_message, detail::text AS detail_text
              FROM admin_audit_logs
@@ -563,9 +532,6 @@ export class AuditService {
     );
   }
 
-  /**
-   * 获取当前租户前台保留策略规则
-   */
   async getRetentionRule(tenantId: string): Promise<any> {
     return this.withTenantContext(
       tenantId,
@@ -576,9 +542,6 @@ export class AuditService {
     );
   }
 
-  /**
-   * 更新当前租户私有保留策略规则 (合规硬阈值不得小于 7 天，未实现外部归档前严禁指定 archive)
-   */
   async updateRetentionRule(
     tenantId: string,
     retentionDays: number,
@@ -610,9 +573,6 @@ export class AuditService {
     );
   }
 
-  /**
-   * 平台作业专用：执行全量租户超期纪元清理 (必须全程使用调度专用连接池)
-   */
   async cleanupTenantEpochs(targetTenantId?: string): Promise<{ totalPurgedEpochs: number; details: any[] }> {
     if (!this.schedulerPool) {
       throw new BusinessException('SCHEDULER_POOL_NOT_CONFIGURED', '缺少专用作业调度连接池 AUDIT_SCHEDULER_DATABASE_POOL 配置');
@@ -633,7 +593,6 @@ export class AuditService {
 
       for (const t of tenants) {
         try {
-          // 执行超期清理（存储函数内已包含活跃纪元合规自动原子结转与超期物理清退）
           const res = await client.query('SELECT fn_admin_audit_cleanup_epoch($1) AS result', [t]);
           const result = res.rows[0]?.result;
           if (result) {

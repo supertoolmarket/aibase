@@ -23,9 +23,6 @@ import { AuditService } from './audit.service.js';
 export class AuditController {
   constructor(private readonly auditService: AuditService) {}
 
-  /**
-   * 分页查询审计日志
-   */
   @Get('logs')
   @RequirePermissions('audit:log:view')
   async listLogs(
@@ -54,27 +51,18 @@ export class AuditController {
     });
   }
 
-  /**
-   * 获取工作台合规审计概览（今日事件总数、今日异常数、最近 5 条动态）
-   */
   @Get('summary')
   @RequirePermissions('audit:log:view')
   async getSummary(@CurrentUser() user: any) {
     return this.auditService.getSummary(user?.tenantId || '');
   }
 
-  /**
-   * 查看指定审计日志详情
-   */
   @Get('logs/:id')
   @RequirePermissions('audit:log:view')
   async getLogDetail(@CurrentUser() user: any, @Param('id') id: string) {
     return this.auditService.getById(user?.tenantId || '', id);
   }
 
-  /**
-   * 导出审计日志 CSV 报表（同时兼容 Query 与 POST Body 筛选参数）
-   */
   @Post('logs/export')
   @RequirePermissions('audit:log:export')
   async exportLogs(
@@ -106,27 +94,18 @@ export class AuditController {
     return res.status(200).send(csv);
   }
 
-  /**
-   * 全生命周期防篡改哈希链在线自检
-   */
   @Post('chain/verify')
   @RequirePermissions('audit:log:view')
   async verifyChain(@CurrentUser() user: any) {
     return this.auditService.verifyChain(user?.tenantId || '');
   }
 
-  /**
-   * 获取当前租户生效的保留规则
-   */
   @Get('retention/rules')
   @RequirePermissions('audit:retention:manage')
   async getRetentionRules(@CurrentUser() user: any) {
     return this.auditService.getRetentionRule(user?.tenantId || '');
   }
 
-  /**
-   * 更新当前租户私有保留规则
-   */
   @Put('retention/rules')
   @RequirePermissions('audit:retention:manage')
   async updateRetentionRules(

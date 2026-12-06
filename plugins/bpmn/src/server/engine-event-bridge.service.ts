@@ -31,10 +31,6 @@ export class EngineEventBridgeService implements OnModuleInit, OnModuleDestroy {
   onModuleInit(): void {
     if (!this.bus) return;
 
-    // 订阅 EngineEventBus：
-    // APPROVAL_TODO_CHANGED 与 APPROVAL_CC_CHANGED 是在引擎业务事务提交后（runAfterCommit）由外层派发，
-    // 派发点已无活动事务命令上下文，必须指定 transactionPhase: 'IMMEDIATE'（立即在提交后回调中同步执行），
-    // 严禁指定 'COMMITTED'（否则将被 EventBus 判定脱节无命令上下文而丢弃）。
     this.handle = this.bus.on(
       {
         id: 'admin2-bpmn-event-bridge',
@@ -54,7 +50,6 @@ export class EngineEventBridgeService implements OnModuleInit, OnModuleDestroy {
     const tenantId = event.tenantId || '';
     if (!tenantId) return;
 
-    // 1. 触发本地通知器发送站内信（完整透传 taskTargets 以携带权威 taskId）
     if (this.notifier) {
       if (event.type === 'APPROVAL_TODO_CHANGED' && typeof this.notifier.onTodoChanged === 'function') {
         await this.notifier.onTodoChanged({
@@ -75,7 +70,6 @@ export class EngineEventBridgeService implements OnModuleInit, OnModuleDestroy {
       }
     }
 
-    // 2. 收集全部涉及的收件成员 ID，向微内核 SSE 定向推流（按有效主体另建独立短事务）
     const recipientSet = new Set<string>(event.recipients ?? []);
     for (const target of event.taskTargets ?? []) {
       for (const r of target.recipients ?? []) {
@@ -92,7 +86,6 @@ export class EngineEventBridgeService implements OnModuleInit, OnModuleDestroy {
     if (!this.realtimeBus || !this.memberQueryService || recipientMemberIds.length === 0 || !tenantId) return;
 
     try {
-      // 提交后阶段不复用已结束的引擎事务，由 MemberQueryService 按当前有效主体开启独立受控短事务查询
       const accountIds = await this.memberQueryService.resolveAccountIdsByMemberIds(
         recipientMemberIds,
         tenantId,
@@ -100,7 +93,6 @@ export class EngineEventBridgeService implements OnModuleInit, OnModuleDestroy {
 
       for (const accountId of accountIds) {
         if (!accountId) continue;
-        // 严格遵循平台 RealtimeEvent 契约，瘦事件体积 < 1024 字节，不含敏感业务信息
         if (typeof (this.realtimeBus as any).publish === 'function') {
           await this.realtimeBus.publish({
             id: randomUUID(),

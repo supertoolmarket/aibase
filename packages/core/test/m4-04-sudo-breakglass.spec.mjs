@@ -246,7 +246,6 @@ describe('M4-04 Sudo 提权与 Break-Glass 审计闭环', () => {
       assert.equal(launchedInput.targetTenantId, 'tnt_demo');
       assert.equal(db.inserts[0].status, 'pending');
 
-      // 重复申请拦截
       const dbDup = makeMockDb([
         [],
         [{ settings: { advancedSecurity: { sudoApprovalRequired: true } } }],
@@ -344,7 +343,6 @@ describe('M4-04 Sudo 提权与 Break-Glass 审计闭环', () => {
       assert.equal(decided.sudoSessionId, 'sudo_peer_1');
       assert.equal(dbPeer.updates[0].decidedBy, 'acct_op_b');
 
-      // 带 approvalInstId 的流程托管申请单禁止通过内核互审接口旁路审批 (409)
       const bpmManagedReq = { ...pendingReq, id: 'sudoq_bpm', approvalInstId: 'pi_sudo_99' };
       const dbBpm = makeMockDb([[bpmManagedReq]]);
       const svcBpm = new SudoService(dbBpm, makeCompliance());
@@ -395,7 +393,6 @@ describe('M4-04 Sudo 提权与 Break-Glass 审计闭环', () => {
       assert.equal(sentMessages.length, 1);
       assert.deepEqual(sentMessages[0].recipients, [{ userId: 'mem_demo_admin' }]);
 
-      // 系统租户不通知
       const sentSys = [];
       const spiSys = new KernelSpiRegistry();
       spiSys.registerMessageChannel({
@@ -604,7 +601,6 @@ describe('M4-04 Sudo 提权与 Break-Glass 审计闭环', () => {
       assert.equal(breakGlassAudits[1].isBreakGlass, true);
       assert.equal(breakGlassAudits[1].status, 'SUCCESS');
 
-      // 异常请求必须记为 FAILURE 并透传 errorMessage
       const { ctx: errCtx } = makeExecCtx({
         user: { accountId: 'acct_op_a', tenantId: 'tnt_demo', isPlatformOperator: true, permissions: ['*'] },
         method: 'POST',
@@ -620,7 +616,6 @@ describe('M4-04 Sudo 提权与 Break-Glass 审计闭环', () => {
       assert.equal(breakGlassAudits[2].errorMessage, 'boom-500');
       assert.equal(breakGlassAudits[2].isBreakGlass, true);
 
-      // 高频轮询/握手/只读自查接口不得产生 Break-Glass 审计噪音；同请求重复拦截只记一条
       for (const noiseCall of [
         { method: 'GET', url: '/api/message/unread-count' },
         { method: 'GET', url: '/api/bpmn/badges' },
@@ -694,7 +689,6 @@ describe('M4-04 Sudo 提权与 Break-Glass 审计闭环', () => {
         };
       };
 
-      // 1) 原生就是该租户超管（tenantIsSuperAdmin: true）：全部接口直接放行，无需 Sudo
       for (const call of [
         { method: 'GET', url: '/api/members', reqPerms: { permissions: ['sys:member:list'], mode: 'any' } },
         { method: 'PUT', url: '/api/tenants/current/settings', reqPerms: { permissions: ['sys:tenant:manage'], mode: 'any' } },
@@ -717,7 +711,6 @@ describe('M4-04 Sudo 提权与 Break-Glass 审计闭环', () => {
         assert.equal(req.sudoSession, undefined);
       }
 
-      // 2) 在该租户仅持有部分原生权限（如 sys:member:list / ai:provider:view / bpmn:task:apply）
       const partialOperator = {
         accountId: 'acct_hr_op',
         tenantId: 'tnt_demo',
@@ -735,7 +728,6 @@ describe('M4-04 Sudo 提权与 Break-Glass 审计闭环', () => {
         assert.equal(await guard.canActivate(ctx), true);
       }
 
-      // 越出本租户原生权限范围（依赖平台运营身份访问 sys:role:list / ai:audit:view / bpmn:process:monitor / tenants/current/settings）必须要求 Sudo
       for (const blockedCall of [
         { method: 'GET', url: '/api/roles', reqPerms: { permissions: ['sys:role:list'], mode: 'any' } },
         { method: 'GET', url: '/api/ai-agent/audit/logs', aiPerms: ['ai:audit:view'] },
@@ -753,7 +745,6 @@ describe('M4-04 Sudo 提权与 Break-Glass 审计闭环', () => {
     });
 
     it('PermissionService.getMemberPermissions 严格区分租户原生权限与平台运营官合成权限', async () => {
-      // 无任何租户分配角色的平台运营官：effective 为 ['*']，但原生 tenantPermissions 为 []、tenantIsSuperAdmin 为 false
       const dbNoRole = makeMockDb([
         [{ id: 'm_op', status: 'active', accountId: 'acct_op', isPlatformOperator: true }],
         [],
@@ -766,7 +757,6 @@ describe('M4-04 Sudo 提权与 Break-Glass 审计闭环', () => {
       assert.deepEqual(resNoRole.tenantPermissions, []);
       assert.deepEqual(resNoRole.tenantRoles, []);
 
-      // 拥有真实租户角色（非超管）的平台运营官：tenantPermissions 仅含该角色真实权限点
       const dbWithRole = makeMockDb([
         [{ id: 'm_hr', status: 'active', accountId: 'acct_op', isPlatformOperator: true }],
         [{ roleId: 'r_hr', code: 'hr', name: 'HR', isSuperAdmin: false, status: 'active' }],

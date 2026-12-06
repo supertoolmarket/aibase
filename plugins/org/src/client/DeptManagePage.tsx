@@ -85,7 +85,6 @@ export interface DepartmentRoleItem extends DeptOriginFields {
   is_super_admin?: boolean;
 }
 
-/** 构造通用「所属组织 / 关联部门」表格列（成员表与角色表共享） */
 function buildDeptOriginColumn<T extends DeptOriginFields>(
   selectedDept: DepartmentNode | null,
   t: (key: string, defaultValue: string) => string,
@@ -131,7 +130,6 @@ export function DeptManagePage() {
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<'members' | 'roles'>('members');
 
-  // 弹窗状态与错误提示
   const [createOpen, setCreateOpen] = useState(false);
   const [createParentId, setCreateParentId] = useState<string | null>(null);
   const [editOpen, setEditOpen] = useState(false);
@@ -142,13 +140,11 @@ export function DeptManagePage() {
   const [modalAlert, setModalAlert] = useState<{ variant: 'destructive' | 'warning'; message: string } | null>(null);
   const [pageAlert, setPageAlert] = useState<{ variant: 'destructive' | 'warning'; message: string } | null>(null);
 
-  // 添加部门成员表单状态
   const [addMemberIds, setAddMemberIds] = useState<string[]>([]);
   const [addMemberPosition, setAddMemberPosition] = useState('');
   const [addMemberPrimary, setAddMemberPrimary] = useState(false);
   const [addingMember, setAddingMember] = useState(false);
 
-  // 表单字段
   const [formData, setFormData] = useState<{
     name: string;
     code: string;
@@ -157,27 +153,23 @@ export function DeptManagePage() {
   }>({ name: '', code: '', sortOrder: 0, headMemberId: null });
   const [moveParentId, setMoveParentId] = useState<string>('');
 
-  // 成员与角色列表
   const [members, setMembers] = useState<any[]>([]);
   const [deptRoles, setDeptRoles] = useState<any[]>([]);
   const [allRoles, setAllRoles] = useState<any[]>([]);
   const [selectedRoleIds, setSelectedRoleIds] = useState<string[]>([]);
   const [roleSearch, setRoleSearch] = useState('');
 
-  // 部门成员分页与检索状态
   const [memberPage, setMemberPage] = useState(1);
   const [memberPageSize] = useState(10);
   const [memberKeyword, setMemberKeyword] = useState('');
   const [memberTypeFilter, setMemberTypeFilter] = useState<'all' | 'primary' | 'secondary'>('all');
   const [onlyCurrentLevel, setOnlyCurrentLevel] = useState(false);
 
-  // 部门继承角色分页与检索状态
   const [deptRoleKeyword, setDeptRoleKeyword] = useState('');
   const [rolePage, setRolePage] = useState(1);
   const [rolePageSize] = useState(10);
   const [onlyCurrentRoleLevel, setOnlyCurrentRoleLevel] = useState(false);
 
-  // 1. 构建部门树
   const buildTree = (nodes: DepartmentNode[]): DepartmentNode[] => {
     const map = new Map<string, DepartmentNode>();
     nodes.forEach((n) => map.set(n.id, { ...n, children: [] }));
@@ -562,7 +554,6 @@ export function DeptManagePage() {
     [handleRemoveDeptRole, selectedDept, t],
   );
 
-  // 打开创建顶级部门弹窗
   const handleOpenCreateRoot = () => {
     setFormData({ name: '', code: '', sortOrder: 0, headMemberId: null });
     setCreateParentId(null);
@@ -570,7 +561,6 @@ export function DeptManagePage() {
     setCreateOpen(true);
   };
 
-  // 打开创建子部门弹窗
   const handleOpenCreateSub = () => {
     setFormData({ name: '', code: '', sortOrder: 0, headMemberId: null });
     setCreateParentId(selectedDept!.id);
@@ -578,7 +568,6 @@ export function DeptManagePage() {
     setCreateOpen(true);
   };
 
-  // 新建部门
   const handleCreate = async () => {
     setModalAlert(null);
     try {
@@ -601,7 +590,6 @@ export function DeptManagePage() {
     }
   };
 
-  // 修改部门
   const handleUpdate = async () => {
     setModalAlert(null);
     try {
@@ -622,7 +610,6 @@ export function DeptManagePage() {
     }
   };
 
-  // 移动部门
   const handleMove = async () => {
     setModalAlert(null);
     try {
@@ -640,7 +627,6 @@ export function DeptManagePage() {
     }
   };
 
-  // 删除部门
   const handleDelete = async () => {
     if (!window.confirm(t('ui:org.dept.confirmDelete', '确定要删除部门「{{name}}」吗？', { name: selectedDept!.name }))) return;
     try {
@@ -653,7 +639,6 @@ export function DeptManagePage() {
     }
   };
 
-  // 角色分配保存
   const handleSaveRoles = async () => {
     setModalAlert(null);
     try {
@@ -674,7 +659,6 @@ export function DeptManagePage() {
     }
   };
 
-  // 添加部门成员
   const handleAddMembers = async () => {
     if (!selectedDept?.id || addMemberIds.length === 0) return;
     setModalAlert(null);

@@ -8,7 +8,6 @@ import {
 export async function runMetadataUnitTests() {
   console.log('[M0-UT] Running Metadata & Config Unit Tests (M0-UT-001 ~ M0-UT-005)...');
 
-  // M0-UT-001: AdminPluginMetadata 静态契约合法性校验
   {
     const validMeta = {
       name: '@stm/admin-plugin-sample',
@@ -28,7 +27,6 @@ export async function runMetadataUnitTests() {
     console.log('    ✓ M0-UT-001 passed');
   }
 
-  // M0-UT-002: defineAdminPlugin 类型助手强类型推导校验
   {
     const objPlugin = defineAdminPlugin({
       name: 'plugin-a',
@@ -42,7 +40,6 @@ export async function runMetadataUnitTests() {
     console.log('    ✓ M0-UT-002 passed');
   }
 
-  // M0-UT-003: PlatformJobDeclaration 对接调度器契约完整性校验
   {
     class MockJobHandler {
       type = 'sample-job';
@@ -60,7 +57,6 @@ export async function runMetadataUnitTests() {
     console.log('    ✓ M0-UT-003 passed');
   }
 
-  // M0-UT-004: defineAdminConfig 多租户模式配置校验
   {
     const cfg = defineAdminConfig({
       db: { database: 'demo_multi' },
@@ -73,7 +69,6 @@ export async function runMetadataUnitTests() {
     console.log('    ✓ M0-UT-004 passed');
   }
 
-  // M0-UT-005: defineAdminConfig 联合类型单租户模式必填强约束校验
   {
     const singleCfg = defineAdminConfig({
       db: { database: 'demo_single' },
@@ -86,7 +81,6 @@ export async function runMetadataUnitTests() {
     console.log('    ✓ M0-UT-005 passed');
   }
 
-  // M0-UT-005B: validateAdminPluginMetadata 异常分支与 dependencies 数组断言
   {
     assert.throws(
       () => validateAdminPluginMetadata({ name: '   ' }),
@@ -102,7 +96,6 @@ export async function runMetadataUnitTests() {
     }));
   }
 
-  // M0-UT-005C: sanitizeAdminConfigForPlugins 深度脱敏与安全测试
   {
     const { sanitizeAdminConfigForPlugins } = await import('../../dist/plugin/index.js');
     const fullConfig = {
@@ -119,7 +112,6 @@ export async function runMetadataUnitTests() {
     assert.equal(sanitized.auth.sessionTtlDays, 30);
     assert.equal(sanitized.auth.jwtSecret, undefined);
 
-    // 无 auth 配置时脱敏结果也不包含 auth
     const noAuthConfig = {
       db: { database: 'prod_db' },
       plugins: [],

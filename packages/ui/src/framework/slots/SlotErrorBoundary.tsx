@@ -17,14 +17,6 @@ interface SlotErrorBoundaryState {
   prevEntityId?: string | number | null;
 }
 
-/**
- * 局部插槽一级异常隔离屏障（SlotErrorBoundary）
- * 核心机制：
- * 1. 捕获组件渲染期与生命周期崩溃，展示原位紧凑警告条，防止宿主白屏；
- * 2. 提供带代数令牌（generationToken）的受控异步错误上报桥接，忽略迟到旧报错；
- * 3. 支持局部重试（仅递增局部代数重建本插槽，不引起全站重绘）；
- * 4. 实体上下文（entityId）变化时在子树渲染前同步递增代数并自动清空自愈。
- */
 export class SlotErrorBoundary extends Component<
   SlotErrorBoundaryProps,
   SlotErrorBoundaryState
@@ -47,9 +39,6 @@ export class SlotErrorBoundary extends Component<
     props: SlotErrorBoundaryProps,
     state: SlotErrorBoundaryState,
   ): Partial<SlotErrorBoundaryState> | null {
-    // 实体上下文自愈与代数同步：
-    // 在新实体子树初次渲染之前，同步递增代数并重置错误态。
-    // 确保新实体在其渲染期或初始 Effect 中捕获的 generation 即为新代数，绝不因生命周期滞后而取得过期令牌。
     if (props.entityId !== state.prevEntityId) {
       return {
         hasError: false,
@@ -78,11 +67,7 @@ export class SlotErrorBoundary extends Component<
     this.props.onReset?.();
   };
 
-  /**
-   * 异步错误上报桥接（受控代数令牌过滤）
-   */
   public reportAsyncError = (err: Error, token: number): void => {
-    // 若外部调用携带的 token 与当前 generation 不匹配，静默忽略
     if (token !== this.state.generation) {
       console.warn(
         `[SlotErrorBoundary] Stale async error ignored for slot "${this.props.slotId}". Token: ${token}, Current: ${this.state.generation}`,
@@ -107,7 +92,6 @@ export class SlotErrorBoundary extends Component<
         return fallback;
       }
 
-      // 默认紧凑型局部插槽错误警告条
       return (
         <div
           data-slot="slot-error-boundary"

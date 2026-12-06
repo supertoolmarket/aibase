@@ -1,14 +1,7 @@
 import { createHash } from 'crypto';
 
-/**
- * 审计日志不可篡改哈希链工具
- * 每条日志 chain_hash = SHA256(epoch_id || seq || prev_hash || tenant_id || event_id || actor_account || actor_member || action || audit_type || target_table || target_id || result || ip || is_break_glass || error_message || detail_text)
- * 校验时逐行重算，任一环断裂即判定被篡改。
- */
-
 export const GENESIS_HASH = '0'.repeat(64);
 
-/** 计算某条日志的链式 hash (标准 SHA-256，与数据库受控追加函数 100% 对齐) */
 export function computeChainHash(
   epochId: string,
   seq: number | string,
@@ -73,16 +66,12 @@ export function computeChainHash(
 export interface ChainVerifyResult {
   total: number;
   intact: boolean;
-  /** 首个断裂位置（0-based 索引），无断裂为 null */
   brokenAt: number | null;
   brokenLogId?: string;
   epochId?: string;
   errorMessage?: string;
 }
 
-/**
- * 校验一段按 chain_seq ASC 排列的纪元日志链完整性。
- */
 export function verifyEpochChain(
   epochId: string,
   genesisHash: string,

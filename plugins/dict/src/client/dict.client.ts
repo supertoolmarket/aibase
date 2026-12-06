@@ -1,7 +1,3 @@
-/**
- * dict.client.ts — 数据字典插件前端集成入口
- * 声明路由扩展、菜单注入与全栈前端插件契约
- */
 
 import type { AdminDashboardExtensionConfig, AdminFrontendPlugin } from '@stm/admin-common';
 import { DictManagePage } from './DictManagePage.js';

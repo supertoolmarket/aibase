@@ -62,7 +62,6 @@ export function SidebarProvider({
   const isMobile = useIsMobile();
   const [openMobile, setOpenMobile] = React.useState(false);
 
-  // 初始化桌面折叠偏好
   const [internalOpen, setInternalOpen] = React.useState<boolean>(() => {
     if (defaultOpen !== undefined) return defaultOpen;
     try {
@@ -73,7 +72,7 @@ export function SidebarProvider({
     } catch {
       // ignore localStorage error
     }
-    return true; // 默认展开
+    return true;
   });
 
   const open = openProp !== undefined ? openProp : internalOpen;

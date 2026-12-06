@@ -48,7 +48,6 @@ export class RolesService {
       };
     }
 
-    // 强制从数据库权威核实当前认证账号在目标租户下的真实成员身份 (SSOT)
     const [m] = await this.#db
       .select({ id: memberships.id })
       .from(memberships)
@@ -65,7 +64,6 @@ export class RolesService {
       throw new BusinessException('FORBIDDEN', '操作人未绑定当前租户有效成员身份', 403);
     }
 
-    // 严厉防提权防线：严禁冒用同租户其他成员（特别是超管）的 membershipId
     const suppliedMemberId = operator?.membershipId ?? (operator as any)?.memberId;
     if (suppliedMemberId && suppliedMemberId !== m.id) {
       throw new BusinessException('FORBIDDEN', '操作人成员身份校验不一致，禁止冒用其他成员编号', 403);
@@ -93,12 +91,10 @@ export class RolesService {
     };
   }
 
-  /** 获取微内核系统权限点树形结构 (消费 PermissionRegistry 动态聚合 SSOT) */
   getPermissionsTree() {
     return this.#permissionRegistry.getTree();
   }
 
-  /** 查询租户内所有角色 */
   async listRoles(tenantId: string, operator?: RequestContext) {
     await this.#resolveOperatorContext(tenantId, operator, 'sys:role:list');
     const list = await this.#db
@@ -108,7 +104,6 @@ export class RolesService {
     return list;
   }
 
-  /** 获取单个角色详情（含权限点） */
   async getRole(tenantId: string, roleId: string, operator?: RequestContext) {
     await this.#resolveOperatorContext(tenantId, operator, 'sys:role:list');
     const [role] = await this.#db
@@ -143,7 +138,6 @@ export class RolesService {
     };
   }
 
-  /** 创建角色（严格屏蔽 is_super_admin 提权注入） */
   async createRole(tenantId: string, dto: CreateRoleDto, operator: RequestContext) {
     const op = await this.#resolveOperatorContext(tenantId, operator, 'sys:role:create');
 
@@ -182,7 +176,6 @@ export class RolesService {
     return created;
   }
 
-  /** 更新角色（系统内置角色不可改 code/isSystem/isSuperAdmin） */
   async updateRole(tenantId: string, roleId: string, dto: UpdateRoleDto, operator: RequestContext) {
     const op = await this.#resolveOperatorContext(tenantId, operator, 'sys:role:update');
     const [role] = await this.#db
@@ -195,7 +188,6 @@ export class RolesService {
       throw new BusinessException('NOT_FOUND', '角色不存在', 404);
     }
 
-    // 特权角色保护：非超管不得修改超管角色（含状态与基本信息）
     if (role.isSuperAdmin && !op.isSuperAdmin) {
       throw new BusinessException('FORBIDDEN', '非超管无权修改超管角色', 403);
     }
@@ -206,7 +198,6 @@ export class RolesService {
       }
     }
 
-    // 启用角色视为权限恢复操作：校验目标角色拥有的权限是否处于操作人的可授权闭包内
     if (dto.status === 'active' && role.status !== 'active' && !op.isSuperAdmin) {
       const rolePerms = await this.#db
         .select({ permission: rolePermissions.permission })
@@ -241,7 +232,6 @@ export class RolesService {
     return updated;
   }
 
-  /** 删除角色（系统内置保护角色不可删除） */
   async deleteRole(tenantId: string, roleId: string, operator?: RequestContext) {
     await this.#resolveOperatorContext(tenantId, operator, 'sys:role:delete');
     const [role] = await this.#db
@@ -265,7 +255,6 @@ export class RolesService {
     return { success: true };
   }
 
-  /** 角色赋权（最大可授权闭包校验、字段三态持久化与本人角色防注入） */
   async setRolePermissions(
     tenantId: string,
     roleId: string,
@@ -296,7 +285,6 @@ export class RolesService {
       throw new BusinessException('NOT_FOUND', '角色不存在', 404);
     }
 
-    // 合并显式配置的 fieldModes 权限码，确保字段三态配置完整落库
     const combinedPerms = new Set(targetPermissions);
     if (fieldModes) {
       for (const code of Object.keys(fieldModes)) {
@@ -307,19 +295,16 @@ export class RolesService {
     }
     const mergedTargetPerms = Array.from(combinedPerms);
 
-    // 1. 授权范围闭包核验（反提权核心规则：基于权威数据库权限计算，彻底防止伪造 operator 参数）
     this.#permissionService.validateGrantablePermissions(
       op.permissions,
       op.isSuperAdmin,
       mergedTargetPerms,
     );
 
-    // 2. 特权角色保护：非超管不得修改超管角色权限
     if (role.isSuperAdmin && !op.isSuperAdmin) {
       throw new BusinessException('FORBIDDEN', '非超管无权修改超管角色权限', 403);
     }
 
-    // 3. 去重与事务更新
     const uniquePerms = mergedTargetPerms;
 
     await this.#db.transaction(async (tx) => {
@@ -344,7 +329,6 @@ export class RolesService {
     return { success: true, count: uniquePerms.length };
   }
 
-  /** 为成员分配角色（防越权分配超管与防跳板提权） */
   async assignMemberRoles(
     tenantId: string,
     memberId: string,
@@ -359,7 +343,6 @@ export class RolesService {
       }
     }
 
-    // 1. 验证目标成员在租户下存在且有效
     const [targetMember] = await this.#db
       .select()
       .from(memberships)
@@ -370,7 +353,6 @@ export class RolesService {
       throw new BusinessException('FORBIDDEN', '目标成员不存在或已被停用', 403);
     }
 
-    // 2. 查出待分配的所有角色
     const uniqueRoleIds = Array.from(new Set(targetRoleIds));
     const targetRoles =
       uniqueRoleIds.length > 0
@@ -384,7 +366,6 @@ export class RolesService {
       throw new BusinessException('BAD_REQUEST', '部分角色不存在或不属于当前租户', 400);
     }
 
-    // 3. 反提权检查 1：非超管严禁分配包含 isSuperAdmin 的角色
     if (!op.isSuperAdmin) {
       const hasSuperRole = targetRoles.some((r) => !!r.isSuperAdmin);
       if (hasSuperRole) {
@@ -399,7 +380,6 @@ export class RolesService {
       }
     }
 
-    // 4. 反提权检查 2：可授权权限闭包检测（非超管为任何成员分配角色，目标角色所有权限必须完全属于当前操作人实库权限）
     if (!op.isSuperAdmin && uniqueRoleIds.length > 0) {
       const rolePermRows = await this.#db
         .select({ permission: rolePermissions.permission })
@@ -414,7 +394,6 @@ export class RolesService {
       );
     }
 
-    // 5. 事务执行分配更新
     await this.#db.transaction(async (tx) => {
       await tx
         .delete(roleAssignments)

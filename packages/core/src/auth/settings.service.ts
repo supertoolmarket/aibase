@@ -65,7 +65,6 @@ export class SettingsService {
       return { isSuperAdmin: true, permissions: ['*'], operatorMemberId: null };
     }
 
-    // 从数据库权威核查当前主体在目标租户下的成员关系 (SSOT)
     const [m] = await this.#db
       .select({ id: memberships.id })
       .from(memberships)
@@ -143,7 +142,6 @@ export class SettingsService {
   ) {
     const operatorInfo = await this.#resolveOperatorContext(tenantId, ['sys:tenant:manage']);
 
-    // 密码强制安全基线下限校验（硬底线不可逾越）
     if (
       dto.securityPolicy?.passwordMinLength !== undefined &&
       dto.securityPolicy.passwordMinLength < 8
@@ -158,7 +156,6 @@ export class SettingsService {
     const client = await this.#pool.connect();
     try {
       await client.query('BEGIN');
-      // 行级悲观锁保障并发原子性更新
       const lockRes = await client.query(
         'SELECT settings, name, logo, slug, region FROM admin_tenants WHERE id = $1 FOR UPDATE',
         [tenantId],
@@ -179,12 +176,10 @@ export class SettingsService {
       const newMinLength = dto.securityPolicy?.passwordMinLength ?? currentMinLength;
       const newComplexity = dto.securityPolicy?.passwordRequireComplexity ?? currentComplexity;
 
-      // 若密码安全策略发生调整，原子递增 policyVersion
       if (newMinLength !== currentMinLength || newComplexity !== currentComplexity) {
         policyVersion += 1;
       }
 
-      // 会话空闲超时业务弹性校验与非法值安全回退
       let idleTimeout = dto.securityPolicy?.sessionIdleTimeoutMinutes ?? currentPolicy.sessionIdleTimeoutMinutes ?? 30;
       if (idleTimeout < 0) {
         idleTimeout = 30;
@@ -237,7 +232,6 @@ export class SettingsService {
     }
   }
 
-  /** 获取当前租户基础详情（含管理员列表与 4 维规模统计，deptCount 容错解耦） */
   async getWithDetails(id: string): Promise<
     TenantRow & {
       admins: Array<{
@@ -258,7 +252,6 @@ export class SettingsService {
     const [t] = await this.#db.select().from(tenants).where(eq(tenants.id, id)).limit(1);
     if (!t) throw new BusinessException('NOT_FOUND', '租户不存在', 404);
 
-    // 查当前租户的管理员角色（Admin 2.0: code = 'admin' 或 isSuperAdmin = true）
     const adminRoles = await this.#db
       .select({ id: roles.id })
       .from(roles)
@@ -351,7 +344,6 @@ export class SettingsService {
     return t;
   }
 
-  /** 更新当前租户基本展示资料（仅白名单允许 name / i18n_name / logo，禁止绕过安全策略修改 settings / status） */
   async update(id: string, dto: UpdateTenantDto): Promise<TenantRow> {
     await this.#resolveOperatorContext(id, ['sys:tenant:manage', 'op:tenant-settings:edit']);
 
@@ -369,9 +361,6 @@ export class SettingsService {
     return t;
   }
 
-  // ===================== 平台运营：租户全量管理 =====================
-
-  /** 平台：列出所有活跃账号（供分配租户管理员与平台运营官） */
   async listActiveAccounts() {
     const accRows = await this.#db
       .select({
@@ -413,7 +402,6 @@ export class SettingsService {
     }));
   }
 
-  /** 平台：列出全部租户（含各租户超级管理员明细） */
   async listWithAdmins() {
     const allTenants = await this.#db.select().from(tenants).orderBy(desc(tenants.createdAt));
     if (allTenants.length === 0) return [];
@@ -509,7 +497,6 @@ export class SettingsService {
     }));
   }
 
-  /** 平台：创建新租户（自动初始化超管角色、同步管理员、可选补建根部门及合规快照） */
   async createByPlatform(dto: PlatformCreateTenantDto): Promise<TenantRow> {
     const slug = dto.slug.trim().toLowerCase();
     const [dup] = await this.#db
@@ -542,7 +529,6 @@ export class SettingsService {
         })
         .returning();
 
-      // 若 org 插件的 admin_departments 表存在，自动补建根部门
       const regDept = await tx.execute<{ exists: string | null }>(
         sql`SELECT to_regclass('admin_departments')::text AS exists`,
       );
@@ -565,7 +551,6 @@ export class SettingsService {
     return created;
   }
 
-  /** 平台：更新租户资料、启停状态及同步管理员团队 */
   async updateByPlatform(id: string, dto: PlatformUpdateTenantDto): Promise<TenantRow> {
     const [cur] = await this.#db.select().from(tenants).where(eq(tenants.id, id)).limit(1);
     if (!cur) throw new BusinessException('NOT_FOUND', '租户不存在', 404);
@@ -605,7 +590,6 @@ export class SettingsService {
     });
   }
 
-  /** 同步租户超级管理员角色（admin）绑定关系，不误伤普通成员角色 */
   async #syncAdmins(
     tx: Pick<NodePgDatabase<typeof schema>, 'select' | 'insert' | 'update' | 'delete'>,
     tenantId: string,
@@ -643,7 +627,6 @@ export class SettingsService {
         .onConflictDoNothing();
     }
 
-    // 清除当前 admin 角色的旧绑定
     await tx
       .delete(roleAssignments)
       .where(and(eq(roleAssignments.tenantId, tenantId), eq(roleAssignments.roleId, adminRole.id)));

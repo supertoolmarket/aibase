@@ -731,7 +731,6 @@ test('M14 PG integration: SOC2 tamper-proof audit logs, atomic fallback interven
       [sessA, accA, tA, memA, farFuture, sessB, accB, tB, memB],
     );
 
-    // 1. 权限最小化铁律验证：runtimePool (admin2_app_user) 严禁直接 INSERT/UPDATE/DELETE 审计表或调用清理函数
     await assert.rejects(
       () =>
         runtimePool.query(
@@ -745,7 +744,6 @@ test('M14 PG integration: SOC2 tamper-proof audit logs, atomic fallback interven
       () => runtimePool.query(`SELECT fn_admin_ai_audit_cleanup_epoch($1::varchar)`, [tA]),
       (err) => err?.code === '42501',
     );
-    // 1.1 安全回归：未签名上下文调用 fn_admin_ai_audit_append / fn_admin_ai_audit_rollover_epoch 必须强制拒批
     await assert.rejects(
       () =>
         runtimePool.query(
@@ -783,7 +781,6 @@ test('M14 PG integration: SOC2 tamper-proof audit logs, atomic fallback interven
     let taskId;
     let ticketId;
 
-    // 2. 原子创建多步写账本并触发 failTaskAndCreateInterventionTicket（含幂等防重 + 审计写入 + URGENT 站内通知）
     await runWithSecurityContext(
       {
         accountId: accA,
@@ -830,7 +827,6 @@ test('M14 PG integration: SOC2 tamper-proof audit logs, atomic fallback interven
         assert.equal(fb1.ticket.completedStepsSummary[0].args.apiKey, '***');
         ticketId = fb1.ticket.id;
 
-        // 幂等验证：重复提交同一 taskRunId 仅返回既有工单且不重复创建
         const fb2 = await fallbackAdapter.failTaskAndCreateInterventionTicket(ctxA, {
           taskId: run.id,
           sessionId: aiSess.id,
@@ -861,7 +857,6 @@ test('M14 PG integration: SOC2 tamper-proof audit logs, atomic fallback interven
         assert.equal(sentNotifications[0].link, fb1.interventionUrl);
         assert.equal(sentNotifications[0].metadata.ticketId, ticketId);
 
-        // 终态任务（CANCELLED）触发回退必须直接短路，不建工单不写阻断审计
         const cancelledRun = await taskStorage.createTaskRun(ctxA, {
           sessionId: aiSess.id,
           prompt: 'Cancelled task should skip fallback',
@@ -884,7 +879,6 @@ test('M14 PG integration: SOC2 tamper-proof audit logs, atomic fallback interven
         assert.equal(skippedFb.created, false);
         assert.equal(skippedFb.ticket, null);
 
-        // 再追加一条普通工具审计并结转检验（含 CSV 公式注入防护验证）
         await auditAdapter.appendAuditLog(ctxA, {
           tenantId: tA,
           traceId: run.id,
@@ -898,7 +892,6 @@ test('M14 PG integration: SOC2 tamper-proof audit logs, atomic fallback interven
           durationMs: 42,
         });
 
-        // 校验哈希链完整性 & 导出 CSV/JSON
         const verifyOk = await auditAdapter.verifyEpochChain(ctxA);
         assert.equal(verifyOk.intact, true);
         assert.equal(verifyOk.verifiedCount, 2);
@@ -908,11 +901,9 @@ test('M14 PG integration: SOC2 tamper-proof audit logs, atomic fallback interven
         assert.ok(csvExport.content.includes('tool_call_executed'));
         assert.ok(csvExport.content.includes("'=CMD|calc!A0"));
 
-        // 人工接管处置工单 -> RESOLVED
         const resolvedTicket = await fallbackAdapter.resolveTicket(ctxA, ticketId, '已手工核销完成');
         assert.equal(resolvedTicket.status, 'RESOLVED');
 
-        // 保留策略 < 7 天强制拒批
         await assert.rejects(
           () => auditAdapter.updateRetentionRule(ctxA, { retentionDays: 3 }),
           (err) => err?.code === ErrorCode.AI_TOOL_VALIDATION_FAILED,
@@ -925,7 +916,6 @@ test('M14 PG integration: SOC2 tamper-proof audit logs, atomic fallback interven
       },
     );
 
-    // 3. 跨租户 RLS 隔离校验：Tenant B 严禁读取 Tenant A 工单与审计记录
     await runWithSecurityContext(
       {
         accountId: accB,
@@ -946,7 +936,6 @@ test('M14 PG integration: SOC2 tamper-proof audit logs, atomic fallback interven
       },
     );
 
-    // 4. 模拟库表底层篡改（特权管理员绕过只读限制修改历史事件），校验必须精准报断链位置
     await adminPool.query(
       `UPDATE admin_ai_audit_logs
        SET error_message = 'TAMPERED_MSG'
@@ -966,7 +955,6 @@ test('M14 PG integration: SOC2 tamper-proof audit logs, atomic fallback interven
         assert.equal(tamperedVerify.intact, false);
         assert.equal(tamperedVerify.brokenAtSeq, 1);
 
-        // 归档结转旧纪元后将其时间戳调早 10 天，测试调度角色专用清理作业按 >=7 天底线安全 purge
         await auditAdapter.rolloverEpoch(ctxA, 'test_cleanup');
       },
     );
@@ -988,7 +976,6 @@ test('M14 PG integration: SOC2 tamper-proof audit logs, atomic fallback interven
     );
     assert.equal(remainingArchived.rows[0].cnt, 0);
 
-    // 5. M16 供应商凭据金库：AES-256-GCM 密文落库、零明文泄露、跨租户 RLS 隔离与热更新解析
     const { PostgresAiProviderConfigService } = await import(
       '../dist/index.js'
     );
@@ -1034,7 +1021,6 @@ test('M14 PG integration: SOC2 tamper-proof audit logs, atomic fallback interven
         const resolved1 = await providerSvc.resolveProviderForChat({ tenantId: tA });
         assert.equal(resolved1.apiKey, 'sk-real-secret-api-key-9988');
 
-        // 轮换 Key 与 defaultModelId（不传 models）后立即解析新值并合入模型清单
         const updatedPrv = await providerSvc.updateProvider(ctxA, createdPrv.id, {
           apiKey: 'sk-rotated-new-key-7766',
           defaultModelId: 'Qwen/Qwen2.5-72B-Instruct',
@@ -1047,7 +1033,6 @@ test('M14 PG integration: SOC2 tamper-proof audit logs, atomic fallback interven
         assert.equal(resolved2.apiKey, 'sk-rotated-new-key-7766');
         assert.equal(resolved2.defaultModelId, 'Qwen/Qwen2.5-72B-Instruct');
 
-        // setDefaultProvider 必须写入 provider_config_saved 审计留痕
         await providerSvc.setDefaultProvider(ctxA, createdPrv.id);
         const auditAfterDefault = await auditAdapter.queryLogs(ctxA, {
           eventType: 'provider_config_saved',
@@ -1060,7 +1045,6 @@ test('M14 PG integration: SOC2 tamper-proof audit logs, atomic fallback interven
       },
     );
 
-    // 跨租户隔离：Tenant B 不可见 Tenant A 供应商
     await runWithSecurityContext(
       {
         accountId: accB,

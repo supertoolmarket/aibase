@@ -13,9 +13,6 @@ import { type AnyTokenPayload, computeCredentialVersion } from './token.service.
 import { runWithSecurityContext } from '../database/internal-security-context.js';
 import type { RequestContext } from './types.js';
 
-/**
- * JWT 校验策略（内部核心 Provider，不对外导出；特权引用使用 ECMAScript 私有字段彻底隔离）
- */
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
   readonly #sessions: SessionService;
@@ -49,13 +46,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         throw new UnauthorizedException('账号不存在或已被停用');
       }
 
-      // 强校验凭据版本：cv 设为必填，缺失或不匹配时直接拒绝
       const currentCv = computeCredentialVersion(acc.passwordHash);
       if (!payload.cv || payload.cv !== currentCv) {
         throw new UnauthorizedException('账号令牌缺失凭据版本或凭据已失效，请重新登录');
       }
 
-      // 铁律：令牌签发时若处于待改密状态，即便数据库状态已被更新，该旧令牌也绝不可伪装为已改密令牌
       const isResetRequired = !!(payload.passwordResetRequired || acc.passwordResetRequired);
 
       return {
@@ -78,7 +73,6 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         throw new UnauthorizedException('会话已过期，请重新登录');
       }
 
-      // 贯通租户会话空闲超时判定
       let idleTimeoutMinutes = 30;
       if (sess.currentTenantId) {
         try {
@@ -106,12 +100,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         }
       }
 
-      // 节流更新最后活跃时间（60s 节流）
       if (now - lastActive > 60_000) {
         await this.#sessions.touch(sess.id, sess.accountId);
       }
 
-      // 强校验会话与令牌归属一致性
       if (sess.accountId !== payload.sub) {
         throw new UnauthorizedException('访问令牌账号与会话不一致');
       }
@@ -122,7 +114,6 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         throw new UnauthorizedException('访问令牌成员与会话不一致');
       }
 
-      // 实时核验账号状态
       const [acc] = await this.#db
         .select()
         .from(accounts)
@@ -132,7 +123,6 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         throw new UnauthorizedException('账号已被停用或删除');
       }
 
-      // 实时核验租户状态
       const [t] = await this.#db
         .select()
         .from(tenants)
@@ -142,7 +132,6 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         throw new UnauthorizedException('所属租户已被停用');
       }
 
-      // 实时核验成员状态（使用内核连接直接核实成员有效性）
       const [m] = await this.#db
         .select()
         .from(memberships)
@@ -152,7 +141,6 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         throw new UnauthorizedException('租户成员已被禁用');
       }
 
-      // 在已验证的可信会话安全上下文中计算租户权限与角色（确保组织架构等 SPI resolver 正常执行）
       const perms = await runWithSecurityContext(
         {
           accountId: payload.sub,

@@ -1,7 +1,3 @@
-/**
- * src/index.ts — 系统数据字典全栈插件入口
- * 统一导出 backendPlugin 与 frontendPlugin
- */
 
 import type { AdminBackendPlugin, AdminFrontendPlugin } from '@stm/admin-common';
 import { DictModule } from './server/dict.module.js';
@@ -37,7 +33,6 @@ export const dictBackendPlugin: AdminBackendPlugin = {
   ],
 };
 
-// 导出标准规范契约命名，满足宿主 resolvePluginsFromConfig 统一包名解析
 export const backendPlugin: AdminBackendPlugin = dictBackendPlugin;
 export const frontendPlugin: AdminFrontendPlugin = dictFrontendPlugin;
 

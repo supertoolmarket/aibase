@@ -1,7 +1,3 @@
-/**
- * M3-00 前端插槽契约与 Header 异步隔离测试套件 (4 TC)
- * 对应 plans/admin2.0/M3-00/02.单元测试方案.md 第 3.6 节
- */
 
 import './setup-env.mjs';
 import assert from 'node:assert/strict';
@@ -47,7 +43,6 @@ let passedCount = 0;
 
 try {
   // -----------------------------------------------------------------------------
-  // TC-SLOT-01：成员创建弹窗扩展字段渲染与 Alert 警示呈现
   // -----------------------------------------------------------------------------
   console.log('[TC-SLOT-01] 正在测试成员创建弹窗扩展字段渲染与 Alert 警示呈现...');
   defaultExtensionRegistry.setStaticExtensions([]);
@@ -86,14 +81,12 @@ try {
     }),
   );
 
-  // 断言 1：扩展控件已在弹窗表单中成功渲染（Radix DialogPortal 挂载在 document.body）
   const extField = document.body.querySelector('[data-testid="ext-field-sampleTag"]');
   assert.ok(extField, '扩展字段容器 data-testid="ext-field-sampleTag" 必须存在');
 
   const extInput = document.body.querySelector('[data-testid="input-ext-sampleTag"]');
   assert.ok(extInput, '扩展组件输入框必须成功挂载渲染');
 
-  // 操作：输入非法数据（1位字符）并触发提交校验
   act(() => {
     extInput.value = 'a';
     extInput.dispatchEvent(new Event('input', { bubbles: true }));
@@ -102,12 +95,10 @@ try {
   const form = document.body.querySelector('form');
   assert.ok(form, '弹窗内 form 元素必须存在');
 
-  // 触发提交
   await act(async () => {
     form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   });
 
-  // 断言 2：校验失败时，Dialog 顶部必须呈现 destructive Alert 警示条
   const alertEl = document.body.querySelector('[role="alert"]');
   assert.ok(alertEl, '弹窗内部必须呈现 [role="alert"] 警示条');
   assert.ok(
@@ -119,7 +110,6 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-SLOT-02：AppShell 顶栏 Header 插槽挂载与权限过滤
   // -----------------------------------------------------------------------------
   console.log('\n[TC-SLOT-02] 正在测试 Header 插槽挂载与权限过滤...');
   defaultExtensionRegistry.setStaticExtensions([]);
@@ -142,7 +132,6 @@ try {
     ],
   });
 
-  // 场景 A：拥有权限时渲染
   const { container: headerWithPerm, cleanup: cleanupA } = renderToContainer(
     React.createElement(
       SidebarProvider,
@@ -157,7 +146,6 @@ try {
   assert.ok(btnWithPerm, '拥有 sample:record:view 权限时必须渲染该按钮');
   cleanupA();
 
-  // 场景 B：未拥有权限时自动隐藏
   const { container: headerWithoutPerm, cleanup: cleanupB } = renderToContainer(
     React.createElement(
       SidebarProvider,
@@ -175,7 +163,6 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-SLOT-03A：租户切换的主动请求取消验证 (Cancellable Request)
   // -----------------------------------------------------------------------------
   console.log('\n[TC-SLOT-03A] 正在测试租户切换的主动请求取消验证 (AbortSignal)...');
   let capturedSignal = null;
@@ -210,7 +197,6 @@ try {
 
   const oldSignal = capturedSignal;
 
-  // 模拟切换在途中：isSwitchingTenant 为 true 时，插件插槽必须立即卸载
   rerender(
     React.createElement(
       SidebarProvider,
@@ -223,7 +209,6 @@ try {
   );
   assert.equal(document.body.querySelector('[data-testid="cancellable-badge"]'), null, '切换租户在途期间插槽必须卸载');
 
-  // 租户切换完成：切换到租户 B
   rerender(
     React.createElement(
       SidebarProvider,
@@ -235,7 +220,6 @@ try {
     ),
   );
 
-  // 断言：传递给 Tenant A 的 signal.aborted 严格为 true
   assert.equal(oldSignal.aborted, true, '切换租户后旧租户持有的 signal 必须被主动 abort()');
   assert.equal(capturedSignal.aborted, false, '新租户生成了独立的未中止 signal');
   cleanupC();
@@ -243,7 +227,6 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-SLOT-03B：不可取消迟到响应的异步代数屏障测试 (Delayed Stale Response Barrier)
   // -----------------------------------------------------------------------------
   console.log('\n[TC-SLOT-03B] 正在测试不可取消迟到响应的异步代数屏障...');
   let latestGenerationToken = -1;
@@ -263,7 +246,6 @@ try {
 
     React.useEffect(() => {
       updateWithDelayedResponse = (respGen, lateData) => {
-        // 代数屏障核心防护逻辑：响应附带代数令牌与当前最新代数比对
         if (respGen === genRef.current) {
           setUnreadCount(lateData);
         } else {
@@ -292,7 +274,6 @@ try {
     ],
   });
 
-  // 1. 挂载 Tenant A
   const { container: barrierContainer, rerender: barrierRerender, cleanup: cleanupD } = renderToContainer(
     React.createElement(
       SidebarProvider,
@@ -303,11 +284,9 @@ try {
     ),
   );
 
-  // 捕获 Tenant A 时的代数令牌
   const genTokenA = latestGenerationToken;
   assert.ok(genTokenA >= 0, '必须持有合法的代数令牌');
 
-  // 2. 触发租户切换至 Tenant B，等待 Tenant B 渲染就绪并显示真实数据 (5)
   barrierRerender(
     React.createElement(
       SidebarProvider,
@@ -323,13 +302,11 @@ try {
   assert.equal(displayEl.textContent, '5', 'Tenant B 初始正常渲染未读数 5');
   assert.notEqual(latestGenerationToken, genTokenA, '代数令牌必须已递增推进');
 
-  // 3. 此时方才释放并 resolve Tenant A 的迟到响应 (携带旧数据 99)
   act(() => {
     assert.ok(updateWithDelayedResponse, '必须已注册迟到响应派发回调');
     updateWithDelayedResponse(genTokenA, 99);
   });
 
-  // 4. 断言：Header 组件通过代数令牌比对，直接丢弃迟到的 Tenant A 响应
   assert.equal(
     displayEl.textContent,
     '5',
@@ -339,7 +316,6 @@ try {
   console.log('[TC-SLOT-03B] PASS: 迟到响应通过 Generation Token 代数屏障安全过滤，UI 保持 0 污染');
   passedCount++;
 
-  // [TC-SLOT-04] AppShell sidePanels 右侧插槽权限过滤与切租户/凭据升级期间物理卸载
   function TestRightSidePanel({ tenantId }) {
     return React.createElement(
       'aside',
@@ -379,7 +355,6 @@ try {
     'tenant_A',
   );
 
-  // 切租户在途中（isSwitchingTenant=true）：sidePanel 必须卸载
   panelRerender(
     React.createElement(
       AppShell,
@@ -393,7 +368,6 @@ try {
   );
   assert.equal(panelContainer.querySelector('[data-testid="test-right-side-panel"]'), null, '切租户在途中 sidePanel 必须卸载');
 
-  // 无权限时不渲染 sidePanel
   panelRerender(
     React.createElement(
       AppShell,

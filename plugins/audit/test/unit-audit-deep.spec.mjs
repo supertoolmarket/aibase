@@ -532,7 +532,6 @@ async function runTests() {
     await new Promise((r) => setTimeout(r, 30));
   };
 
-  // Click row 1 '详情' to open detail modal
   const detailBtns = Array.from(pageView.container.querySelectorAll('button')).filter((b) =>
     b.textContent?.includes('详情'),
   );
@@ -558,7 +557,6 @@ async function runTests() {
       await act(async () => {
         await triggerRadixTab(payloadTrigger);
       });
-      // Click '复制 JSON'
       const copyJsonBtn = Array.from(document.body.querySelectorAll('button')).find((b) =>
         b.textContent?.includes('复制 JSON') || b.textContent?.includes('已复制'),
       );
@@ -583,7 +581,6 @@ async function runTests() {
       await act(async () => {
         await triggerRadixTab(secTrigger);
       });
-      // Click '复制' buttons
       const secCopyBtns = Array.from(document.body.querySelectorAll('button')).filter((b) =>
         b.textContent?.trim() === '复制' || b.textContent?.trim() === '已复制',
       );
@@ -631,7 +628,6 @@ async function runTests() {
     }
   }
 
-  // Click row 2 '详情' (has error_message and result=failure)
   if (detailBtns.length > 1) {
     await act(async () => {
       detailBtns[1].click();
@@ -645,7 +641,6 @@ async function runTests() {
     }
   }
 
-  // Click row 3 '详情' (result=denied)
   if (detailBtns.length > 2) {
     await act(async () => {
       detailBtns[2].click();
@@ -659,7 +654,6 @@ async function runTests() {
     }
   }
 
-  // Click row 4 '详情' (item with chain_seq=undefined, actor_account_id=undefined)
   if (detailBtns.length > 3) {
     await act(async () => {
       detailBtns[3].click();

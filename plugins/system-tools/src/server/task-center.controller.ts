@@ -25,12 +25,6 @@ import {
 import { PgSchedulerNestService } from '@stm/pg-scheduler-nestjs';
 import { UpdateTaskDefinitionDto } from './dto/task-center.dto.js';
 
-/**
- * 任务中心（平台运维面，仅面向平台管理员与平台运营官）。
- * 平台任务：装配层 @PlatformJob / 插件 jobs 声明，频率/启停在线可调、上次结果可见、可补跑。
- * 流程作业：归属于 BPMN 流程作业域，由 BPMN「流程作业」独立管理。
- * 逻辑由微内核 PlatformSchedulerModule 导出的 PgSchedulerNestService 承担，仅访问平台调度域（admin_sch_*）。
- */
 @UseGuards(JwtAuthGuard, PlatformOperatorGuard, PermissionGuard)
 @Controller('task-center')
 export class TaskCenterController {
@@ -39,7 +33,6 @@ export class TaskCenterController {
     @Optional() @Inject(AUDIT_SINK_SPI) private readonly auditSink?: AuditSinkSPI,
   ) {}
 
-  /** 统一任务校验助手：校验任务存在性、所属插件启用状态与启停状态 */
   private async getTaskDefAndValidate(code: string, options: { requireEnabled?: boolean } = {}) {
     const def = await this.scheduler.getDefinition(code);
     if (!def) {
@@ -58,7 +51,6 @@ export class TaskCenterController {
     return { def, activeHandlerTypes };
   }
 
-  /** 平台任务定义列表（含上次结果/下次执行/来源与插件缺失标记）。 */
   @RequirePermissions('op:task-center:view')
   @Get('definitions')
   async listDefinitions() {
@@ -75,7 +67,6 @@ export class TaskCenterController {
     });
   }
 
-  /** 单任务详情（含下次执行预览与插件缺失标记）。 */
   @RequirePermissions('op:task-center:view')
   @Get('definitions/:code')
   async getDefinition(@Param('code') code: string) {
@@ -93,7 +84,6 @@ export class TaskCenterController {
     };
   }
 
-  /** 在线调整频率/启停/备注/优先级（不发版即时生效）。 */
   @RequirePermissions('op:task-center:manage')
   @Patch('definitions/:code')
   async updateDefinition(
@@ -132,7 +122,6 @@ export class TaskCenterController {
     return updated;
   }
 
-  /** 恢复默认频率。 */
   @RequirePermissions('op:task-center:manage')
   @Post('definitions/:code/reset')
   async resetDefinition(
@@ -169,7 +158,6 @@ export class TaskCenterController {
     return updated;
   }
 
-  /** 立即补跑一次。若所属插件未启用或任务处于停用状态，显式阻断。 */
   @RequirePermissions('op:task-center:manage')
   @Post('definitions/:code/run')
   async runNow(
@@ -204,14 +192,12 @@ export class TaskCenterController {
     return result;
   }
 
-  /** 已注册的平台任务 handler 类型清单。 */
   @RequirePermissions('op:task-center:view')
   @Get('handler-types')
   async handlerTypes() {
     return this.scheduler.handlerTypes();
   }
 
-  /** 平台调度域监控面（运行中/死信/就绪数/活跃节点）。 */
   @RequirePermissions('op:task-center:view')
   @Get('monitor')
   async monitor() {
@@ -230,7 +216,6 @@ export class TaskCenterController {
     return { running, deadletter: mappedDeadletter, ready, nodes };
   }
 
-  /** 死信重入（补跑失败任务）。 */
   @RequirePermissions('op:task-center:manage')
   @Post('deadletter/:id/reprocess')
   async reprocessDeadletter(

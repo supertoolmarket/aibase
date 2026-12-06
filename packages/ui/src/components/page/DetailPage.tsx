@@ -13,36 +13,20 @@ export interface DetailDescriptionItem {
 }
 
 export interface DetailPageProps {
-  /** 页面/详情插槽唯一编码，如 'member-detail' */
   pageId: string;
-  /** 顶层主实体全局唯一标识，驱动插槽自愈（Context Healing） */
   entityId: string | number;
-  /** 主实体业务数据对象 */
   entityData: Record<string, any>;
-  /** 实体主标题（通常为名称或主题） */
   title?: React.ReactNode;
-  /** 实体副标题/描述编码 */
   subtitle?: React.ReactNode;
-  /** 状态徽章插槽 */
   status?: React.ReactNode;
-  /** 详情头部右侧自定义操作按钮 */
   headerActions?: React.ReactNode;
-  /** 返回上级事件回调 */
   onBack?: () => void;
-  /** 主属性键值对清单 */
   descriptions?: DetailDescriptionItem[];
-  /** 属性网格列数，默认为 2 列自适应响应式网格 */
   columns?: 1 | 2 | 3 | 4;
-  /** 自定义主体内容插槽 */
   children?: React.ReactNode;
   className?: string;
 }
 
-/**
- * 通用标准详情页容器组件（DetailPage）
- * 统筹集成实体导航头（EntityHeader）、主属性键值卡片、PageActionBarSlot 详情操作栏插槽
- * 以及 PageBlockSlot 扩展卡片流；显式透传顶层 entityId 确保跨实体切换时的 Context Healing 自愈。
- */
 export function DetailPage({
   pageId,
   entityId,
@@ -69,7 +53,6 @@ export function DetailPage({
           ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
           : 'grid-cols-1 sm:grid-cols-2';
 
-  // 构建标准上下文对象，确保包含顶层 entityId 与 id 属性
   const slotContext = React.useMemo(() => {
     return {
       entityId,

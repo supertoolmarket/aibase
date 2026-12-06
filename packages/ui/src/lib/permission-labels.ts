@@ -1,9 +1,3 @@
-/**
- * 权限点 code → i18n key 映射
- *
- * 使用：t(permLabel(point.code), point.label)
- * 翻译文件：ui.json → perm 节点
- */
 
 const PERM = 'ui:perm.';
 
@@ -38,16 +32,12 @@ export const PERM_MODULE_LABEL_MAP: Record<string, string> = {
   custom: 'ui:security.otherModule',
 };
 
-/**
- * 获取权限所属模块名称的 i18n key。
- */
 export function permModuleLabel(module: string): string {
   return PERM_MODULE_LABEL_MAP[module] ?? '';
 }
 
 export const PERM_LABEL_MAP: Record<string, string> = {
   'workbench:view':        PERM + 'menu.workbench',
-  // ── 菜单入口 ──
   'menu:workbench':        PERM + 'menu.workbench',
   'menu:message-center':   PERM + 'menu.messageCenter',
   'menu:approval-todo':    PERM + 'menu.approvalTodo',
@@ -90,7 +80,6 @@ export const PERM_LABEL_MAP: Record<string, string> = {
   'menu:bpmn-tasks':       PERM + 'menu.bpmnTasks',
   'menu:security':         PERM + 'menu.security',
 
-  // ── 成员管理 ──
   'sys:member:list':         PERM + 'member.list',
   'sys:user:list':           PERM + 'member.userList',
   'sys:member:create':       PERM + 'member.create',
@@ -107,7 +96,6 @@ export const PERM_LABEL_MAP: Record<string, string> = {
   'field:member:dept':       PERM + 'member.dept',
   'field:member:status':     PERM + 'member.status',
 
-  // ── 部门管理 / 组织架构 ──
   'org:department:view':   PERM + 'org.departmentView',
   'org:department:manage': PERM + 'org.departmentManage',
   'org:group:view':        PERM + 'org.groupView',
@@ -116,12 +104,10 @@ export const PERM_LABEL_MAP: Record<string, string> = {
   'op:dept-mgmt:edit':     PERM + 'dept.edit',
   'op:dept-mgmt:delete':   PERM + 'dept.delete',
 
-  // ── 用户组 ──
   'op:group-mgmt:create': PERM + 'group.create',
   'op:group-mgmt:edit':   PERM + 'group.edit',
   'op:group-mgmt:delete': PERM + 'group.delete',
 
-  // ── 角色 ──
   'sys:role:list':              PERM + 'role.list',
   'sys:role:create':            PERM + 'role.create',
   'sys:role:update':            PERM + 'role.edit',
@@ -133,20 +119,16 @@ export const PERM_LABEL_MAP: Record<string, string> = {
   'op:role-mgmt:assign': PERM + 'role.assign',
   'op:role-mgmt:config': PERM + 'role.config',
 
-  // ── 菜单管理 ──
   'op:menu-layout:edit': PERM + 'menu-layout.edit',
 
-  // ── 租户设置 ──
   'sys:config:manage':       PERM + 'tenantSettings.view',
   'sys:tenant:manage':       PERM + 'tenantSettings.edit',
   'op:tenant-settings:edit': PERM + 'tenantSettings.edit',
 
-  // ── 系统设置 ──
   'op:system-settings:edit':       PERM + 'systemSettings.edit',
   'op:system-settings:compliance': PERM + 'systemSettings.compliance',
   'op:system-settings:upgrade':    PERM + 'systemSettings.upgrade',
 
-  // ── 审计日志 ──
   'audit:log:view':          PERM + 'auditLog.list',
   'audit:log:export':        PERM + 'auditLog.export',
   'audit:retention:manage':  PERM + 'auditLog.retentionManage',
@@ -154,7 +136,6 @@ export const PERM_LABEL_MAP: Record<string, string> = {
   'op:audit-log:export': PERM + 'auditLog.export',
   'op:audit-log:verify': PERM + 'auditLog.verify',
 
-  // ── 字典管理 ──
   'dict:type:view':        PERM + 'dict.typeView',
   'dict:type:manage':      PERM + 'dict.typeManage',
   'dict:item:view':        PERM + 'dict.itemView',
@@ -166,18 +147,15 @@ export const PERM_LABEL_MAP: Record<string, string> = {
   'op:dict-mgmt:import':   PERM + 'dict.import',
   'op:dict-mgmt:platform': PERM + 'dict.platform',
 
-  // ── 存储管理 ──
   'storage:object:view':     PERM + 'storage.view',
   'storage:object:manage':   PERM + 'storage.manage',
   'op:storage-mgmt:upload':  PERM + 'storage.upload',
   'op:storage-mgmt:delete':  PERM + 'storage.delete',
   'op:storage-mgmt:cleanup': PERM + 'storage.cleanup',
 
-  // ── 会话管理 ──
   'op:session:view': PERM + 'session.view',
   'op:session:kick': PERM + 'session.kick',
 
-  // ── API 密钥 ──
   'api-key:app:view':    PERM + 'openApi.appView',
   'api-key:app:manage':  PERM + 'openApi.appManage',
   'api-key:key:view':    PERM + 'openApi.keyView',
@@ -187,7 +165,6 @@ export const PERM_LABEL_MAP: Record<string, string> = {
   'op:api-key:manage': PERM + 'apiKey.manage',
   'op:api-key:doc':    PERM + 'apiKey.doc',
 
-  // ── 协同审批 / 流程引擎 ──
   'bpmn:task:todo':       PERM + 'workflow.todo',
   'bpmn:task:done':       PERM + 'workflow.done',
   'bpmn:task:apply':      PERM + 'workflow.apply',
@@ -203,14 +180,12 @@ export const PERM_LABEL_MAP: Record<string, string> = {
   'op:approval:admin':  PERM + 'approval.admin',
   'op:approval:admin:assign-manager': PERM + 'approval.adminAssignManager',
 
-  // ── 消息中心 ──
   'message:message:view':   PERM + 'message.view',
   'message:message:send':   PERM + 'message.announce',
   'message:message:manage': PERM + 'message.manage',
   'op:message:announce': PERM + 'message.announce',
   'op:message:manage':   PERM + 'message.manage',
 
-  // ── AI 智能体 ──
   'ai:assistant:use':       PERM + 'ai.assistantUse',
   'ai:session:manage':      PERM + 'ai.sessionManage',
   'ai:intervention:view':   PERM + 'ai.interventionView',
@@ -228,24 +203,19 @@ export const PERM_LABEL_MAP: Record<string, string> = {
   'ai:ops:view':            PERM + 'ai.opsView',
   'ai:quota:manage':        PERM + 'ai.quotaManage',
 
-  // ── 样板插件 ──
   'sample:record:view': PERM + 'sample.view',
   'sample:record:edit': PERM + 'sample.edit',
 
-  // ── 平台运营 ──
   'op:tenant-mgmt:create': PERM + 'platform.create',
   'op:tenant-mgmt:edit':   PERM + 'platform.edit',
 
-  // ── 任务中心 ──
   'op:task-center:view':   PERM + 'taskCenter.view',
   'op:task-center:manage': PERM + 'taskCenter.manage',
 
-  // ── 流程作业 ──
   'op:bpmn-jobs:view':          PERM + 'bpmnJobs.view',
   'op:bpmn-jobs:manage':        PERM + 'bpmnJobs.manage',
   'op:bpmn-jobs:system-manage': PERM + 'bpmnJobs.systemManage',
 
-  // ── 故障与死信运维 ──
   'op:bpmn-ops:retry':              PERM + 'bpmnOps.retry',
   'op:bpmn-ops:deadletter-manage':   PERM + 'bpmnOps.deadletterManage',
   'op:bpmn-ops:diagnostics-read':   PERM + 'bpmnOps.diagnosticsRead',
@@ -257,17 +227,14 @@ export const PERM_LABEL_MAP: Record<string, string> = {
   'op:bpmn-ops:orphan-reassign':    PERM + 'bpmnOps.orphanReassign',
   'op:bpmn-ops:sign-govern':        PERM + 'bpmnOps.signGovern',
 
-  // ── 流程监控 ──
   'op:bpmn-monitor:modify':   PERM + 'bpmnMonitor.modify',
   'op:bpmn-monitor:rollback': PERM + 'bpmnMonitor.rollback',
 
-  // ── 待办治理 ──
   'op:bpmn-task:reassign':   PERM + 'bpmnTask.reassign',
   'op:bpmn-task:urge':       PERM + 'bpmnTask.urge',
   'op:bpmn-task:handoff':    PERM + 'bpmnTask.handoff',
   'op:bpmn-task:delegation': PERM + 'bpmnTask.delegation',
 
-  // ── 流程版本与迁移 ──
   'op:bpmn-versions:view':        PERM + 'bpmnVersions.view',
   'op:bpmn-versions:export':      PERM + 'bpmnVersions.export',
   'op:bpmn-versions:control':     PERM + 'bpmnVersions.control',
@@ -276,14 +243,9 @@ export const PERM_LABEL_MAP: Record<string, string> = {
   'op:bpmn-versions:stop':        PERM + 'bpmnVersions.stop',
   'op:bpmn-versions:audit-view':  PERM + 'bpmnVersions.auditView',
 
-  // ── 安全/合规 ──
   'op:break-glass:approve': PERM + 'breakGlass.approve',
 };
 
-/**
- * 获取权限点的 i18n key。
- * 若没有显式映射，且属于 menu: 权限点，自动派生动态进入菜单 key。
- */
 export function permLabel(code: string): string {
   if (PERM_LABEL_MAP[code]) {
     return PERM_LABEL_MAP[code];

@@ -14,10 +14,8 @@ export interface OrgDeptTreeProps<T extends OrgDeptTreeItem = OrgDeptTreeItem> {
   nodes: T[];
   selectedId?: string | null;
   onSelect: (node: T) => void;
-  /** 受控展开节点 ID 集合；不传时内部自动默认全部展开 */
   expandedIds?: Set<string>;
   onToggleExpand?: (id: string, e: React.MouseEvent) => void;
-  /** 是否显示编码徽标，默认 true（超长自动截断并悬停显示完整编码） */
   showCode?: boolean;
   className?: string;
 }
@@ -32,12 +30,6 @@ function collectAllParentIds(list: OrgDeptTreeItem[], acc = new Set<string>()): 
   return acc;
 }
 
-/**
- * 统一企业组织架构部门树组件：
- * - 层级缩进 + 展开/折叠箭头 + 深度区分图标（Building2 / Network / FolderTree）
- * - 名称优先截断展示，长部门编码自动右对齐缩略（悬停显示完整编码）
- * - 柔和主色高亮选中态（bg-primary/10 text-primary），适配亮/暗双主题
- */
 export function OrgDeptTree<T extends OrgDeptTreeItem = OrgDeptTreeItem>({
   nodes,
   selectedId,

@@ -119,7 +119,6 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
     );
   }
 
-  // 动态标签 / 占位符 (对齐原版)
   const labelParts = [
     loginMethods.phone ? t('ui:login.phone') : '',
     loginMethods.email ? t('ui:login.email') : '',
@@ -273,7 +272,6 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
     }
   }, []);
 
-  // 若本地仍缓存着历史 0 租户会话，则确认无待接邀请后弹出提示并自动清空本地登录缓存，方便用户重新登录
   useEffect(() => {
     const isStaleNoTenantSession =
       authStage === 'select_tenant' &&

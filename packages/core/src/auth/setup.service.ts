@@ -56,15 +56,11 @@ export class SetupService {
     @Optional() @Inject(SETUP_PLUGIN_SCHEMAS) private readonly pluginSchemas?: PluginSchemaDefinition[],
   ) {}
 
-  /** 当前是否已完成初始化（空库/无表/未连库时安全返回 false） */
   async isCompleted(): Promise<boolean> {
     if (!this.db) return false;
     return (await readPlatformSettings(this.db)).setupCompleted;
   }
 
-  /**
-   * 1. 查询数据库连接状态与表结构状态（完成后脱敏剥离 info）
-   */
   async getDbStatus() {
     const setupCompleted = await this.isCompleted();
     if (setupCompleted) {
@@ -150,9 +146,6 @@ export class SetupService {
     };
   }
 
-  /**
-   * 2. 测试数据库连接（只读探测，绝不自动建库；初始化完成后永久锁死 403）
-   */
   async testDbConnection(dto?: DbConfigDto) {
     if (await this.isCompleted()) {
       throw new BusinessException('FORBIDDEN', '系统已完成初始化，禁止重复执行安装向导', 403);
@@ -191,7 +184,6 @@ export class SetupService {
       };
     } catch (err: any) {
       try { await client.end(); } catch {}
-      // 3D000: invalid_catalog_name（目标数据库尚未创建），仅做只读连通性验证，不执行 CREATE DATABASE
       if (err?.code === '3D000') {
         const parsed = new URL(connStr);
         const targetDb = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
@@ -228,9 +220,6 @@ export class SetupService {
     }
   }
 
-  /**
-   * 3. 初始化内核 + 已注册插件数据库表结构（初始化完成后永久锁死 403）
-   */
   async initDbTables(dto?: DbConfigDto) {
     if (await this.isCompleted()) {
       throw new BusinessException('FORBIDDEN', '系统已完成初始化，禁止重复执行安装向导', 403);
@@ -289,10 +278,8 @@ export class SetupService {
       await pool.query(schemaSql);
       this.logger.log('✅ 执行内核 schema.sql 成功');
 
-      // 使用用户填写的管理密码（或选填的独立受限账号密码）配置 LOGIN，杜绝硬编码默认口令
       await this.applyRestrictedRoleCredentials(pool, roleCredentials);
 
-      // 遍历宿主注入的已启用插件 DDL 清单，幂等安装插件表结构与最小权限
       if (Array.isArray(this.pluginSchemas) && this.pluginSchemas.length > 0) {
         for (const def of this.pluginSchemas) {
           await PluginSchemaInstaller.installPluginSchema(pool, def, {
@@ -328,9 +315,6 @@ export class SetupService {
     }
   }
 
-  /**
-   * 4. 执行系统业务初始化（初始化完成后永久锁死 403）
-   */
   async run(dto: SetupDto) {
     if (await this.isCompleted()) {
       throw new BusinessException('FORBIDDEN', '系统已完成初始化，禁止重复执行安装向导', 403);

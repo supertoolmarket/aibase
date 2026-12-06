@@ -220,7 +220,6 @@ export function AuditLogPage() {
     setExporting(true);
     setErrorMsg(null);
     try {
-      // 导出必须指定合法的时间区间 (默认取最近 30 天，若未指定)
       const exportFrom = from || new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
       const exportTo = to || new Date().toISOString().slice(0, 10);
 

@@ -39,7 +39,6 @@ let passedCount = 0;
 
 try {
   // -----------------------------------------------------------------------------
-  // TC-BOOT-01：真实 Nest 容器编译与微内核纯净冷启动
   // -----------------------------------------------------------------------------
   console.log('[TC-BOOT-01] 正在测试真实 Nest 容器编译与微内核纯净冷启动...');
   const t0 = Date.now();
@@ -54,7 +53,6 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-BOOT-02：真实样板插件装配与全栈生命周期打通
   // -----------------------------------------------------------------------------
   console.log('\n[TC-BOOT-02] 正在测试真实样板插件装配与全栈生命周期打通...');
   const SampleAppModule = PluginBootstrapper.createAppModule(
@@ -80,7 +78,6 @@ try {
   assert.ok(permRegistry.has('sample:record:view'), '样板插件权限点 sample:record:view 应注册到 PermissionRegistry');
   assert.ok(permRegistry.has('sample:record:edit'), '样板插件权限点 sample:record:edit 应注册到 PermissionRegistry');
 
-  // 验证真实 execute 与 afterExecute 回调契约
   const execRes = await sampleJobHandler.execute({ jobId: 'test_boot_job', handlerType: 'sample-heartbeat', runCount: 1 });
   assert.equal(execRes.outcome, 'COMPLETED', 'Job execute 应返回 COMPLETED');
   await sampleJobHandler.afterExecute?.({ jobId: 'test_boot_job', handlerType: 'sample-heartbeat', runCount: 1 });
@@ -91,14 +88,12 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-BOOT-03：正常多插件依赖的 Kahn 拓扑排序
   // -----------------------------------------------------------------------------
   console.log('\n[TC-BOOT-03] 正在测试正常多插件依赖的 Kahn 拓扑排序...');
   const pluginA = { name: 'plugin_A', dependencies: {} };
   const pluginB = { name: 'plugin_B', dependencies: { required: ['plugin_A'] } };
   const pluginC = { name: 'plugin_C', dependencies: { required: ['plugin_B'] } };
 
-  // 故意打乱顺序为 [C, A, B]
   const sorted = PluginBootstrapper.sortPlugins([pluginC, pluginA, pluginB]);
   const sortedNames = sorted.map((p) => p.name);
   assert.deepEqual(sortedNames, ['plugin_A', 'plugin_B', 'plugin_C'], 'Kahn 排序结果必须严格为 [A, B, C]');
@@ -106,12 +101,11 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-BOOT-04：缺失必需依赖时的启动期强阻断
   // -----------------------------------------------------------------------------
   console.log('\n[TC-BOOT-04] 正在测试缺失必需依赖时的启动期强阻断...');
   let depErr = null;
   try {
-    PluginBootstrapper.sortPlugins([pluginB]); // 缺少必需的 plugin_A
+    PluginBootstrapper.sortPlugins([pluginB]);
   } catch (err) {
     depErr = err;
   }
@@ -121,7 +115,6 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-BOOT-05：循环依赖成环检测与阻断
   // -----------------------------------------------------------------------------
   console.log('\n[TC-BOOT-05] 正在测试循环依赖成环检测与阻断...');
   const cyclePluginA = { name: 'cycle_A', dependencies: { required: ['cycle_B'] } };
@@ -139,7 +132,6 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-BOOT-06：全栈插件单侧配置的强阻断与 DDL 零执行断言
   // -----------------------------------------------------------------------------
   console.log('\n[TC-BOOT-06] 正在测试全栈插件单侧配置强阻断与 DDL 零执行断言...');
   const fakeFsPlugin = {
@@ -148,7 +140,6 @@ try {
     schemaSql: 'CREATE TABLE IF NOT EXISTS admin_fake_fs_should_never_exist (id text PRIMARY KEY);',
   };
 
-  // 场景 A：仅配置服务端，未配置前端组件
   let cfgErrA = null;
   try {
     PluginBootstrapper.createAppModule([fakeFsPlugin], []);
@@ -158,7 +149,6 @@ try {
   assert.ok(cfgErrA instanceof ConfigurationError, '后端单侧配置应抛出 ConfigurationError');
   assert.ok(cfgErrA.message.includes('未同时配置前后端组件'), '异常信息应提示未同时配置');
 
-  // 场景 B：仅配置前端组件，未配置服务端模块
   let cfgErrB = null;
   try {
     PluginBootstrapper.createAppModule([], [{ name: 'fake_fs_test', kind: 'fullstack', extension: {} }]);
@@ -167,7 +157,6 @@ try {
   }
   assert.ok(cfgErrB instanceof ConfigurationError, '前端单侧配置应抛出 ConfigurationError');
 
-  // 断言数据库绝对未执行任何 DDL，目标表不存在
   const chkTable = await pool.query(
     `SELECT 1 FROM information_schema.tables WHERE table_name = 'admin_fake_fs_should_never_exist'`,
   );
@@ -176,7 +165,6 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-BOOT-07：插件唯一名称冲突启动阻断与 DDL 零执行断言 (负例测试)
   // -----------------------------------------------------------------------------
   console.log('\n[TC-BOOT-07] 正在测试插件唯一名称冲突启动阻断与 DDL 零执行断言...');
   const dupP1 = {
@@ -197,7 +185,6 @@ try {
   assert.ok(dupErr instanceof DuplicatePluginError, '同名插件注册应抛出 DuplicatePluginError 异常');
   assert.ok(dupErr.message.includes('插件名称重复: duplicate_sample'), '异常信息应明确标明重复的插件名称');
 
-  // 断言数据库中绝对未创建对应表
   const chkDupTable = await pool.query(
     `SELECT 1 FROM information_schema.tables WHERE table_name = 'admin_dup_should_never_exist'`,
   );
@@ -206,7 +193,6 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-BOOT-08：多应用实例权限中心与扩展服务深度隔离验证 (杜绝跨应用污染)
   // -----------------------------------------------------------------------------
   console.log('\n[TC-BOOT-08] 正在测试多应用实例权限中心与扩展服务深度隔离...');
   const AppWithPluginModule = PluginBootstrapper.createAppModule(
@@ -240,7 +226,6 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-BOOT-09：配置驱动 resolvePluginsFromConfig 解析加载验证
   // -----------------------------------------------------------------------------
   console.log('\n[TC-BOOT-09] 正在测试配置驱动 resolvePluginsFromConfig 解析加载...');
   const resolved = await PluginBootstrapper.resolvePluginsFromConfig({
@@ -254,7 +239,6 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-BOOT-10：配置加载失败强阻断 (不存在模块抛出 ConfigurationError，禁止静默回退)
   // -----------------------------------------------------------------------------
   console.log('\n[TC-BOOT-10] 正在测试配置加载失败强阻断...');
   let nonexistentErr = null;
@@ -271,7 +255,6 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-BOOT-11：真实 admin.config.ts 完整加载与前端扩展形态兼容验证 (包含数组导出与纯前端插槽)
   // -----------------------------------------------------------------------------
   console.log('\n[TC-BOOT-11] 正在测试真实 admin.config.ts 与前端扩展数组/插槽兼容...');
   const appConfigPath = path.resolve(process.cwd(), 'admin.config.ts');
@@ -292,10 +275,8 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-BOOT-12：仅扩展 dataTables 的前端插件归一化与全栈正向契约一致性校验
   // -----------------------------------------------------------------------------
   console.log('\n[TC-BOOT-12] 正在测试仅含 dataTables 的前端扩展归一化与全栈正向校验...');
-  // 1) 仅含 dataTables 的单对象与数组导出测试
   const singleDataTableExt = {
     dataTables: [
       {
@@ -318,7 +299,6 @@ try {
   assert.equal(resolvedDataTableArray.frontendPlugins.length, 1, '数组 dataTables 扩展应成功解析');
   assert.ok(Array.isArray(resolvedDataTableArray.frontendPlugins[0].extension), '数组 dataTables extension 应为数组');
 
-  // 2) 组合描述符的全栈正向用例，验证 fullstack 契约一致性校验顺利通过
   const fullstackComposite = {
     backend: {
       name: 'composite-plugin',
@@ -338,13 +318,11 @@ try {
   assert.equal(resolvedFullstack.frontendPlugins.length, 1);
   assert.equal(resolvedFullstack.frontendPlugins[0].kind, 'fullstack', '必须保留显式 fullstack 描述符');
 
-  // 验证特权安装前的一致性检查通过，不抛出 FullstackPluginConsistencyError
   PluginBootstrapper.validateFullstackConsistency(
     resolvedFullstack.backendPlugins,
     resolvedFullstack.frontendPlugins,
   );
 
-  // 3) 经 resolvePluginsFromConfig 解析的后端单侧负例：配置仅声明 kind: 'fullstack' 但没有任何前端内容
   const backendOnlyWithoutFrontend = {
     name: 'backend-only-fake-fullstack',
     kind: 'fullstack',
@@ -376,7 +354,6 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-BOOT-13：可选依赖与复杂有向图拓扑排序
   // -----------------------------------------------------------------------------
   console.log('\n[TC-BOOT-13] 正在测试可选依赖与复杂有向图拓扑排序...');
   const p1 = { name: 'p1', dependencies: {} };
@@ -404,7 +381,6 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-BOOT-14：validateFullstackConsistency 默认参数与边界
   // -----------------------------------------------------------------------------
   console.log('\n[TC-BOOT-14] 正在测试 validateFullstackConsistency 默认参数...');
   PluginBootstrapper.validateFullstackConsistency();
@@ -413,7 +389,6 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-BOOT-15：createAppModule 扩展 options 与完整插件元数据挂载
   // -----------------------------------------------------------------------------
   console.log('\n[TC-BOOT-15] 正在测试 createAppModule 扩展 options 与插件完整元数据...');
   const richPlugin = {
@@ -433,14 +408,11 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-BOOT-16：resolvePluginsFromConfig 边界与异常分支
   // -----------------------------------------------------------------------------
   console.log('\n[TC-BOOT-16] 正在测试 resolvePluginsFromConfig 各类插槽与异常阻断...');
-  // 无参调用，解析当前目录配置文件
   const defaultResolved = await PluginBootstrapper.resolvePluginsFromConfig();
   assert.ok(defaultResolved.backendPlugins);
 
-  // 各种插槽类型的前端扩展测试
   const slotFrontend = {
     name: 'slots-plugin',
     kind: 'client-only',
@@ -456,7 +428,6 @@ try {
   });
   assert.equal(resolvedSlots.frontendPlugins.length, 1);
 
-  // decl 为对象且包含 backend / frontend / modules / controllers / schemaSql / jobs
   const complexDecl = {
     backend: { name: 'be_part' },
     frontend: { name: 'fe_part', extension: { routes: [] } },
@@ -473,7 +444,6 @@ try {
   assert.equal(resolvedComplex.backendPlugins.length, 2);
   assert.equal(resolvedComplex.frontendPlugins.length, 1);
 
-  // 负例 1: 无法加载的相对路径
   let relErr = null;
   try {
     await PluginBootstrapper.resolvePluginsFromConfig({
@@ -484,7 +454,6 @@ try {
   }
   assert.ok(relErr instanceof ConfigurationError);
 
-  // 负例 2: 配置文件路径不存在
   let noCfgErr = null;
   try {
     await PluginBootstrapper.resolvePluginsFromConfig('./nonexistent-admin.config.ts');
@@ -493,7 +462,6 @@ try {
   }
   assert.ok(noCfgErr instanceof ConfigurationError);
 
-  // 负例 3: 对象未导出后端或前端契约
   let invalidObjErr = null;
   try {
     await PluginBootstrapper.resolvePluginsFromConfig({
@@ -507,7 +475,6 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-BOOT-17：installPluginsSchema 特权安装执行打通
   // -----------------------------------------------------------------------------
   console.log('\n[TC-BOOT-17] 正在测试 installPluginsSchema 特权安装执行打通...');
   await PluginBootstrapper.installPluginsSchema(
@@ -516,16 +483,13 @@ try {
     [sampleFrontendPlugin],
     { runtimeRole: 'admin2_app_user' },
   );
-  // 测试无 schemaSql 插件直接跳过
   const noSqlPlugin = { name: 'no_sql_plugin' };
   await PluginBootstrapper.installPluginsSchema(pool, [noSqlPlugin], []);
-  // 测试全缺省参数 (backendPlugins = [], frontendPlugins = [])
   await PluginBootstrapper.installPluginsSchema(pool);
   console.log('[TC-BOOT-17] PASS: installPluginsSchema 特权安装执行打通');
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-BOOT-18：isFrontendExtensionConfig 与 resolveFrontendExtension 边界穷举
   // -----------------------------------------------------------------------------
   console.log('\n[TC-BOOT-18] 正在测试前端扩展解析底层辅助函数边界...');
   assert.equal(isFrontendExtensionConfig(null), false);
@@ -542,7 +506,6 @@ try {
   assert.equal(unnamedExt.name, 'defaultName');
   assert.equal(unnamedExt.kind, 'client-only');
 
-  // createAppModule 缺省参数与无权限插件测试
   const defaultAppModule = PluginBootstrapper.createAppModule();
   assert.ok(defaultAppModule);
   const noPermAppModule = PluginBootstrapper.createAppModule([{ name: 'no_perms_plugin' }]);
@@ -552,7 +515,6 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-BOOT-19：配置文件候选检索分支与非数组 plugins 回退
   // -----------------------------------------------------------------------------
   console.log('\n[TC-BOOT-19] 正在测试配置文件候选遍历与缺省分支...');
   const resNullPlugins = await PluginBootstrapper.resolvePluginsFromConfig({ plugins: null });
@@ -562,11 +524,9 @@ try {
   const origCwd = process.cwd();
   try {
     process.chdir(emptyDir);
-    // 此时目录下无任何 admin.config.* 文件，触发 candidates 循环穷举与 else { plugins: [] } 分支
     const resEmpty = await PluginBootstrapper.resolvePluginsFromConfig();
     assert.equal(resEmpty.backendPlugins.length, 0);
 
-    // 写入异常 admin.config.js 触发配置文件解析失败 catch 分支
     fs.writeFileSync(path.join(emptyDir, 'admin.config.js'), 'throw new Error("bad config file");');
     let badCfgErr = null;
     try {
@@ -583,7 +543,6 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-BOOT-20：各种形态的插件声明与 hasBackend 判定分支
   // -----------------------------------------------------------------------------
   console.log('\n[TC-BOOT-20] 正在测试各类插件契约形态与 hasBackend 属性判定...');
   const resKinds = await PluginBootstrapper.resolvePluginsFromConfig({
@@ -602,7 +561,6 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-BOOT-21：模块导入导出形态全矩阵覆盖与 fullstack 契约对齐
   // -----------------------------------------------------------------------------
   console.log('\n[TC-BOOT-21] 正在测试动态模块导入导出形态与 fullstack 契约对齐...');
   const tempModDir = fs.mkdtempSync(path.join(os.tmpdir(), 'admin2-mod-test-'));
@@ -642,12 +600,10 @@ try {
     assert.ok(fe2);
     assert.equal(fe2.kind, 'fullstack');
 
-    // 模块 6: 纯前端插件字符串模块 (b 为 null, f 不为 null) -> 覆盖 if (b) false 分支
     fs.writeFileSync(
       path.join(tempModDir, 'plugin-fe-only.mjs'),
       'export const frontendPlugin = { name: "client-only-mod", routes: [] };',
     );
-    // 模块 7: 纯后端插件字符串模块 (b 不为 null, f 为 null) -> 覆盖 if (f) false 分支
     fs.writeFileSync(
       path.join(tempModDir, 'plugin-be-only.mjs'),
       'export const backendPlugin = { name: "server-only-mod", kind: "server-only" };',
@@ -664,18 +620,12 @@ try {
     assert.equal(resStringMods.frontendPlugins.length, 1);
     assert.equal(resStringMods.backendPlugins.length, 1);
 
-    // 测试 decl.frontend 与 decl.extension 各类命名优先与空分支
     const resDeclNames = await PluginBootstrapper.resolvePluginsFromConfig({
       plugins: [
-        // decl.frontend.name 优先
         { frontend: { name: 'explicit_fe_name', routes: [] } },
-        // decl.name 次之
         { name: 'from_decl_name', frontend: { routes: [] } },
-        // 缺省回退 'frontend-plugin'
         { frontend: { routes: [] } },
-        // decl.frontend 解析失败 (fFromFrontend 为 null)
         { backend: { name: 'be_valid' }, frontend: { invalid: true } },
-        // decl.extension 解析失败 (fObj 为 null)
         { backend: { name: 'be_valid2' }, extension: { invalid: true } },
       ],
     });

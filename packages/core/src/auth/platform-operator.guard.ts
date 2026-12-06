@@ -2,10 +2,6 @@ import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { BusinessException } from '@stm/admin-common';
 import type { RequestContext } from './types.js';
 
-/**
- * 平台运营严格守卫：仅 `isPlatformOperator = true` 放行。
- * 用于高危操作（平台运营管理 / 全局账号治理 / Sudo 提权），防止平台租户普通成员自我提权。
- */
 @Injectable()
 export class PlatformOperatorGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {

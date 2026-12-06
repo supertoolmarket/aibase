@@ -201,15 +201,12 @@ describe('M4-02 SessionAdminService & PermissionService.getMyPermissions', () =>
     assert.ok(superItems.some((i) => i.code === 'op:session:kick'));
     assert.ok(superItems.some((i) => i.code === 'workbench:view'));
 
-    // 无成员租户上下文但为平台运营官时同样返回完整平台权限树
     const platformItems = await svc.getMyPermissions(undefined, undefined, true);
     assert.equal(platformItems.length, superItems.length);
 
-    // 既无成员身份又非平台运营官返回空列表
     const emptyItems = await svc.getMyPermissions(undefined, undefined, false);
     assert.deepEqual(emptyItems, []);
 
-    // 平台运营官在未提权业务租户下 (nativeOnly: true) 仅返回当前租户原生角色持有的权限点与字段规则
     svc.getMemberPermissions = async () => ({
       roles: [{ id: 'role_platform_operator', code: 'platform_operator', name: '平台管理员', isSuperAdmin: true }],
       permissions: ['*'],
@@ -231,7 +228,6 @@ describe('M4-02 SessionAdminService & PermissionService.getMyPermissions', () =>
       nativeItems.find((i) => i.code === 'field:member:identifier')?.fieldMode,
       'masked',
     );
-    // 无成员归属且 nativeOnly 时返回空
     assert.deepEqual(await svc.getMyPermissions(undefined, 'tenant-biz', true, { nativeOnly: true }), []);
   });
 
@@ -272,7 +268,6 @@ describe('M4-02 SessionAdminService & PermissionService.getMyPermissions', () =>
     };
     const svc = new SessionAdminService({}, fakeSessionService, audit);
 
-    // 不可吊销他人会话
     await assert.rejects(
       () =>
         svc.revokeMine(
@@ -282,7 +277,6 @@ describe('M4-02 SessionAdminService & PermissionService.getMyPermissions', () =>
       (err) => err?.[IS_BUSINESS_EXCEPTION] === true && err.code === 'FORBIDDEN' && err.httpStatus === 403,
     );
 
-    // 不可吊销自身当前会话
     await assert.rejects(
       () =>
         svc.revokeMine(
@@ -292,7 +286,6 @@ describe('M4-02 SessionAdminService & PermissionService.getMyPermissions', () =>
       (err) => err?.[IS_BUSINESS_EXCEPTION] === true && err.code === 'BAD_REQUEST' && err.httpStatus === 400,
     );
 
-    // 正常吊销本人其他设备
     const res = await svc.revokeMine(
       { accountId: 'acc-me', sessionId: 'sess-current', tenantId: 'tenant-A', isPlatformOperator: false },
       'sess-mobile',

@@ -1190,7 +1190,6 @@ async function runClientTests() {
     );
     leaveView.unmount();
 
-
     // Test mount & prepareSubmit on registered forms
     for (const key of ['sudo_apply', 'custom_leave_flow', 'leave_apply_demo', 'leave_hr_demo']) {
       const def = regForms[key];
@@ -2898,7 +2897,6 @@ async function runClientTests() {
     });
     dlgErr.unmount();
 
-    // HandoffDetailDialog with empty names & codes (falling back to '未知人员')
     apiClient.get = async (url) => {
       if (url.includes('/items')) {
         return [
@@ -5010,7 +5008,6 @@ async function runClientTests() {
     const noCodeLaunchBtn = Array.from(fullDash.container.querySelectorAll('button')).find((b) => b.textContent?.includes('无编码流程'));
     if (noCodeLaunchBtn) act(() => noCodeLaunchBtn.click());
 
-    // Click "全部 (2)"
     const allDefsBtn = Array.from(fullDash.container.querySelectorAll('button')).find((b) => b.textContent?.includes('全部 (2)'));
     if (allDefsBtn) act(() => allDefsBtn.click());
 
@@ -5745,7 +5742,6 @@ async function runClientTests() {
       });
       await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
 
-      // Click "全部" in quick launch header (fn53@L921)
       const allDefsBtn = Array.from(wbFull.container.querySelectorAll('button')).find((b) => b.textContent?.includes('全部'));
       if (allDefsBtn) act(() => allDefsBtn.click());
 
@@ -5774,7 +5770,6 @@ async function runClientTests() {
         act(() => btn.click());
       }
 
-      // 5. Switch to 'my' tab and click "查看流转进度" (fn49@L823)
       act(() => wbHandlers.setActiveTab('my'));
       await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
       const viewProgBtn = Array.from(wbFull.container.querySelectorAll('button')).find((b) => b.textContent?.includes('查看流转进度'));

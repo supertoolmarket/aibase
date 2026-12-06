@@ -35,7 +35,6 @@ export class AuditRetentionJobHandler implements AdminPluginJobHandler {
     this.logger.log(`[AuditRetentionJobHandler] 开始执行合规审计日志定时保留清理...`);
 
     try {
-      // 全程通过注入的 AUDIT_SCHEDULER_DATABASE_POOL 专用调度角色执行租户枚举与超期纪元清理
       const summary = await this.auditService.cleanupTenantEpochs();
       this.logger.log(`[AuditRetentionJobHandler] 审计日志保留清理完成，共清理超期纪元数: ${summary.totalPurgedEpochs}`);
       return { outcome: 'COMPLETED' };

@@ -75,10 +75,6 @@ export function runInEngineTenant<T>(
   });
 }
 
-/**
- * 仅供受控系统流转（如跨租户 Sudo 审批发起 approval_sudo）使用：
- * 允许在已绑定当前请求租户上下文时，显式切换至平台系统租户执行系统级流程发起。
- */
 export function runInSystemEngineTenant<T>(
   ctx: {
     tenantId: string;
@@ -193,8 +189,6 @@ export class EngineTenantContextInterceptor implements NestInterceptor {
                   });
                 });
               });
-              // 关键修复 (Finding P1 #1)：物理事务与受控安全上下文 COMMIT 成功后，才向外层 Subscriber 发送数据并完成；
-              // 若提交前抛错则直接进入 catch，保证客户端不会提前收到 200 OK 响应。
               if (hasResult) {
                 subscriber.next(resultVal);
               }

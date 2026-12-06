@@ -1,8 +1,6 @@
 -- ============================================================================
--- @stm/admin-plugin-api-key 开放应用与 API 密钥私有表结构及特权认证函数
 -- ============================================================================
 
--- 1. 开放应用表
 CREATE TABLE IF NOT EXISTS admin_api_apps (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL,
@@ -38,7 +36,6 @@ COMMENT ON COLUMN admin_api_apps.updated_at IS '记录最后更新时间戳';
 COMMENT ON COLUMN admin_api_apps.creator IS '创建人账号/成员标识';
 COMMENT ON COLUMN admin_api_apps.updater IS '修改人账号/成员标识';
 
--- 2. 密钥凭证表
 CREATE TABLE IF NOT EXISTS admin_api_keys (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL,
@@ -67,7 +64,6 @@ COMMENT ON COLUMN admin_api_keys.created_at IS '密钥创建时间戳';
 COMMENT ON COLUMN admin_api_keys.revoked_at IS '密钥主动吊销时间戳';
 COMMENT ON COLUMN admin_api_keys.creator IS '创建人标识';
 
--- 3. 访问令牌表 (UNLOGGED 高性能短生命周期表)
 CREATE UNLOGGED TABLE IF NOT EXISTS admin_api_tokens (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL,
@@ -94,7 +90,6 @@ COMMENT ON COLUMN admin_api_tokens.expires_at IS '令牌到期时间戳';
 COMMENT ON COLUMN admin_api_tokens.revoked_at IS '令牌主动撤销时间戳';
 COMMENT ON COLUMN admin_api_tokens.created_at IS '令牌签发时间戳';
 
--- 4. 持久化分钟限流表 (UNLOGGED 高并发计数表)
 CREATE UNLOGGED TABLE IF NOT EXISTS admin_api_rate_limits (
   tenant_id TEXT NOT NULL,
   app_id TEXT NOT NULL,
@@ -111,16 +106,13 @@ COMMENT ON COLUMN admin_api_rate_limits.app_id IS '关联的应用内部主键';
 COMMENT ON COLUMN admin_api_rate_limits.window_minute IS '窗口时间标识 (格式 YYYY-MM-DDTHH:mm)';
 COMMENT ON COLUMN admin_api_rate_limits.request_count IS '当前窗口内累计请求计数值';
 
--- 索引
 CREATE INDEX IF NOT EXISTS idx_api_keys_lookup ON admin_api_keys(tenant_id, app_id, status);
 CREATE INDEX IF NOT EXISTS idx_api_tokens_hash ON admin_api_tokens(token_hash);
 CREATE INDEX IF NOT EXISTS idx_api_tokens_cleanup ON admin_api_tokens(expires_at);
 
 -- ============================================================================
--- 特权受控函数 (SECURITY DEFINER, 撤销 PUBLIC 权限并授予 admin2_app_user)
 -- ============================================================================
 
--- 凭证交换受控函数
 CREATE OR REPLACE FUNCTION admin_fn_exchange_api_token(
   p_app_id VARCHAR,
   p_secret VARCHAR,
@@ -186,7 +178,6 @@ $$;
 REVOKE ALL ON FUNCTION admin_fn_exchange_api_token(VARCHAR, VARCHAR, VARCHAR, VARCHAR, INTEGER) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION admin_fn_exchange_api_token(VARCHAR, VARCHAR, VARCHAR, VARCHAR, INTEGER) TO admin2_app_user;
 
--- Token 校验与主体解析受控函数
 CREATE OR REPLACE FUNCTION admin_fn_authenticate_api_token(
   p_token_hash VARCHAR
 )
@@ -250,7 +241,6 @@ $$;
 REVOKE ALL ON FUNCTION admin_fn_authenticate_api_token(VARCHAR) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION admin_fn_authenticate_api_token(VARCHAR) TO admin2_app_user;
 
--- 会话探活软挂钩函数 (由核心 fn_admin2_is_session_active 动态调用)
 CREATE OR REPLACE FUNCTION fn_admin_plugin_is_app_session_active(p_session_id VARCHAR)
 RETURNS BOOLEAN
 SECURITY DEFINER
@@ -272,12 +262,10 @@ $$;
 REVOKE ALL ON FUNCTION fn_admin_plugin_is_app_session_active(VARCHAR) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION fn_admin_plugin_is_app_session_active(VARCHAR) TO admin2_app_user;
 
--- 注册应用会话探活验证器至内核注册表 (解除硬依赖，支持动态装卸)
 INSERT INTO public.admin_internal_session_validators (plugin_name, validator_func)
 VALUES ('@stm/admin-plugin-api-key', 'public.fn_admin_plugin_is_app_session_active')
 ON CONFLICT (plugin_name) DO UPDATE SET validator_func = EXCLUDED.validator_func;
 
--- 原子滑动窗口限流受控函数 (SECURITY DEFINER, 内部权威解析 Token 凭证与策略，杜绝跨租户篡改限额与时间窗口)
 CREATE OR REPLACE FUNCTION admin_fn_check_api_rate_limit(
   p_token_hash VARCHAR
 )
@@ -298,7 +286,6 @@ DECLARE
   v_window VARCHAR(20);
   v_count INTEGER;
 BEGIN
-  -- 1. 权威解析 Token 凭证归属
   SELECT t.id, t.tenant_id, t.app_id, t.expires_at, t.revoked_at, k.status AS key_status, k.expires_at AS key_expires_at
   INTO v_tok
   FROM admin_api_tokens t
@@ -315,7 +302,6 @@ BEGIN
     RETURN;
   END IF;
 
-  -- 2. 权威获取应用限流配额与状态
   SELECT id, status, rate_limit_per_min
   INTO v_app
   FROM admin_api_apps
@@ -326,10 +312,8 @@ BEGIN
     RETURN;
   END IF;
 
-  -- 3. 严格由数据库当前 UTC 时间计算滑动分钟窗口，禁止信任客户端传入的时间
   v_window := to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI');
 
-  -- 4. 原子递增滑动窗口请求计数
   INSERT INTO admin_api_rate_limits (tenant_id, app_id, window_minute, request_count)
   VALUES (v_tok.tenant_id, v_tok.app_id, v_window, 1)
   ON CONFLICT (tenant_id, app_id, window_minute)
@@ -347,7 +331,6 @@ $$;
 REVOKE ALL ON FUNCTION admin_fn_check_api_rate_limit(VARCHAR) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION admin_fn_check_api_rate_limit(VARCHAR) TO admin2_app_user;
 
--- 跨租户超期清理函数 (供 ApiKeyCleanupJobHandler 调度执行)
 CREATE OR REPLACE FUNCTION admin_fn_cleanup_expired_api_tokens(
   p_retention_hours INTEGER DEFAULT 2
 )
@@ -368,7 +351,6 @@ BEGIN
   v_cutoff_time := clock_timestamp() - (p_retention_hours || ' hours')::INTERVAL;
   v_cutoff_minute_str := to_char(v_cutoff_time AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI');
 
-  -- 1. 清理过期/吊销超过保留时长的 Tokens
   WITH del_t AS (
     DELETE FROM admin_api_tokens
     WHERE (expires_at < v_cutoff_time)
@@ -377,7 +359,6 @@ BEGIN
   )
   SELECT count(*) INTO v_del_tokens FROM del_t;
 
-  -- 2. 清理早于截断时间的滑动窗口限流数据 (严格早于 < 2小时)
   WITH del_l AS (
     DELETE FROM admin_api_rate_limits
     WHERE window_minute < v_cutoff_minute_str
@@ -392,7 +373,6 @@ $$;
 REVOKE ALL ON FUNCTION admin_fn_cleanup_expired_api_tokens(INTEGER) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION admin_fn_cleanup_expired_api_tokens(INTEGER) TO admin2_scheduler_worker;
 
--- 授予受限业务运行角色函数执行权
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'admin2_app_user') THEN

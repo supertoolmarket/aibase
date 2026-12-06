@@ -1,18 +1,4 @@
 #!/usr/bin/env node
-/**
- * aibase/scripts/check-plugin-db.mjs
- * 面向单个插件（或全仓插件目录）的分而治之数据库权限与幂等性静态守门脚本。
- *
- * 用法：
- *   node aibase/scripts/check-plugin-db.mjs aibase/plugins/dict     # 仅检查单个插件
- *   node aibase/scripts/check-plugin-db.mjs                         # 逐个独立检查 aibase/plugins/*
- *
- * 检查项（全部针对目标插件自治范围，不耦合其他插件）：
- *   1. DDL 幂等性：顶层 CREATE TABLE / CREATE INDEX 必须包含 IF NOT EXISTS；
- *   2. 函数权限闭环：schema 中声明的非触发器函数必须全部登记在插件 functionGrants 中；
- *   3. 代码函数调用核对：src/server 中调用的 fn_* / admin_fn_* 必须归属本插件 functionGrants 或内核公开函数白名单；
- *   4. 核心账号敏感列防越界：禁止非内核插件 SQL 访问 admin_accounts 的未授权敏感列（deleted_at / password_hash / mfa_secret 等）。
- */
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,7 +7,6 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '../..');
 
-/** @stm/admin-core 授予受限运行角色的公开内核函数白名单 */
 export const CORE_RUNTIME_FUNCTIONS = new Set([
   'fn_admin2_is_context_authorized',
   'fn_admin2_is_session_active',
@@ -34,7 +19,6 @@ export const CORE_RUNTIME_FUNCTIONS = new Set([
   'fn_admin2_verify_job_execution',
 ]);
 
-/** admin_accounts 未授予 admin2_app_user 的受保护敏感列 */
 export const FORBIDDEN_ACCOUNT_COLUMNS = [
   'deleted_at',
   'password_hash',
@@ -123,7 +107,6 @@ export function extractFunctionGrantNames(pluginDir) {
   const files = walkFiles(path.join(pluginDir, 'src'), ['.ts']);
   for (const f of files) {
     const content = fs.readFileSync(f, 'utf8');
-    // 匹配 *_FUNCTION_GRANTS = { 'fn_xxx(...)': [...] } 或 functionGrants: { 'fn_xxx(...)': [...] }
     const blockRe = /(?:FUNCTION_GRANTS|functionGrants)\s*(?:[:=]|(?::[^=]+)?=)\s*\{([\s\S]*?)\}/g;
     let bm;
     while ((bm = blockRe.exec(content)) !== null) {
@@ -151,7 +134,6 @@ export function checkPlugin(pluginDir, rootDir = repoRoot) {
     const raw = fs.readFileSync(sf, 'utf8');
     const relFile = path.relative(rootDir, sf);
 
-    // 1. DDL 幂等性检查
     const topLevel = stripSqlCommentsAndLiterals(raw);
     const tableRe = /\bCREATE\s+(?:(?:GLOBAL|LOCAL)\s+)?(?:TEMP(?:ORARY)?\s+)?(?:UNLOGGED\s+)?TABLE\s+(?!IF\s+NOT\s+EXISTS\b)(?:["\w]+\.)?["']?([a-zA-Z_][a-zA-Z0-9_]*)["']?/gi;
     let m;
@@ -164,7 +146,6 @@ export function checkPlugin(pluginDir, rootDir = repoRoot) {
       errors.push(`[非幂等 DDL] ${relFile}: CREATE INDEX "${m[1]}" 缺少 IF NOT EXISTS`);
     }
 
-    // 2. 函数声明提取（忽略 RETURNS trigger）
     const noComments = raw.replace(/--[^\n]*/g, ' ').replace(/\/\*[\s\S]*?\*\//g, ' ');
     const fnRe = /\bCREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(?:["\w]+\.)?["']?([a-zA-Z_][a-zA-Z0-9_]*)["']?\s*\([^)]*\)\s*RETURNS\s+([a-zA-Z_]+)/gi;
     while ((m = fnRe.exec(noComments)) !== null) {
@@ -181,13 +162,11 @@ export function checkPlugin(pluginDir, rootDir = repoRoot) {
     }
   }
 
-  // 3 & 4. 服务端 TS 代码检查
   const tsFiles = walkFiles(serverDir, ['.ts']).filter((f) => !f.endsWith('.schema.ts'));
   for (const tf of tsFiles) {
     const content = fs.readFileSync(tf, 'utf8');
     const relFile = path.relative(rootDir, tf);
 
-    // 3. 调用的 fn_* / admin_fn_* 校验
     const callRe = /\b((?:admin_)?fn_[a-zA-Z0-9_]+)\s*\(/g;
     let cm;
     while ((cm = callRe.exec(content)) !== null) {
@@ -197,7 +176,6 @@ export function checkPlugin(pluginDir, rootDir = repoRoot) {
       }
     }
 
-    // 4. 禁止访问 admin_accounts 未授权敏感列
     if (content.includes('admin_accounts')) {
       for (const col of FORBIDDEN_ACCOUNT_COLUMNS) {
         const colRe = new RegExp(`\\b(?:a|acc|admin_accounts)\\.${col}\\b`, 'i');

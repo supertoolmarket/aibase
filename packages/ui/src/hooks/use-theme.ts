@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 
 export type Mode = 'light' | 'dark' | 'system';
-export type Theme = 'light' | 'dark'; // 向后兼容旧契约
+export type Theme = 'light' | 'dark';
 
 export interface ThemeConfig {
   id: string;
@@ -38,7 +38,6 @@ export const DEFAULT_RADIUS = '0.3rem';
 
 export function getInitialRadius(): string {
   const saved = localStorage.getItem(RADIUS_KEY);
-  // 若未设置或为旧版本的过圆默认值 0.5rem，平滑升级迁移为更精炼方正的 0.3rem
   if (!saved || saved === '0.5rem') {
     localStorage.setItem(RADIUS_KEY, DEFAULT_RADIUS);
     return DEFAULT_RADIUS;

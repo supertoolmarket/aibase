@@ -1,7 +1,7 @@
 {
   "name": "@stm/admin-plugin-sample",
   "version": "0.1.0",
-  "description": "Admin 2.0 样板演示全栈插件（参考与测试基准）",
+  "description": "Minimal reference plugin template for AIBase",
   "type": "module",
   "main": "dist/index.js",
   "module": "dist/index.js",

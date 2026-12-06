@@ -6,7 +6,6 @@ interface BatchAffiliationData {
   affiliations: Array<{ deptId: string; deptName: string; isPrimary: boolean; position?: string }>;
 }
 
-// 模块级批量请求调度中心（带作用域代数屏障与 30s 有界 TTL，防止脏缓存长期滞留）
 interface CacheEntry {
   data: BatchAffiliationData;
   expireAt: number;
@@ -50,7 +49,6 @@ async function fetchBatch(ids: string[], genAtStart: number): Promise<Record<str
       `/org/members/affiliations-batch?memberIds=${ids.join(',')}`,
     );
     if (res) {
-      // 代数一致性检查：若在请求期间发生过缓存失效或租户切换，不再回填过期响应，且严格丢弃过期结果不得交付消费者
       if (cacheGeneration === genAtStart) {
         const expireAt = Date.now() + CACHE_TTL_MS;
         for (const [k, v] of Object.entries(res)) {
@@ -105,7 +103,6 @@ export function MemberDeptColumn({ row }: { row: { id: string } }) {
     const loadData = () => {
       const fetchGen = ++currentFetchGen;
       scheduleFetch(memberId).then((res) => {
-        // 请求代数校验：只有当请求代数仍与当前代数一致且组件处于挂载态时才执行更新
         if (isMounted && fetchGen === currentFetchGen && res) {
           setData(res);
         }
@@ -116,7 +113,6 @@ export function MemberDeptColumn({ row }: { row: { id: string } }) {
 
     const handleInvalidate = (invalidatedMemberId?: string) => {
       if (!invalidatedMemberId || invalidatedMemberId === memberId) {
-        // 使此前在途的所有请求代数彻底作废
         currentFetchGen++;
         setData(undefined);
         loadData();

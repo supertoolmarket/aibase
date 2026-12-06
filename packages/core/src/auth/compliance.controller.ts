@@ -9,9 +9,6 @@ import { JwtAuthGuard } from './jwt-auth.guard.js';
 import { CurrentUser } from './current-user.decorator.js';
 import type { RequestContext } from './types.js';
 
-/**
- * 合规层级查询端点。
- */
 @UseGuards(JwtAuthGuard)
 @Controller('compliance')
 export class ComplianceController {
@@ -24,7 +21,6 @@ export class ComplianceController {
   async status(@CurrentUser() user: RequestContext) {
     const cfg = this.compliance.getConfig(user?.tenantId ?? undefined);
 
-    // 统计平台运营（超管）数量
     let operatorCount = 0;
     if (this.db) {
       try {

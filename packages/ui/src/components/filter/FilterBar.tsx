@@ -11,29 +11,17 @@ export interface FilterField {
 }
 
 export interface FilterBarProps {
-  /** 搜索关键词（支持受控与非受控） */
   keyword?: string;
-  /** 关键词防抖触发回调 */
   onKeywordChange?: (keyword: string) => void;
-  /** 综合过滤条件变化回调 */
   onFilterChange?: (filters: Record<string, any>) => void;
-  /** 重置回调 */
   onReset?: () => void;
-  /** 搜索输入框占位符 */
   keywordPlaceholder?: string;
-  /** 防抖等待毫秒数，默认 300ms */
   debounceMs?: number;
-  /** 快捷筛选字段配置 */
   fields?: FilterField[];
-  /** 自定义扩展筛选控件插槽（如下拉选择器、日期选择等） */
   children?: React.ReactNode;
   className?: string;
 }
 
-/**
- * 通用查询过滤栏组件
- * 支持输入防抖受控管理、扩展下拉筛选条件插槽与一键重置。
- */
 export const FilterBar: React.FC<FilterBarProps> = ({
   keyword: controlledKeyword,
   onKeywordChange,
@@ -51,7 +39,6 @@ export const FilterBar: React.FC<FilterBarProps> = ({
   const filterValuesRef = React.useRef<Record<string, any>>({});
   filterValuesRef.current = filterValues;
 
-  // 响应外部受控属性变化
   React.useEffect(() => {
     if (controlledKeyword !== undefined) {
       setInternalKeyword(controlledKeyword);

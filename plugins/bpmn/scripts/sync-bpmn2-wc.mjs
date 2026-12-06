@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-/**
- * 隔离宿主专用新版 BPMN2 Web Component 静态构件同步脚本
- * 仅从 bpmn2/packages/ui/dist 同步至 aibase/packages/app/public/stm-wc，并生成可核验 manifest.json
- */
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';

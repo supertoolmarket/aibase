@@ -10,10 +10,8 @@ export class BpmnAuthGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
     const req = context.switchToHttp().getRequest();
     const rawUrl = req?.originalUrl || req?.url || '';
-    // 强制截断 query string，仅基于路由 pathname 判定，杜绝注入 ?redirect=/ops 等查询参数篡改权限分支 (Finding P1 #1)
     const path = rawUrl.split('?')[0];
 
-    // 0. 路由作用域限定：非 BPMN/流程引擎端点直接放行，由宿主原有认证链处理（防止 APP_GUARD 拦截 /auth/login, /auth/refresh 等宿主接口）
     const isEngineRoute =
       path.startsWith('/api/bpmn') ||
       path.startsWith('/bpmn') ||
@@ -29,24 +27,19 @@ export class BpmnAuthGuard implements CanActivate {
 
     const user = req?.user;
 
-    // 1. 匿名未认证请求拦截
     if (!user || !user.accountId) {
       throw new BusinessException('UNAUTHORIZED', '未携带有效身份认证凭据，禁止访问流程引擎端点', 401);
     }
 
-    // 2. 租户凭据校验：未选租户 Account Token 拦截 (JWT 中无 tnt claim 或 tokenType === 'account')
     if (user.tokenType === 'account' || !user.tenantId) {
       throw new BusinessException('AUTH_TENANT_NOT_SELECTED', '当前认证主体未选择工作租户，禁止执行流程业务操作', 403);
     }
 
-    // 3. 防伪造请求头：若客户端传入 x-tenant-id，强制核验必须与签名 JWT 中的 tenantId 严格一致
     const headerTenant = req.headers?.['x-tenant-id'];
     if (headerTenant && headerTenant !== user.tenantId) {
-      // 强制覆盖以 JWT 签名租户为准，确保杜绝通过请求头越权
       req.headers['x-tenant-id'] = user.tenantId;
     }
 
-    // 4. 超管/平台特权放行
     if (user.isPlatformOperator || user.isSuperAdmin || user.permissions?.includes('*')) {
       return true;
     }
@@ -54,8 +47,6 @@ export class BpmnAuthGuard implements CanActivate {
     const method = (req.method || 'GET').toUpperCase();
     const userPerms: string[] = user.permissions || [];
 
-    // 5. 细粒度端点路径与动作权限矩阵校验
-    // 5.1 流程运维干预与监控（优先判定，防止实例运维动作被普通实例发起分支捕获；放行员工自服务委托规则 /ops/delegation/my-rules）
     if (
       (path.includes('/ops') && !path.includes('/ops/delegation/my-rules')) ||
       path.includes('/deadletters') ||
@@ -146,7 +137,6 @@ export class BpmnAuthGuard implements CanActivate {
       }
     }
 
-    // 6. 装饰器权限声明兜底
     if (this.reflector) {
       const meta = this.reflector.getAllAndOverride<RequirePermissionsMetadata>(
         REQUIRE_PERMISSIONS_KEY,

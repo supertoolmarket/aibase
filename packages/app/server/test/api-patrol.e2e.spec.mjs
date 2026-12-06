@@ -1,17 +1,3 @@
-/**
- * Admin 2.0 全量 API E2E 自动化巡检套件
- *
- * 覆盖：
- *  1. 公开健康检查与初始化状态
- *  2. 匿名访问受保护接口 401 强拦截（防漏加 Guard）
- *  3. 三角色（平台超管 / 租户管理员 / 普通成员）真实登录与租户会话获取
- *  4. 核心微内核 + 全部 9 个已装配插件接口全量巡检（零 500 断言 + 响应契约校验）
- *  5. RBAC 越权阻断校验（普通成员访问平台级接口必须 403）
- *
- * 运行方式：
- *  确保 admin2 后端已启动（默认 http://127.0.0.1:3008，可通过 ADMIN2_API_BASE 覆盖）
- *  pnpm --filter @stm/admin-app test:api-patrol
- */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -50,7 +36,6 @@ async function loginAs(identifier, password) {
     return { token: data.accessToken, tenantId: data.tenantId || data.tenant?.id || null };
   }
 
-  // 多租户两阶段登录：accountToken / tempToken -> select-tenant
   const tempToken = data?.accountToken || data?.tempToken;
   const tenants = data?.tenants || [];
   assert.ok(tempToken, `登录 ${identifier} 未返回 accessToken 也未返回 accountToken: ${JSON.stringify(res.json)}`);
@@ -136,7 +121,6 @@ test('3. 三角色（平台超管 / 租户管理员 / 普通成员）真实登�
 test('4. 平台超管全量核心 + 9 大插件 GET 接口零 500 巡检', async () => {
   const token = sessions.superAdmin.token;
   const endpoints = [
-    // 核心微内核（认证 / 成员 / 角色 / 会话 / 合规 / 租户 / 平台）
     '/api/system/info',
     '/api/auth/me',
     '/api/auth/my-permissions',
@@ -161,45 +145,36 @@ test('4. 平台超管全量核心 + 9 大插件 GET 接口零 500 巡检', async
     '/api/platform-settings/operators',
     '/api/platform-settings/accounts',
 
-    // 插件 1: audit
     '/api/audit/logs',
     '/api/audit/summary',
     '/api/audit/retention/rules',
 
-    // 插件 2: dict
     '/api/dict/types',
     '/api/dict/templates',
     '/api/dict/platform/types',
 
-    // 插件 3: org
     '/api/org/departments',
     '/api/org/departments/options',
     '/api/org/groups',
 
-    // 插件 4: storage
     '/api/storage/objects',
     '/api/storage/stats',
 
-    // 插件 5: api-key
     '/api/api-key/apps',
 
-    // 插件 6: message
     '/api/message/unread-count',
     '/api/message/my',
     '/api/message/my/archives',
 
-    // 插件 7: bpmn (工作台与引擎核心)
     '/api/bpmn/badges',
     '/api/bpmn/my-badges',
     '/api/bpmn/proc-categories',
     '/api/bpmn/application-drafts',
 
-    // 插件 8: system-tools
     '/api/task-center/definitions',
     '/api/task-center/handler-types',
     '/api/task-center/monitor',
 
-    // 插件 9: ai-agent
     '/api/ai-agent/skills',
     '/api/ai-agent/providers',
     '/api/ai-agent/interventions',
@@ -294,7 +269,6 @@ test('7. 独立三凭据（用户名 / 邮箱 / 手机号）创建成员与分�
     `创建三凭据成员失败: HTTP ${createRes.status} ${JSON.stringify(createRes.json)}`,
   );
 
-  // 验证列表接口返回独立三字段
   const listRes = await request('GET', `/api/members?keyword=${encodeURIComponent(username)}`, {
     token: adminToken,
   });
@@ -305,7 +279,6 @@ test('7. 独立三凭据（用户名 / 邮箱 / 手机号）创建成员与分�
   assert.equal(found.email, email, '列表返回的 email 字段不匹配');
   assert.equal(found.phone, phone, '列表返回的 phone 字段不匹配');
 
-  // 分别使用 用户名 / 邮箱 / 手机号 登录
   for (const ident of [username, email, phone]) {
     const s = await loginAs(ident, password);
     assert.ok(s.token, `使用 ${ident} 登录未返回 token`);

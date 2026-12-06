@@ -7,7 +7,6 @@ import pg from 'pg';
 
 console.log('=== [SUITE APP-MAIN-SEED] Testing main.ts and seed.ts ===');
 
-// 1. 测试 SystemController
 const systemCtrl = new SystemController();
 const health = systemCtrl.getHealth();
 assert.equal(health.status, 'ok');
@@ -21,7 +20,6 @@ assert.equal(info.isInitialized, true);
 assert.equal(info.modules.length, 4);
 console.log('✓ SystemController 测试通过');
 
-// 2. 测试 TransformInterceptor
 const mockReflectorBypass = {
   getAllAndOverride: () => true,
 };
@@ -46,7 +44,6 @@ const transformRes = await firstValueFrom(transformResult$);
 assert.deepEqual(transformRes, { code: 200, data: { myData: 'raw' }, message: 'ok' });
 console.log('✓ TransformInterceptor 测试通过');
 
-// 3. 测试 validateCorsOrigin 全部分支
 let corsAllowed1 = false;
 validateCorsOrigin(undefined, ['http://localhost:8088'], (err, allow) => {
   assert.equal(err, null);
@@ -77,28 +74,25 @@ originValidator('http://localhost:8088', (err, allow) => {
 assert.equal(validatorAllowed, true);
 console.log('✓ validateCorsOrigin 与 createCorsOriginValidator 测试通过');
 
-// 4. 测试 bootstrap (含 TRUST_PROXY, ALLOWED_ORIGINS 与 listen 数字端口 / 布尔值分支)
 process.env.TRUST_PROXY = '127.0.0.1';
 process.env.ALLOWED_ORIGINS = 'http://trusted1.local, http://trusted2.local';
-const appWithProxy = await bootstrap(); // 默认 options 缺省
+const appWithProxy = await bootstrap();
 assert.ok(appWithProxy);
 
 delete process.env.TRUST_PROXY;
 delete process.env.ALLOWED_ORIGINS;
-const appWithListen = await bootstrap({ listen: 0 }); // 测试真实 listen 0 端口
+const appWithListen = await bootstrap({ listen: 0 });
 assert.ok(appWithListen);
 
 await appWithProxy.close();
 await appWithListen.close();
 
-// 测试 checkAndRunMainCli 分支
 assert.equal(checkAndRunMainCli(undefined), null);
 assert.equal(checkAndRunMainCli('other.ts'), null);
 const appFromCli = await checkAndRunMainCli('server/main.ts', bootstrap, 0);
 assert.ok(appFromCli);
 await appFromCli.close();
 
-// 测试 checkAndRunMainCli 启动异常 catch 分支
 const origExit = process.exit;
 const origConsoleError = console.error;
 let mainExitCode = null;
@@ -113,7 +107,6 @@ try {
 }
 console.log('✓ main.ts bootstrap 与 CLI 分支测试通过');
 
-// 5. 测试 runSeed 实库运行
 const testPool = new pg.Pool({
   host: 'localhost',
   port: 5432,
@@ -123,13 +116,10 @@ const testPool = new pg.Pool({
 });
 
 try {
-  // 实库第 1 跑：已存在分支全部命中
   await runSeed(testPool);
-  // 实库第 2 跑：无 customPool 传入，测试默认 pool 创建与关闭
   await runSeed();
   console.log('✓ seed.ts 实库双跑测试通过');
 
-  // 6. 测试 runSeed 空数据库全表插入分支 (全部 if (!entity) 插入分支打通)
   const mockInsertRet = [{
     id: 'mock_gen_id',
     name: 'mock_name',
@@ -160,8 +150,6 @@ try {
   await runSeed(testPool, mockEmptyDb);
   console.log('✓ seed.ts 纯净冷库全插入分支打通');
 
-  // 7. 测试 seed.ts 安全防护异常分支
-  // 负例 A: 用户名 'admin' 已被其他账号绑定
   let adminOccupiedErr = null;
   try {
     let sc = 0;
@@ -188,7 +176,6 @@ try {
   }
   assert.ok(adminOccupiedErr?.message?.includes('已被其他账号绑定'));
 
-  // 负例 B: 演示租户存在同名非系统内置角色 'admin'
   let roleNotSystemErr = null;
   try {
     let sc = 0;
@@ -219,7 +206,6 @@ try {
   }
   assert.ok(roleNotSystemErr?.message?.includes('存在同名非系统内置角色'));
 
-  // 负例 C: 用户名 'lixiao' 已被其他账号绑定
   let mgrOccupiedErr = null;
   try {
     let sc = 0;
@@ -248,7 +234,6 @@ try {
   }
   assert.ok(mgrOccupiedErr?.message?.includes('已被其他账号绑定'));
 
-  // 负例 D: 演示租户内成员名 'lixiao' 已被其他成员占用
   let memberOccupiedErr = null;
   try {
     let sc = 0;
@@ -279,7 +264,6 @@ try {
   }
   assert.ok(memberOccupiedErr?.message?.includes('已被其他成员占用'));
 
-  // 负例 E: 李肖账号在演示租户下的用户名不符
   let wrongUsernameErr = null;
   try {
     let sc = 0;
@@ -309,8 +293,6 @@ try {
   }
   assert.ok(wrongUsernameErr?.message?.includes('用户名不符'));
 
-
-  // 场景 G: 角色修复分支 (!isSuperAdmin || status !== 'active' 以及 !existingWildcard)
   let roleUpdated = false;
   let wildcardInserted = false;
   let scF = 0;
@@ -364,12 +346,10 @@ try {
   assert.equal(roleUpdated, true);
   assert.equal(wildcardInserted, true);
 
-  // 8. 测试 checkAndRunSeedCli 分支
   assert.equal(checkAndRunSeedCli(undefined), null);
   assert.equal(checkAndRunSeedCli('other.ts'), null);
   await checkAndRunSeedCli('server/seed.ts');
 
-  // 测试 checkAndRunSeedCli 异常 catch 分支
   let seedExitCode = null;
   try {
     process.exit = (code) => { seedExitCode = code; };

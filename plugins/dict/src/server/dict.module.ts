@@ -1,7 +1,3 @@
-/**
- * dict.module.ts — 系统数据字典 NestJS 模块
- * 注册 DictController、DictPlatformController 与 DictService
- */
 
 import { Module, DynamicModule, Global } from '@nestjs/common';
 import pg from 'pg';

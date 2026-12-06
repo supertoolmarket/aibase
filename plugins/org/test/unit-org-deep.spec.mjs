@@ -3255,7 +3255,6 @@ console.log('>>> [SUITE 10] Exhaustive Frontend Interactive Workflows & Identity
       }
     }
 
-    // Verify Roles tab renders standard DataTable + 关联部门 + 只看本级 + PaginationBar
     const rolesTabBtn2 = Array.from(view.container.querySelectorAll('button')).find((b) => b.textContent?.includes('部门继承角色'));
     if (rolesTabBtn2) {
       act(() => { rolesTabBtn2.click(); });
@@ -3273,7 +3272,6 @@ console.log('>>> [SUITE 10] Exhaustive Frontend Interactive Workflows & Identity
       assert.ok(view.container.textContent?.includes('条数据') || view.container.textContent?.includes('items total'));
     }
 
-    // Switch back to Members tab: verify 所属组织 column, 只看本级 filter, Add Member button & PaginationBar
     const membersTabBtn2 = Array.from(view.container.querySelectorAll('button')).find((b) => b.textContent?.includes('部门成员'));
     if (membersTabBtn2) {
       act(() => { membersTabBtn2.click(); });
@@ -4566,7 +4564,6 @@ console.log('>>> [SUITE 12] Client Components & Identity Picker 100% Perfection'
     );
     await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
 
-    // Click "+ 添加兼岗部门"
     const addSub = Array.from(vMain.container.querySelectorAll('button')).find((b) => b.textContent?.includes('添加兼岗部门'));
     if (addSub) act(() => { addSub.click(); });
 
@@ -4580,7 +4577,6 @@ console.log('>>> [SUITE 12] Client Components & Identity Picker 100% Perfection'
     );
     await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
 
-    // Click "+ 添加兼岗部门" again (all depts occupied -> fallback to departments[0])
     const addThird = Array.from(vMain.container.querySelectorAll('button')).find((b) => b.textContent?.includes('添加兼岗部门'));
     if (addThird) act(() => { addThird.click(); });
 

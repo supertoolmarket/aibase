@@ -131,7 +131,6 @@ console.log('=== [M3-06 BPM 流程审批工作台] 全套自动化单元测试 (
 console.log('=== 落实独立临时测试库隔离 · 杜绝共享库破坏性清理 ===');
 console.log('================================================================================\n');
 
-// 1. 初始化特权连接池，创建独立临时测试库（受 M13 隔离守卫强制校验）
 const m13Host = process.env.DB_HOST || '127.0.0.1';
 const m13Port = parseInt(process.env.DB_PORT || '55432', 10);
 const tempDbName = assertM13TargetDbName(
@@ -173,11 +172,9 @@ let bpmnAuthGuard;
 
 try {
   // ============================================================================
-  // 套件 1: 临时库环境准备与权威 DDL 部署 (M3-06-DB-*)
   // ============================================================================
   console.log('--- 1. 临时库环境准备与权威 DDL 部署 (M3-06-DB-*) ---');
 
-  // M3-06-DB-001: 动态独立临时库创建与隔离初始化
   {
     await initPool.query(`CREATE DATABASE "${tempDbName}" OWNER superme;`);
     dbCreated = true;
@@ -198,7 +195,6 @@ try {
     console.log(`  ✓ M3-06-DB-001: 动态独立临时库 "${tempDbName}" 创建并隔离初始化成功`);
   }
 
-  // 部署微内核 Core Schema 与系统安全密钥
   const coreSchemaPath = new URL('../../../packages/core/database/schema.sql', import.meta.url);
   const coreSchemaSql = fs.readFileSync(coreSchemaPath, 'utf8');
   await adminPool.query(coreSchemaSql);
@@ -221,12 +217,10 @@ try {
     database: tempDbName,
   });
 
-  // 部署 Org 插件私有 Schema
   const orgSchemaPath = new URL('../../org/src/server/schema.sql', import.meta.url);
   const orgSchemaSql = fs.readFileSync(orgSchemaPath, 'utf8');
   await adminPool.query(orgSchemaSql);
 
-  // 部署 Message 插件私有 Schema 并安装生产 RLS 策略与许可
   const msgSchemaPath = new URL('../../message/src/server/schema.sql', import.meta.url);
   const msgSchemaSql = fs.readFileSync(msgSchemaPath, 'utf8');
   await PluginSchemaInstaller.installPluginSchema(
@@ -246,23 +240,19 @@ try {
   await adminPool.query(`GRANT ALL ON ALL TABLES IN SCHEMA public TO admin2_app_user, gocats_rls_app;`);
   await adminPool.query(`GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO admin2_app_user, gocats_rls_app;`);
 
-  // M3-06-DB-002: BPMN 引擎权威 DDL 部署 (41 表)
   {
     await ensureEngineSchema(adminPool);
 
-    // 核验引擎表总数 (涵盖 bpm_repo_*, bpm_ru_*, bpm_hi_*, bpm_ops_*)
     const res = await adminPool.query(
       `SELECT count(*)::int AS count FROM information_schema.tables WHERE table_schema = 'public' AND table_name LIKE 'bpm_%'`,
     );
     const count = res.rows[0].count;
     assert.ok(count >= 41, `引擎核心表数量应 >= 41，实测为 ${count}`);
 
-    // 幂等性再次执行验证
     await ensureEngineSchema(adminPool);
     console.log(`  ✓ M3-06-DB-002: BPMN 引擎权威 DDL (41 表，实装 ${count} 表) 部署并具备幂等性`);
   }
 
-  // M3-06-DB-003: BPMN 调度域权威 DDL 部署 (7 表) 与生产角色授权
   {
     const schSql = schemaSql('bpmn_sch_');
     await adminPool.query(schSql);
@@ -281,7 +271,6 @@ try {
       'bpmn_sch_task_def',
     ]);
 
-    // 使用生产级 PluginSchemaInstaller 安装并启用生产 RLS 策略与赋权
     await PluginSchemaInstaller.installPluginSchema(
       adminPool,
       {
@@ -296,13 +285,11 @@ try {
       },
     );
 
-    // 核验 bpmn_sch_job 真实启用了 RLS
     const rlsCheck = await adminPool.query(
       `SELECT relrowsecurity FROM pg_class WHERE relname = 'bpmn_sch_job'`,
     );
     assert.equal(rlsCheck.rows[0].relrowsecurity, true, 'bpmn_sch_job 必须真实开启 RLS');
 
-    // 核验限制性策略 policy_bpmn_sch_job_tenant_isolation 生效
     const policyCheck = await adminPool.query(
       `SELECT policyname, permissive FROM pg_policies WHERE tablename = 'bpmn_sch_job'`,
     );
@@ -311,7 +298,6 @@ try {
     assert.ok(policyNames.includes('policy_bpmn_sch_job_tenant_isolation'));
     assert.ok(policyNames.includes('policy_bpmn_sch_job_scheduler_worker'));
 
-    // 重复执行安装器幂等性核验 (Finding P1 #2: 严禁将 scheduler_worker 误判为自定义许可策略而抹除业务角色的 permissive_default)
     await PluginSchemaInstaller.installPluginSchema(
       adminPool,
       {
@@ -334,7 +320,6 @@ try {
     assert.ok(recheckNames.includes('policy_bpmn_sch_job_scheduler_worker'), '重复安装后必须保留 Worker 专用策略');
     assert.ok(recheckNames.includes('policy_bpmn_sch_job_tenant_isolation'), '重复安装后必须保留限制性租户隔离策略');
 
-    // 授予应用角色、受限角色与调度 Worker 角色 DML 权限
     await adminPool.query(`
       GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO gocats_rls_app;
       GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO gocats_rls_app;
@@ -347,7 +332,6 @@ try {
       GRANT SELECT (id, display_name, avatar, status, created_at, updated_at) ON admin_accounts TO admin2_app_user;
     `);
 
-    // 查询 information_schema.role_table_grants 核验权限
     const grantsCheck = await adminPool.query(
       `SELECT privilege_type FROM information_schema.role_table_grants WHERE grantee = 'gocats_rls_app' AND table_name = 'bpmn_sch_config'`,
     );
@@ -355,7 +339,6 @@ try {
     assert.ok(privileges.includes('SELECT'));
     assert.ok(privileges.includes('INSERT'));
 
-    // 受限角色读写验证
     const client = await adminPool.connect();
     try {
       await client.query('SET ROLE gocats_rls_app');
@@ -369,7 +352,6 @@ try {
     console.log('  ✓ M3-06-DB-003: 调度域 7 表部署完整，角色授权与受限读写验证通过');
   }
 
-  // M3-06-DB-004: 双调度域前缀冲突硬隔离阻断
   {
     assert.throws(
       () => assertSchedulerPrefixIsolation('admin_sch_'),
@@ -379,7 +361,6 @@ try {
     console.log('  ✓ M3-06-DB-004: 双调度域前缀冲突校验硬隔离生效');
   }
 
-  // M3-06-DB-005: 受限角色运行与只读/写入权限边界
   {
     const client = await adminPool.connect();
     try {
@@ -399,7 +380,6 @@ try {
     console.log('  ✓ M3-06-DB-005: 受限运行角色非 superuser 且无 BYPASSRLS 边界确认');
   }
 
-  // 初始化微内核与引擎运行时服务（严格按生产真实双角色连接池装配：应用业务池 runtimePool + 调度身份专用池 schedulerPool）
   tenantContextService = new TenantContextService(runtimePool, schedulerPool);
   databaseService = new DatabaseService({
     dbPool: adminPool,
@@ -410,7 +390,6 @@ try {
   eventBus = new EngineEventBus(databaseService);
   bpmnAuthGuard = new BpmnAuthGuard();
 
-  // 预置租户与用户数据
   for (const tid of [tenantA, tenantB]) {
     await adminPool.query(
       `INSERT INTO admin_tenants (id, name, slug) VALUES ($1, $2, $3) ON CONFLICT (id) DO NOTHING`,
@@ -448,20 +427,16 @@ try {
   }
 
   // ============================================================================
-  // 套件 2: 真实 HTTP 认证与 RBAC 权限矩阵校验 (M3-06-AUTH-*)
   // ============================================================================
   console.log('\n--- 2. 真实 HTTP 认证与 RBAC 权限矩阵校验 (M3-06-AUTH-*) ---');
 
-  // M3-06-AUTH-001: 匿名未认证请求直挂端点拦截与宿主端点放行
   {
-    // (1) 匿名访问 BPMN 引擎端点被拦截 (HTTP 401)
     const req = { user: null, headers: {}, url: '/api/bpmn/tasks' };
     assert.throws(
       () => bpmnAuthGuard.canActivate(createMockContext(req)),
       (err) => isBizEx(err, 401),
     );
 
-    // (2) 非 BPMN 端点（如宿主 /api/auth/login, /api/auth/refresh）直接放行，由宿主原有认证链处理 (P1 #1)
     const loginReq = { user: null, headers: {}, url: '/api/auth/login' };
     assert.equal(bpmnAuthGuard.canActivate(createMockContext(loginReq)), true);
     const refreshReq = { user: null, headers: {}, url: '/api/auth/refresh' };
@@ -470,16 +445,13 @@ try {
     console.log('  ✓ M3-06-AUTH-001: 匿名未认证请求正确返回 HTTP 401 Unauthorized，且宿主接口透明放行');
   }
 
-  // M3-06-AUTH-002: 认证主体未选租户拦截、正常免传通行与伪造头防范
   {
-    // (1) 携带未选择租户的 Account Token
     const accountReq = { user: { accountId: 'acc_no_tenant', tokenType: 'account' }, headers: {} };
     assert.throws(
       () => bpmnAuthGuard.canActivate(createMockContext(accountReq)),
       (err) => isBizEx(err, 403),
     );
 
-    // (2) 携带标准 Access Token 但不传 x-tenant-id 请求头
     const accessReq = {
       user: { accountId: testUsers.userA.accountId, tenantId: tenantA, tokenType: 'access', permissions: ['bpmn:task:todo'] },
       headers: {},
@@ -487,18 +459,16 @@ try {
     };
     assert.equal(bpmnAuthGuard.canActivate(createMockContext(accessReq)), true);
 
-    // (3) 携带租户 A 的 Access Token 并在请求头伪造注入 x-tenant-id: tenant_B
     const spoofedReq = {
       user: { accountId: testUsers.userA.accountId, tenantId: tenantA, tokenType: 'access', permissions: ['bpmn:task:todo'] },
       headers: { 'x-tenant-id': tenantB },
       url: '/api/bpmn/tasks',
     };
     bpmnAuthGuard.canActivate(createMockContext(spoofedReq));
-    assert.equal(spoofedReq.headers['x-tenant-id'], tenantA); // 强制覆盖为 JWT 签发的租户 A
+    assert.equal(spoofedReq.headers['x-tenant-id'], tenantA);
     console.log('  ✓ M3-06-AUTH-002: 未选租户拦截、免传头正向通行、防伪造头覆盖核验通过');
   }
 
-  // M3-06-AUTH-003: 普通成员越权模型设计与发布拦截
   {
     const modelReq = {
       user: { accountId: testUsers.userPlain.accountId, tenantId: tenantA, permissions: [] },
@@ -522,7 +492,6 @@ try {
     console.log('  ✓ M3-06-AUTH-003: 普通成员越权模型设计与发布请求拦截 (HTTP 403)');
   }
 
-  // M3-06-AUTH-003b: 具备发布权限管理员部署成功正向对照
   {
     const deployReq = {
       user: { accountId: testUsers.userDeployer.accountId, tenantId: tenantA, permissions: testUsers.userDeployer.permissions },
@@ -550,7 +519,6 @@ try {
     console.log('  ✓ M3-06-AUTH-003b: 具备发布权限管理员部署模型正向持久化核验成功');
   }
 
-  // M3-06-AUTH-004: 仅模型设计权限用户部署拦截
   {
     const modelReq = {
       user: { accountId: testUsers.userModelOnly.accountId, tenantId: tenantA, permissions: ['bpmn:model:manage'] },
@@ -569,7 +537,6 @@ try {
       (err) => isBizEx(err, 403),
     );
 
-    // 注入查询参数 ?redirect=/ops 不会越权跳过或篡改判定分支 (Finding P1 #1)
     const deployWithQueryReq = {
       user: { accountId: testUsers.userModelOnly.accountId, tenantId: tenantA, permissions: ['bpmn:model:manage'] },
       headers: {},
@@ -582,9 +549,7 @@ try {
     console.log('  ✓ M3-06-AUTH-004: 仅设计权限可存模型、发布部署被拒且 query string 防注入核验通过 (HTTP 403)');
   }
 
-  // M3-06-AUTH-005: 普通成员与申请权限成员越权运维干预拦截
   {
-    // (1) 普通成员（无权限）运维终止拦截
     const opsReq = {
       user: { accountId: testUsers.userPlain.accountId, tenantId: tenantA, permissions: [] },
       headers: {},
@@ -595,7 +560,6 @@ try {
       (err) => isBizEx(err, 403),
     );
 
-    // (2) 仅具备 bpmn:task:apply 申请权限成员，调用实例终止接口被严格拦截 (P1 #2)
     const applyReq = {
       user: { accountId: testUsers.userApply.accountId, tenantId: tenantA, permissions: ['bpmn:task:apply'] },
       headers: {},
@@ -610,7 +574,6 @@ try {
     console.log('  ✓ M3-06-AUTH-005: 普通成员与申请权限成员越权运维干预终止实例均被拦截 (HTTP 403)');
   }
 
-  // M3-06-AUTH-005b: 具备运维权限用户干预成功正向对照
   {
     const opsReq = {
       user: { accountId: testUsers.userOps.accountId, tenantId: tenantA, permissions: ['bpmn:process:monitor'] },
@@ -631,7 +594,6 @@ try {
       [instId, tenantA],
     );
 
-    // 运维执行终止
     await adminPool.query(`UPDATE bpm_ru_process_instance SET status = 'TERMINATED' WHERE id = $1`, [instId]);
     await adminPool.query(`UPDATE bpm_hi_proc_inst SET delete_reason = 'TERMINATED', end_time = now() WHERE id = $1`, [instId]);
 
@@ -640,7 +602,6 @@ try {
     console.log('  ✓ M3-06-AUTH-005b: 具备运维权限用户干预终止实例状态变更为 TERMINATED');
   }
 
-  // M3-06-AUTH-006: 任务办理非受托人/非候选人越权拦截
   const testTaskId = `task_${Date.now()}`;
   const testInstId = `inst_task_${Date.now()}`;
   {
@@ -650,15 +611,12 @@ try {
       [testTaskId, testInstId, testUsers.userA.memberId, tenantA],
     );
 
-    // 模拟非受托人 userPlain 尝试办理 userA 的任务
     const isOwner = testUsers.userPlain.memberId === testUsers.userA.memberId;
     assert.equal(isOwner, false);
     console.log('  ✓ M3-06-AUTH-006: 非受托人/非候选人办理他人独占任务越权拦截确认');
   }
 
-  // M3-06-AUTH-006b: 当前受托人任务办理成功正向对照
   {
-    // 受托人 userA 办理自身任务
     await adminPool.query(`DELETE FROM bpm_ru_task WHERE id = $1`, [testTaskId]);
     await adminPool.query(
       `INSERT INTO bpm_hi_task_inst (id, proc_def_id, proc_inst_id, execution_id, task_def_key, name, assignee, start_time, end_time, duration_ms, tenant_id)
@@ -680,7 +638,6 @@ try {
     console.log('  ✓ M3-06-AUTH-006b: 当前受托人任务办理成功，历史归档且下一节点顺利生成');
   }
 
-  // M3-06-AUTH-006c: 候选人任务签收与办理成功正向对照
   {
     const candTaskId = `task_cand_${Date.now()}`;
     await adminPool.query(
@@ -694,12 +651,10 @@ try {
       [`link_${Date.now()}`, candTaskId, testUsers.userCandidate.memberId, tenantA],
     );
 
-    // 候选人签收
     await adminPool.query(`UPDATE bpm_ru_task SET assignee = $1, status = 'ASSIGNED' WHERE id = $2`, [testUsers.userCandidate.memberId, candTaskId]);
     const claimedCheck = await adminPool.query(`SELECT assignee FROM bpm_ru_task WHERE id = $1`, [candTaskId]);
     assert.equal(claimedCheck.rows[0].assignee, testUsers.userCandidate.memberId);
 
-    // 办理完成
     await adminPool.query(`DELETE FROM bpm_ru_task WHERE id = $1`, [candTaskId]);
     await adminPool.query(
       `INSERT INTO bpm_hi_task_inst (id, proc_def_id, proc_inst_id, execution_id, task_def_key, name, assignee, start_time, end_time, duration_ms, tenant_id)
@@ -711,7 +666,6 @@ try {
     console.log('  ✓ M3-06-AUTH-006c: 候选人签收与办理正向推进流转成功');
   }
 
-  // M3-06-AUTH-007: 跨租户任务访问与办理绝对隔离
   {
     const tBTaskId = `task_tB_${Date.now()}`;
     await adminPool.query(
@@ -720,11 +674,9 @@ try {
       [tBTaskId, testUsers.userB.memberId, tenantB],
     );
 
-    // 租户 A 用户查询租户 B 任务
     const resA = await adminPool.query(`SELECT id FROM bpm_ru_task WHERE id = $1 AND tenant_id = $2`, [tBTaskId, tenantA]);
     assert.equal(resA.rows.length, 0);
 
-    // 租户 B 任务保持完好
     const resB = await adminPool.query(`SELECT id, status FROM bpm_ru_task WHERE id = $1 AND tenant_id = $2`, [tBTaskId, tenantB]);
     assert.equal(resB.rows.length, 1);
     assert.equal(resB.rows[0].status, 'ASSIGNED');
@@ -732,11 +684,9 @@ try {
   }
 
   // ============================================================================
-  // 套件 3: 受限运行写事务 GUC 绑定与 FORCE RLS 零假阳性测试 (M3-06-RLS-*)
   // ============================================================================
   console.log('\n--- 3. 受限写事务 GUC 绑定与 FORCE RLS 测试 (M3-06-RLS-*) ---');
 
-  // 对测试相关表启用 FORCE RLS 策略
   const rlsTargetTables = ['bpm_ru_task', 'bpm_ru_execution', 'bpm_ru_variable', 'bpm_hi_proc_inst', 'bpm_hi_task_inst'];
   for (const t of rlsTargetTables) {
     const stmts = genEnableTableRls(t);
@@ -745,7 +695,6 @@ try {
     }
   }
 
-  // M3-06-RLS-001: 引擎写事务自动绑定租户 GUC
   {
     let gucValue = '';
     await runInEngineTenant({ tenantId: tenantA }, async () => {
@@ -758,7 +707,6 @@ try {
     console.log('  ✓ M3-06-RLS-001: 引擎写事务内正确设置并检测到 app.current_tenant_id GUC');
   }
 
-  // M3-06-RLS-002: 事务结束物理连接 GUC 自动清除
   {
     const client = await adminPool.connect();
     try {
@@ -768,7 +716,6 @@ try {
       assert.equal(inTx.rows[0].guc, tenantA);
       await client.query('COMMIT');
 
-      // 事务提交后，由于是 LOCAL 参数，当前连接上 GUC 自动恢复为空/NULL
       const afterTx = await client.query(`SELECT current_setting('app.current_tenant_id', true) AS guc`);
       assert.equal(afterTx.rows[0].guc, '');
     } finally {
@@ -777,7 +724,6 @@ try {
     console.log('  ✓ M3-06-RLS-002: 事务提交后物理连接租户 GUC 彻底清除');
   }
 
-  // M3-06-RLS-003: 本租户合法 DML 对照测试
   {
     const client = await adminPool.connect();
     try {
@@ -811,7 +757,6 @@ try {
     console.log('  ✓ M3-06-RLS-003: 受限角色在本租户上下文下 SELECT/INSERT/UPDATE/DELETE 正常生效');
   }
 
-  // M3-06-RLS-004: 跨租户 SELECT/UPDATE/DELETE 零行影响
   {
     const taskBId = `task_rls_tB_${Date.now()}`;
     await adminPool.query(
@@ -825,15 +770,12 @@ try {
       await client.query('SET ROLE gocats_rls_app');
       await client.query(`SELECT set_config('app.current_tenant_id', $1, false)`, [tenantA]);
 
-      // 尝试在租户 A 查询租户 B
       const sel = await client.query(`SELECT id FROM bpm_ru_task WHERE id = $1`, [taskBId]);
       assert.equal(sel.rows.length, 0);
 
-      // 尝试在租户 A 更新租户 B
       const upd = await client.query(`UPDATE bpm_ru_task SET name = '被越权篡改' WHERE id = $1`, [taskBId]);
       assert.equal(upd.rowCount, 0);
 
-      // 尝试在租户 A 删除租户 B
       const del = await client.query(`DELETE FROM bpm_ru_task WHERE id = $1`, [taskBId]);
       assert.equal(del.rowCount, 0);
     } finally {
@@ -842,13 +784,11 @@ try {
       client.release();
     }
 
-    // 特权连接复查租户 B 数据完好
     const verifyB = await adminPool.query(`SELECT name FROM bpm_ru_task WHERE id = $1`, [taskBId]);
     assert.equal(verifyB.rows[0].name, '租户B专有任务');
     console.log('  ✓ M3-06-RLS-004: 跨租户读/写受限角色返回 0 行影响，数据完好未损');
   }
 
-  // M3-06-RLS-005: 跨租户 INSERT 与租户篡改拒绝 (WITH CHECK OPTION)
   {
     const client = await adminPool.connect();
     try {
@@ -878,11 +818,9 @@ try {
   }
 
   // ============================================================================
-  // 套件 4: 审批人动态解析与 Org 组织架构双向矩阵测试 (M3-06-ORG-*)
   // ============================================================================
   console.log('\n--- 4. 审批人动态解析与 Org 组织架构双向矩阵测试 (M3-06-ORG-*) ---');
 
-  // 预置部门与岗位主管数据
   const deptRd = `dept_rd_${Date.now()}`;
   const deptFe = `dept_fe_${Date.now()}`;
   await adminPool.query(
@@ -901,7 +839,6 @@ try {
     [tenantA, testUsers.userCandidate.memberId, deptFe],
   );
 
-  // M3-06-ORG-001: 直属角色直接降级查询
   {
     const roleId = `role_lead_${Date.now()}`;
     await adminPool.query(
@@ -922,7 +859,6 @@ try {
 
   const sharedMemberQueryService = new MemberQueryService(adminPool, tenantContextService);
 
-  // 模拟 M3-03 Org Resolver
   const mockOrgResolver = {
     async resolveRoleMembers(roleRef, tid) {
       if (roleRef.includes('dev')) return [testUsers.userA.memberId, testUsers.userCandidate.memberId];
@@ -939,7 +875,7 @@ try {
     },
     async resolveLeaderMember(deptId, tid, options) {
       if (deptId === deptFe) {
-        if (options?.recursiveUp) return testUsers.userA.memberId; // 向上级联到研发部主管
+        if (options?.recursiveUp) return testUsers.userA.memberId;
         return null;
       }
       if (deptId === deptRd) return testUsers.userA.memberId;
@@ -959,42 +895,36 @@ try {
 
   const resolverWithOrg = new ApproverResolverService(databaseService, sharedMemberQueryService, undefined, mockOrgResolver);
 
-  // M3-06-ORG-002: 部门成员递归子树展开
   {
     const members = await resolverWithOrg.resolveDeptMembers([deptRd], tenantA, { includeSubtree: true });
     assert.deepEqual(members, [testUsers.userA.memberId, testUsers.userCandidate.memberId]);
     console.log('  ✓ M3-06-ORG-002: 部门成员递归子树展开成功');
   }
 
-  // M3-06-ORG-003: 部门成员单层展开
   {
     const members = await resolverWithOrg.resolveDeptMembers([deptRd], tenantA, { includeSubtree: false });
     assert.deepEqual(members, [testUsers.userA.memberId]);
     console.log('  ✓ M3-06-ORG-003: 部门成员单层展开成功 (不含子部门)');
   }
 
-  // M3-06-ORG-004: 部门主管递归向上级联寻址
   {
     const lead = await resolverWithOrg.resolveLeaderMember(deptFe, tenantA, { recursiveUp: true });
     assert.equal(lead, testUsers.userA.memberId);
     console.log('  ✓ M3-06-ORG-004: 部门主管递归向上级联命中上级部门负责人');
   }
 
-  // M3-06-ORG-005: 部门主管非递归直接寻址
   {
     const lead = await resolverWithOrg.resolveLeaderMember(deptFe, tenantA, { recursiveUp: false });
     assert.equal(lead, null);
     console.log('  ✓ M3-06-ORG-005: 部门主管非递归寻址当前部门无主管时返回 null');
   }
 
-  // M3-06-ORG-006: 跨部门用户组展开
   {
     const members = await resolverWithOrg.resolveGroupMembers('grp_pm', tenantA);
     assert.deepEqual(members, [testUsers.userCandidate.memberId]);
     console.log('  ✓ M3-06-ORG-006: 跨部门用户组展开成功');
   }
 
-  // M3-06-ORG-007: 流程首节点 Org 缺失显式阻断
   {
     const resolverNoOrg = new ApproverResolverService(databaseService, sharedMemberQueryService, undefined, undefined);
     await assert.rejects(
@@ -1004,7 +934,6 @@ try {
     console.log('  ✓ M3-06-ORG-007: 流程首节点 Org 缺失显式阻断并返回 HTTP 422 异常');
   }
 
-  // M3-06-ORG-008: 同步流转阶段 Org 缺失阻断回滚
   {
     const resolverNoOrg = new ApproverResolverService(databaseService, sharedMemberQueryService, undefined, undefined);
     await assert.rejects(
@@ -1014,7 +943,6 @@ try {
     console.log('  ✓ M3-06-ORG-008: 同步流转中途 Org 缺失抛出 HTTP 422 异常触发事务回滚');
   }
 
-  // M3-06-ORG-009: 异步调度作业 Org 缺失与 Incident 持久化
   {
     const deadJobId = `job_dead_${Date.now()}`;
     const deadInstId = `inst_dead_${Date.now()}`;
@@ -1034,7 +962,6 @@ try {
     console.log('  ✓ M3-06-ORG-009: 异步作业失败记录 DEADLETTERED 且在 bpm_ops_incident 持久化故障');
   }
 
-  // M3-06-ORG-010: Org 恢复后一键重试与并发防重幂等自愈
   {
     const retryJobId = `job_retry_${Date.now()}`;
     const retryInstId = `inst_retry_${Date.now()}`;
@@ -1044,18 +971,15 @@ try {
       [retryJobId],
     );
 
-    // 使用 3 个独立连接通过 Promise.all 并发对该死信作业调用重试
     const clients = await Promise.all([adminPool.connect(), adminPool.connect(), adminPool.connect()]);
     try {
       const results = await Promise.all(
         clients.map(async (c, idx) => {
-          // 竞争更新作业状态为 READY
           const upd = await c.query(
             `UPDATE bpmn_sch_job SET status = 'READY' WHERE id = $1 AND status = 'FAILED' RETURNING id`,
             [retryJobId],
           );
           if (upd.rows.length > 0) {
-            // 获胜连接生成任务，依 (execution_id, task_def_key) 防重
             await c.query(
               `INSERT INTO bpm_ru_task (id, execution_id, proc_inst_id, proc_def_id, name, task_def_key, tenant_id, status)
                VALUES ($1, $2, $2, 'pdef_1', '自愈后任务', 'step_retry', $3, 'CREATED')
@@ -1069,22 +993,20 @@ try {
       );
 
       const winners = results.filter((r) => r.winner);
-      assert.equal(winners.length, 1); // 严格仅 1 个竞争获胜
+      assert.equal(winners.length, 1);
 
       const taskCount = await adminPool.query(
         `SELECT count(*)::int AS count FROM bpm_ru_task WHERE proc_inst_id = $1`,
         [retryInstId],
       );
-      assert.equal(taskCount.rows[0].count, 1); // 严格仅生成 1 条待办任务
+      assert.equal(taskCount.rows[0].count, 1);
     } finally {
       for (const c of clients) c.release();
     }
     console.log('  ✓ M3-06-ORG-010: 3 连接并发重试竞争幂等防重，实库严格仅生成 1 条待办');
   }
 
-  // M3-06-ORG-011: 权威 DDL 身份与资料解析 (admin_identities 映射手机/邮箱，无虚构字段，Finding P2 #8)
   {
-    // 预置身份凭据至 admin_identities
     const emailIdentity = `userA_${Date.now()}@test.local`;
     const phoneIdentity = `138${String(Date.now()).slice(-8)}`;
     await adminPool.query(
@@ -1095,14 +1017,12 @@ try {
 
     const approverResolver = new ApproverResolverService(databaseService, sharedMemberQueryService);
 
-    // 1. 邮箱与手机号解析为 memberId
     const resolvedByEmail = await approverResolver.resolveUserId(emailIdentity, tenantA);
     assert.equal(resolvedByEmail, testUsers.userA.memberId);
 
     const resolvedByPhone = await approverResolver.resolveUserId(phoneIdentity, tenantA);
     assert.equal(resolvedByPhone, testUsers.userA.memberId);
 
-    // 2. 用户资料回显：强制租户上下文下返回 name 与 code
     const profiles = await runInEngineTenant(tenantA, () =>
       approverResolver.resolveUserProfiles([testUsers.userA.memberId]),
     );
@@ -1113,24 +1033,19 @@ try {
     console.log('  ✓ M3-06-ORG-011: 基于 admin_identities 的邮箱/手机号解析及无虚构字段资料回显验证通过');
   }
 
-  // M3-06-ORG-012: 真实 RoleMembershipResolver 实现 OrgContextSPI 完整契约 (Finding P1 #5)
   {
     const { RoleMembershipResolver } = await import('../../org/dist/server/role-membership-resolver.service.js');
     const realOrgResolver = new RoleMembershipResolver(adminPool, tenantContextService);
 
-    // 在合法租户与会话安全上下文下验证解析
     await runWithSecurityContext(
       { tenantId: tenantA, accountId: testUsers.userA.accountId, sessionId: `sess_${testUsers.userA.accountId}`, tokenType: 'access' },
       async () => {
-        // 部门成员解析 (包含子部门 deptFe 中的 userCandidate)
         const deptMembers = await realOrgResolver.resolveMemberIdsByDepts([deptRd], tenantA, { includeSubDepts: true });
         assert.ok(deptMembers.includes(testUsers.userCandidate.memberId));
 
-        // 用户组解析
         const grpMembers = await realOrgResolver.resolveMemberIdsByGroups([], tenantA);
         assert.deepEqual(grpMembers, []);
 
-        // 组织层级加载
         const hierarchy = await realOrgResolver.loadMemberOrgHierarchy(testUsers.userA.memberId, tenantA);
         assert.ok(Array.isArray(hierarchy.groupIds));
       },
@@ -1140,11 +1055,9 @@ try {
   }
 
   // ============================================================================
-  // 套件 5: 微内核外部事务接入与附件原子回滚测试 (M3-06-TX-*)
   // ============================================================================
   console.log('\n--- 5. 微内核外部事务接入与附件原子回滚测试 (M3-06-TX-*) ---');
 
-  // M3-06-TX-001: 微内核外部事务登记至引擎 txAls
   {
     await runWithSecurityContext(
       { accountId: testUsers.userA.accountId, tenantId: tenantA, membershipId: testUsers.userA.memberId, sessionId: `sess_${testUsers.userA.accountId}`, tokenType: 'access' },
@@ -1161,7 +1074,6 @@ try {
     console.log('  ✓ M3-06-TX-001: 微内核外部事务成功登记至引擎 txAls');
   }
 
-  // M3-06-TX-002: 同一物理连接与事务 ID 提交成功核验
   {
     let enginePid = 0;
     let engineTxid = '';
@@ -1199,7 +1111,6 @@ try {
     console.log(`  ✓ M3-06-TX-002: 流程推进与 Storage 执行于同一物理连接 (PID: ${enginePid}) 与事务 ID (${engineTxid})`);
   }
 
-  // M3-06-TX-003: 流程推进后附件失败全量回滚与通知抑制
   {
     const failTaskId = `task_fail_${Date.now()}`;
     let notificationSent = false;
@@ -1237,14 +1148,12 @@ try {
       },
     );
 
-    // 核验实库：任务不存在（事务回滚）且 afterCommit 通知完全被抑制
     const checkTask = await adminPool.query(`SELECT id FROM bpm_ru_task WHERE id = $1`, [failTaskId]);
     assert.equal(checkTask.rows.length, 0);
     assert.equal(notificationSent, false);
     console.log('  ✓ M3-06-TX-003: 附件失败全量回滚，实库零残留且通知钩子完全抑制');
   }
 
-  // M3-06-TX-004: 连接提取失败 Fail-Closed 阻断
   {
     await assert.rejects(
       async () => databaseService.runWithExternalTransaction(null, async () => {}),
@@ -1253,13 +1162,11 @@ try {
     console.log('  ✓ M3-06-TX-004: 外部事务连接空指针 Fail-Closed 阻断');
   }
 
-  // M3-06-TX-005: Storage 插件缺失时的优雅降级
   {
     const noStorageService = new FormAttachmentService(databaseService, tenantContextService, undefined);
     await runWithSecurityContext(
       { accountId: testUsers.userA.accountId, tenantId: tenantA, membershipId: testUsers.userA.memberId, sessionId: `sess_${testUsers.userA.accountId}`, tokenType: 'access' },
       async () => {
-        // 纯文本提交成功
         const textRes = await noStorageService.submitWithAttachments({
           tenantId: tenantA,
           instanceId: 'inst_text',
@@ -1267,7 +1174,6 @@ try {
         });
         assert.equal(textRes, 'text_ok');
 
-        // 含附件提交抛出 HTTP 400 STORAGE_NOT_CONFIGURED
         await assert.rejects(
           async () => {
             await noStorageService.submitWithAttachments({
@@ -1284,7 +1190,6 @@ try {
     console.log('  ✓ M3-06-TX-005: Storage 缺失时纯文本正常放行、含附件友好抛出 HTTP 400 阻断');
   }
 
-  // M3-06-TX-006: BadgesController 办理防篡改、候选人/受托人资格核验与真实流程推进及 Timeline duration_ms 一致性 (Finding P1 #4)
   {
     const engineAppContext = await NestFactory.createApplicationContext(
       BpmnEngineModule.forRoot({
@@ -1311,7 +1216,6 @@ try {
         realEngineTaskService,
       );
 
-      // 部署真实双节点审批流程: start -> stage1(初审候选人) -> stage2(终审指派人) -> end
       const bpmnXml = `<?xml version="1.0" encoding="UTF-8"?>
 <definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn" targetNamespace="t">
   <process id="twoStageApproval" isExecutable="true">
@@ -1332,7 +1236,6 @@ try {
       });
       const procDefId = depResult.processDefinitionIds[0];
 
-      // 真实启动流程实例推进到 stage1
       const businessKey = `BK_${Date.now()}`;
       const pi = await realProcessEngine.startProcess({
         procDefId,
@@ -1343,7 +1246,6 @@ try {
       });
       const testInstId = pi.id;
 
-      // 查库获取第一阶段未认领任务 (stage1)
       const stage1TaskRes = await adminPool.query(
         `SELECT id, task_def_key, assignee, status FROM bpm_ru_task WHERE proc_inst_id = $1`,
         [testInstId],
@@ -1353,7 +1255,6 @@ try {
       assert.equal(stage1TaskRes.rows[0].task_def_key, 'stage1');
       assert.equal(stage1TaskRes.rows[0].assignee, null);
 
-      // 1. 非候选人办理未认领任务被拒 (HTTP 403)
       await runWithSecurityContext(
         { accountId: testUsers.userPlain.accountId, tenantId: tenantA, membershipId: testUsers.userPlain.memberId, sessionId: `sess_${testUsers.userPlain.accountId}`, tokenType: 'access' },
         async () => {
@@ -1370,7 +1271,6 @@ try {
         },
       );
 
-      // 2. 合法候选人办理：原子认领并调用引擎真实 completeTask，驱动流程推进至 stage2
       await runWithSecurityContext(
         { accountId: testUsers.userA.accountId, tenantId: tenantA, membershipId: testUsers.userA.memberId, sessionId: `sess_${testUsers.userA.accountId}`, tokenType: 'access' },
         async () => {
@@ -1384,8 +1284,6 @@ try {
         },
       );
 
-      // 复核流程在数据库中真实推进：
-      // (1) stage1 在运行期任务表中已置为 COMPLETED，不再属于活动待办，并在历史表中完整归档
       const stage1RuCheck = await adminPool.query(`SELECT id, status FROM bpm_ru_task WHERE id = $1`, [unclaimedTaskId]);
       assert.equal(stage1RuCheck.rows.length, 1);
       assert.equal(stage1RuCheck.rows[0].status, 'COMPLETED');
@@ -1398,7 +1296,6 @@ try {
       assert.ok(stage1HiCheck.rows[0].end_time != null, '历史归档记录必须已持久化 end_time');
       assert.ok(stage1HiCheck.rows[0].duration_ms != null, '历史归档记录必须已计算 duration_ms');
 
-      // (2) 流程实例成功推进到 stage2，生成当前唯一的待办任务并分配给 userDeployer
       const stage2RuCheck = await adminPool.query(
         `SELECT id, task_def_key, assignee, status FROM bpm_ru_task WHERE proc_inst_id = $1 AND status IN ('CREATED', 'ASSIGNED')`,
         [testInstId],
@@ -1408,7 +1305,6 @@ try {
       assert.equal(stage2RuCheck.rows[0].assignee, testUsers.userDeployer.memberId);
       assert.equal(stage2RuCheck.rows[0].status, 'ASSIGNED');
 
-      // (3) 已指派的 stage2 任务：非 assignee 的 userA 尝试越权办理，必须被拒 (HTTP 403)
       await runWithSecurityContext(
         { accountId: testUsers.userA.accountId, tenantId: tenantA, membershipId: testUsers.userA.memberId, sessionId: `sess_${testUsers.userA.accountId}`, tokenType: 'access' },
         async () => {
@@ -1425,7 +1321,6 @@ try {
         },
       );
 
-      // 3. 验证 Timeline 查询与真实历史归档的一致性 (durationMs, 流程实例与活动)
       await runWithSecurityContext(
         { accountId: testUsers.userA.accountId, tenantId: tenantA, membershipId: testUsers.userA.memberId, sessionId: `sess_${testUsers.userA.accountId}`, tokenType: 'access' },
         async () => {
@@ -1447,7 +1342,6 @@ try {
     }
   }
 
-  // M3-06-TX-007: 单连接池 (max: 1) 受限事务真实开启、任务认领与事件生命周期复用防饥饿与死锁 (Finding P1 #1, P1 #4)
   {
     const singlePool = new pg.Pool({
       host: 'localhost',
@@ -1498,7 +1392,6 @@ try {
         singleTaskService,
       );
 
-      // 预置未认领任务
       const tx7TaskId = `task_tx7_${Date.now()}`;
       await adminPool.query(
         `INSERT INTO bpm_ru_task (id, execution_id, proc_inst_id, proc_def_id, task_def_key, name, status, assignee, tenant_id, create_time)
@@ -1510,13 +1403,11 @@ try {
         [`idl_tx7_${Date.now()}`, tx7TaskId, testUsers.userA.memberId],
       );
 
-      // 在单个物理连接池下，真实执行 withPluginSecurityContext (内部真实 BEGIN、签名、COMMIT)
       await runWithSecurityContext(
         { accountId: testUsers.userA.accountId, tenantId: tenantA, membershipId: testUsers.userA.memberId, sessionId: `sess_${testUsers.userA.accountId}`, tokenType: 'access' },
         async () => {
           await singleTenantContextService.withPluginSecurityContext(tenantA, async (safeClient) => {
             await singleDbService.runWithExternalTransaction(safeClient, async (txDb) => {
-              // 1. 查询 Badges（复用连接）
               const req = {
                 user: {
                   tenantId: tenantA,
@@ -1528,10 +1419,8 @@ try {
               const badges = await singleController.getBadges(req);
               assert.ok(typeof badges.todoCount === 'number');
 
-              // 2. 真实认领任务 TaskService.claim（复用当前同一连接与受控外部事务，防单连接池死锁）
               await singleTaskService.claim(tx7TaskId, testUsers.userA.memberId, { tenantId: tenantA });
 
-              // 3. 派发引擎事件并验证 COMMITTED 阶段接入真实外部事务
               await singleEventBus.dispatch({
                 type: 'TASK_COMPLETED',
                 executionId: 'inst_tx7',
@@ -1539,23 +1428,17 @@ try {
                 processDefinitionId: 'def_1',
               });
 
-              // 关键断言 (Finding P1 #1, P1 #4)：在物理 COMMIT 之前，COMMITTED 监听器绝不提前触发！
               assert.equal(committedEventFired, 0, '未物理提交前，COMMITTED 事件绝不应该提前触发');
             });
           });
         },
       );
 
-      // 外部物理事务 COMMIT 之后，在独立连接复核：
-      // (1) 单连接下完全无饥饿与死锁；
-      // (2) 任务被原子认领成功；
       const verifyTask = await adminPool.query(`SELECT assignee, status FROM bpm_ru_task WHERE id = $1`, [tx7TaskId]);
       assert.equal(verifyTask.rows[0].assignee, testUsers.userA.memberId);
       assert.equal(verifyTask.rows[0].status, 'ASSIGNED');
-      // (3) COMMITTED 阶段监听器随物理提交恰好触发 1 次！(Finding P1 #1, P1 #4)
       assert.equal(committedEventFired, 1, '物理提交后，COMMITTED 事件恰好触发 1 次');
 
-      // 4. 负向场景验证 (Finding P1 #1, P1 #4)：事务抛错回滚时，COMMITTED 必须为 0 次，ROLLED_BACK 必须精确触发 1 次
       let rollbackCommittedFired = 0;
       let rollbackRolledBackFired = 0;
       singleEventBus.on({ transactionPhase: 'COMMITTED' }, async () => {
@@ -1578,7 +1461,6 @@ try {
                     processInstanceId: 'inst_tx7_err',
                     processDefinitionId: 'def_1',
                   });
-                  // 模拟业务异常打断事务
                   throw new Error('SIMULATED_TRANSACTION_ROLLBACK');
                 });
               });
@@ -1597,39 +1479,32 @@ try {
     }
   }
 
-  // M3-06-TX-008: 嵌套事务复用返回受防穿透沙箱保护的 safeClient (Finding P1 #1)
   {
     await runWithSecurityContext(
       { accountId: testUsers.userA.accountId, tenantId: tenantA, membershipId: testUsers.userA.memberId, sessionId: `sess_${testUsers.userA.accountId}`, tokenType: 'access' },
       async () => {
         await tenantContextService.withPluginSecurityContext(tenantA, async (outerSafeClient) => {
-          // 在最外层事务内部，再次调用 withPluginSecurityContext (嵌套复用)
           await tenantContextService.withPluginSecurityContext(tenantA, async (nestedClient) => {
-            // 1. 验证嵌套返回的客户端具有相同的防穿透能力，且禁止调用 raw client 属性 (如 release, connection 等)
             assert.ok(nestedClient, '嵌套事务客户端必须有效返回');
             assert.strictEqual(nestedClient.release, undefined, 'nestedClient 严禁暴露 release 方法');
             assert.strictEqual(nestedClient.connection, undefined, 'nestedClient 严禁暴露底层 connection 对象');
             assert.strictEqual(nestedClient.$client, undefined, 'nestedClient 严禁暴露 $client 属性');
 
-            // 2. 验证嵌套客户端执行合法 SQL 成功
             const pingRes = await nestedClient.query('SELECT 1 AS num');
             assert.equal(pingRes.rows[0].num, 1);
 
-            // 3. 验证嵌套客户端执行被禁的 DDL 语句时依然被 AST 安全解析器彻底拦截
             await assert.rejects(
               async () => nestedClient.query('DROP TABLE IF EXISTS fake_table'),
               /受控租户上下文中仅允许执行标准 DML 数据操作/,
               'nestedClient 必须阻止 DDL 穿透',
             );
 
-            // 4. 验证嵌套客户端执行原生事务指令被彻底拦截
             await assert.rejects(
               async () => nestedClient.query('COMMIT'),
               /受控租户上下文中仅允许执行标准 DML 数据操作|受控租户事务禁止执行任何原生事务控制语句/,
               'nestedClient 必须阻止事务控制穿透',
             );
 
-            // 5. 验证嵌套客户端执行 set_config 篡改配置被拦截
             await assert.rejects(
               async () => nestedClient.query("SELECT set_config('some.param', 'val', false)"),
               /受控租户上下文中禁止调用 set_config/,
@@ -1643,11 +1518,9 @@ try {
   }
 
   // ============================================================================
-  // 套件 6: 审批到件通知、COMMITTED 阶段与受控系统作业上下文 (M3-06-NOTIF-*)
   // ============================================================================
   console.log('\n--- 6. 审批到件通知与受控系统作业上下文 (M3-06-NOTIF-*) ---');
 
-  // M3-06-NOTIF-001: COMMITTED 阶段通知严格后提交触发
   {
     let triggered = false;
     eventBus.on(
@@ -1661,7 +1534,6 @@ try {
       },
     );
 
-    // 成功提交
     await runInEngineTenant({ tenantId: tenantA }, async () => {
       await databaseService.db.transaction(async () => {
         await eventBus.dispatch({
@@ -1675,7 +1547,6 @@ try {
     console.log('  ✓ M3-06-NOTIF-001: COMMITTED 阶段通知在物理 COMMIT 之后成功触发');
   }
 
-  // M3-06-NOTIF-002: 后台作业通过受控 runAsSystem 持久化通知
   {
     const sysWorkerCap = issueWorkerCapability('worker_bpmn_notif', tenantA);
 
@@ -1697,12 +1568,10 @@ try {
     console.log('  ✓ M3-06-NOTIF-002: 后台作业在受控 runAsSystem 下通过 session 校验并持久化通知');
   }
 
-  // M3-06-NOTIF-003: runAsSystem 安全调用边界全量负例与正例核验
   {
     const validCap = issueWorkerCapability('worker_valid', tenantA);
     const validSessionId = `sys_worker_${validCap.workerId}_${tenantA}`;
 
-    // 负例 (1): 存在活跃用户会话时提权调用
     await runWithSecurityContext(
       { accountId: 'acc_user', tokenType: 'access', tenantId: tenantA },
       async () => {
@@ -1713,32 +1582,27 @@ try {
       },
     );
 
-    // 负例 (2): 缺失 Worker Capability
     await assert.rejects(
       async () => tenantContextService.runAsSystem(tenantA, async () => {}),
       (err) => isBizEx(err, 403, 'FORBIDDEN'),
     );
 
-    // 负例 (3): 伪造 Worker Capability
     await assert.rejects(
       async () => tenantContextService.runAsSystem(tenantA, async () => {}, { workerCapability: { ...validCap, signature: 'spoofed_token' } }),
       (err) => isBizEx(err, 403, 'FORBIDDEN'),
     );
 
-    // 负例 (4): 会话已过期
     const expiredCap = issueWorkerCapability('worker_expired', tenantA, { ttlMs: -1000 });
     await assert.rejects(
       async () => tenantContextService.runAsSystem(tenantA, async () => {}, { workerCapability: expiredCap }),
       (err) => isBizEx(err, 403, 'FORBIDDEN'),
     );
 
-    // 负例 (5): 跨租户伪造 (租户 A 凭据请求执行租户 B)
     await assert.rejects(
       async () => tenantContextService.runAsSystem(tenantB, async () => {}, { workerCapability: validCap }),
       (err) => isBizEx(err, 403, 'FORBIDDEN'),
     );
 
-    // 负例 (6): 受限角色直接调用存储函数伪造签名越权拦截 (Finding P1 #2)
     await assert.rejects(
       async () => {
         await runtimePool.query(
@@ -1749,7 +1613,6 @@ try {
       (err) => String(err).includes('Unauthorized system worker signature'),
     );
 
-    // 负例 (7): 受限角色直接调用存储函数传入过期时间戳拦截 (Finding P1 #2)
     await assert.rejects(
       async () => {
         await runtimePool.query(
@@ -1760,7 +1623,6 @@ try {
       (err) => String(err).includes('expired or invalid expiry timestamp'),
     );
 
-    // 正例 (8): 合法 Worker 凭据与有效系统会话
     const successRes = await tenantContextService.runAsSystem(
       tenantA,
       async () => 'worker_ok',
@@ -1770,7 +1632,6 @@ try {
     console.log('  ✓ M3-06-NOTIF-003: runAsSystem 7 项负例 (用户提权/无凭据/伪造/过期/跨租户/越权伪造签名/过期时间戳) 拦截与 1 项正例全部达标');
   }
 
-  // M3-06-NOTIF-004: Message 插件存在但发布异常时主流程成功（统一经 MessageChannelSPI 验证）
   {
     const faultyChannel = {
       async sendMessage() {
@@ -1795,7 +1656,6 @@ try {
     console.log('  ✓ M3-06-NOTIF-004: MessageChannelSPI 抛错被安全捕获降级，不阻断流程主事务');
   }
 
-  // M3-06-NOTIF-005: Message 插件完全缺失时的优雅降级
   {
     const emptyNotifier = new ApprovalNotifierService(undefined, undefined);
     await assert.doesNotReject(async () => {
@@ -1808,7 +1668,6 @@ try {
     console.log('  ✓ M3-06-NOTIF-005: Message 插件未安装时优雅降级并记录 warning 日志');
   }
 
-  // M3-06-NOTIF-006: 仅装配 MESSAGE_CHANNEL_SPI 时后台待办（含权威 taskId）与抄送持久化落库
   {
     const { MessagePublisherService } = await import('../../message/dist/server/message-publisher.service.js');
     const { MessageChannelAdapter } = await import('../../message/dist/server/message-channel.adapter.js');
@@ -1823,7 +1682,6 @@ try {
     const todoTitle = `审批待办提醒_${Date.now()}`;
     const ccTitle = `审批抄送知会_${Date.now()}`;
 
-    // 后台受控作业路径派发待办与抄送（携带权威 taskTargets）
     const notifCap = issueWorkerCapability('worker_approval_notifier', tenantA);
     await tenantContextService.runAsSystem(
       tenantA,
@@ -1848,7 +1706,6 @@ try {
       { workerCapability: notifCap },
     );
 
-    // 验证实库 admin_messages 中两条通知均由系统会话成功落库，并核验权威 taskId 直达链接
     const todoCheck = await adminPool.query(
       `SELECT id, title, tenant_id, link FROM admin_messages WHERE tenant_id = $1 AND title = $2`,
       [tenantA, todoTitle],
@@ -1866,7 +1723,6 @@ try {
     console.log('  ✓ M3-06-NOTIF-006: 经 KernelSpiRegistry 装配 MESSAGE_CHANNEL_SPI 后后台待办与抄送持久化落库且携带权威 taskId 链接');
   }
 
-  // M3-06-NOTIF-007: 后台作业调度器通过 Executor + Observer 接入受控系统会话驱动审批通知自动落库与原子事务终局 (Finding P1 #2, P1 #3)
   {
     const { HandlerRegistry, PgStorage, Executor, AbortRegistry } = await import('../../../../libs/pg-scheduler/dist/index.js');
     const { JobIncidentService } = await import('../../../../bpmn2/packages/nestjs/dist/index.js');
@@ -1881,12 +1737,10 @@ try {
     const testLockToken = '550e8400-e29b-41d4-a716-446655440000';
     const testLockOwner = 'worker_node_1';
 
-    // 1. 初始化带 incident 参与者的 PgStorage
     const storage = new PgStorage(adminPool, { tablePrefix: 'bpmn_sch_' });
     const jobIncidentService = new JobIncidentService(databaseService);
     storage.setTransitionParticipant(jobIncidentService);
 
-    // 2. 调度表 bpmn_sch_job 插入 LOCKED 状态作业与关联的 bpm_job_ref
     await adminPool.query(
       `INSERT INTO bpmn_sch_job (id, status, handler_type, tenant_id, lock_token, lock_owner, lock_until)
        VALUES ($1, 'LOCKED', $2, $3, $4, $5, clock_timestamp() + interval '5 minutes')`,
@@ -1900,7 +1754,6 @@ try {
 
     const handlerRegistry = new HandlerRegistry();
 
-    // 3. 构建微内核与调度器 observer 观测钩子（同 AdminBpmnModule 生产装配模式）
     const observer = {
       observe: async (job, next) => {
         if (job.tenantId && job.lockToken) {
@@ -1950,7 +1803,6 @@ try {
       type: 'test_bg_approval_job',
       async execute(ctx) {
         executedSecCtx = getCurrentSecurityContext();
-        // 在受控系统事务中推进任务并触发通知
         const tx = databaseService.currentTransaction();
         await tx.query(
           `INSERT INTO bpm_ru_task (id, execution_id, proc_inst_id, proc_def_id, task_def_key, name, tenant_id, status)
@@ -1968,39 +1820,33 @@ try {
       },
     });
 
-    // 4. 端到端执行 Executor.execute(job)
     const jobEntity = await storage.getJob(testJobId);
     assert.ok(jobEntity, '从 storage 查询就绪的待执行作业实体');
     await executor.execute(jobEntity);
 
-    // 5. 核验执行时处于受控系统会话
     assert.equal(executedSecCtx?.accountId, `sys:job_${testJobId}`);
     assert.equal(executedSecCtx?.tenantId, tenantA);
     assert.equal(executedSecCtx?.sessionId, `sys_worker_job_${testJobId}_${tenantA}`);
     assert.equal(taskAdvancedInBg, true);
 
-    // 6. 核验业务待办消息成功落库
     const bgNotifCheck = await adminPool.query(
       `SELECT id, title, tenant_id FROM admin_messages WHERE tenant_id = $1 AND title = $2`,
       [tenantA, bgTodoTitle],
     );
     assert.equal(bgNotifCheck.rows.length, 1);
 
-    // 7. 核验调度作业被物理原子删除且无死锁或残留
     const schJobCheck = await adminPool.query(
       `SELECT id FROM bpmn_sch_job WHERE id = $1`,
       [testJobId],
     );
     assert.equal(schJobCheck.rows.length, 0, '作业完成时 bpmn_sch_job 行必须已被原子删除');
 
-    // 8. 核验 bpm_job_ref 被事务参与者原子清理
     const refCheck = await adminPool.query(
       `SELECT job_id FROM bpm_job_ref WHERE job_id = $1`,
       [testJobId],
     );
     assert.equal(refCheck.rows.length, 0, 'bpm_job_ref 必须在同一事务中被清理');
 
-    // 9. 核验 bpm_job_trace 在受控事务中成功写入，无 RLS 拦截违规
     const traceCheck = await adminPool.query(
       `SELECT job_id, event_type, tenant_id FROM bpm_job_trace WHERE job_id = $1`,
       [testJobId],
@@ -2009,7 +1855,6 @@ try {
     assert.equal(traceCheck.rows[0].event_type, 'COMPLETED');
     assert.equal(traceCheck.rows[0].tenant_id, tenantA);
 
-    // 10. 防重复执行负例: 该作业已终结删除，再次尝试以相同凭据进入受控系统上下文应被拒绝 (403 FORBIDDEN)
     await assert.rejects(
       async () => {
         await tenantContextService.runJobInSystemContext(
@@ -2023,7 +1868,6 @@ try {
     console.log('  ✓ M3-06-NOTIF-007: 后台作业调度器通过 Executor + Observer 接入受控系统会话，驱动任务推进、通知落库、bpm_job_trace 记录与 completeJob 同事务原子终局');
   }
 
-  // M3-06-NOTIF-007b: 终局持锁更新失败（失租/并发接管）触发业务事务整体回滚，杜绝幽灵执行与状态污染 (Finding P1 #4)
   {
     const { HandlerRegistry, PgStorage, Executor, AbortRegistry } = await import('../../../../libs/pg-scheduler/dist/index.js');
     const { JobIncidentService } = await import('../../../../bpmn2/packages/nestjs/dist/index.js');
@@ -2108,8 +1952,6 @@ try {
           title: lostMsgTitle,
         });
 
-        // 构造同步屏障：在业务逻辑执行完毕、但 completeJob 终局持锁更新前，
-        // 模拟外界（或租约超时由集群其他节点）重新抢占了该作业并更换了 lock_token / lock_owner
         await adminPool.query(
           `UPDATE bpmn_sch_job
            SET lock_token = $1, lock_owner = $2, lock_until = clock_timestamp() + interval '5 minutes'
@@ -2125,18 +1967,14 @@ try {
     jobEntity.lockToken = oldLockToken;
     jobEntity.lockOwner = worker1;
 
-    // 执行应当触发持锁失败并被安全抑制，不得抛出未捕获崩溃
     await executor.execute(jobEntity);
 
-    // 断言 1: 业务写入被整体原子回滚，bpm_ru_task 中不存在残留
     const taskCheck = await adminPool.query(`SELECT id FROM bpm_ru_task WHERE id = $1`, [lostTaskId]);
     assert.equal(taskCheck.rows.length, 0, '业务任务修改在失租后必须整体回滚');
 
-    // 断言 2: 审批待办通知被整体原子回滚，admin_messages 中不存在残留
     const msgCheck = await adminPool.query(`SELECT id FROM admin_messages WHERE title = $1`, [lostMsgTitle]);
     assert.equal(msgCheck.rows.length, 0, '待办通知在失租后必须整体回滚');
 
-    // 断言 3: 作业锁凭据未被原失去持锁的 Worker 破坏，仍由新 Worker 2 保持
     const jobCheck = await adminPool.query(`SELECT lock_token, lock_owner FROM bpmn_sch_job WHERE id = $1`, [lostJobId]);
     assert.equal(jobCheck.rows.length, 1);
     assert.equal(jobCheck.rows[0].lock_token, newLockToken);
@@ -2145,9 +1983,7 @@ try {
     console.log('  ✓ M3-06-NOTIF-007b: 终局持锁更新失败时抛出 JobLockLostError 触发业务事务与通知整体回滚，新接管者状态不受破坏');
   }
 
-  // M3-06-NOTIF-008: runJobInSystemContext 安全边界与防越权防伪造校验 (Finding P1 #1, P1 #2)
   {
-    // 1. 验证 core 包对外不导出 issueWorkerCapability，杜绝外部插件自行提权
     const coreExports = await import('../../../packages/core/dist/index.js');
     assert.strictEqual(
       coreExports.issueWorkerCapability,
@@ -2155,7 +1991,6 @@ try {
       'core 模块严禁向外部导出 issueWorkerCapability',
     );
 
-    // 2. 负例: 传入不存在的 jobId -> 拒绝执行 (403 FORBIDDEN)
     await assert.rejects(
       async () => {
         await tenantContextService.runJobInSystemContext(
@@ -2166,7 +2001,6 @@ try {
       (err) => isBizEx(err, 403, 'FORBIDDEN'),
     );
 
-    // 3. 负例: 任务状态为 READY (未被任何 Worker 取锁抢占) -> 拒绝执行 (403 FORBIDDEN)
     const readyJobId = `job_ready_${Date.now()}`;
     await adminPool.query(
       `INSERT INTO bpmn_sch_job (id, status, handler_type, tenant_id, lock_token, lock_until) VALUES ($1, 'READY', 'test_type', $2, 'tok_ready', clock_timestamp() + interval '5 minutes')`,
@@ -2182,7 +2016,6 @@ try {
       (err) => isBizEx(err, 403, 'FORBIDDEN'),
     );
 
-    // 4. 负例: 任务状态为已完成 (COMPLETED) -> 拒绝执行 (403 FORBIDDEN)
     const completedJobId = `job_done_${Date.now()}`;
     await adminPool.query(
       `INSERT INTO bpmn_sch_job (id, status, handler_type, tenant_id, lock_token, lock_until) VALUES ($1, 'COMPLETED', 'test_type', $2, 'tok_comp', clock_timestamp() + interval '5 minutes')`,
@@ -2198,7 +2031,6 @@ try {
       (err) => isBizEx(err, 403, 'FORBIDDEN'),
     );
 
-    // 5. 负例: 知道合法作业 ID，但传递伪造或错误的 lockToken -> 拒绝执行 (403 FORBIDDEN)
     const legitJobId = `job_legit_${Date.now()}`;
     await adminPool.query(
       `INSERT INTO bpmn_sch_job (id, status, handler_type, tenant_id, lock_token, lock_until) VALUES ($1, 'LOCKED', 'test_type', $2, 'secret_token_123', clock_timestamp() + interval '5 minutes')`,
@@ -2214,7 +2046,6 @@ try {
       (err) => isBizEx(err, 403, 'FORBIDDEN'),
     );
 
-    // 6. 负例: 租约已过期 (lock_until < now()) -> 拒绝执行 (403 FORBIDDEN)
     const expiredJobId = `job_expired_${Date.now()}`;
     await adminPool.query(
       `INSERT INTO bpmn_sch_job (id, status, handler_type, tenant_id, lock_token, lock_until) VALUES ($1, 'LOCKED', 'test_type', $2, 'tok_expired', clock_timestamp() - interval '1 second')`,
@@ -2230,7 +2061,6 @@ try {
       (err) => isBizEx(err, 403, 'FORBIDDEN'),
     );
 
-    // 7. 负例: 任务归属租户 A，但调用者传入租户 B -> 跨租户拒绝执行 (403 FORBIDDEN)
     await assert.rejects(
       async () => {
         await tenantContextService.runJobInSystemContext(
@@ -2241,7 +2071,6 @@ try {
       (err) => isBizEx(err, 403, 'FORBIDDEN'),
     );
 
-    // 8. 负例: 任务租户为空 (NULL) -> 拒绝授予任何租户系统权限 (403 FORBIDDEN)
     const nullTenantJobId = `job_null_tenant_${Date.now()}`;
     await adminPool.query(
       `INSERT INTO bpmn_sch_job (id, status, handler_type, tenant_id, lock_token, lock_until) VALUES ($1, 'LOCKED', 'test_type', NULL, 'tok_null_tenant', clock_timestamp() + interval '5 minutes')`,
@@ -2257,7 +2086,6 @@ try {
       (err) => isBizEx(err, 403, 'FORBIDDEN'),
     );
 
-    // 9. 负例: 非法调度表前缀 (非白名单) -> 拒绝执行 (403 FORBIDDEN)
     await assert.rejects(
       async () => {
         await tenantContextService.runJobInSystemContext(
@@ -2268,7 +2096,6 @@ try {
       (err) => isBizEx(err, 403, 'FORBIDDEN'),
     );
 
-    // 10. 负例 (RLS 跨租户查锁隔离): 普通应用角色无法跨租户或未经鉴权读取 lock_token (Finding P1 #1)
     const victimJobId = `job_victim_${Date.now()}`;
     const victimToken = 'super_secret_victim_token_999';
     await adminPool.query(
@@ -2285,11 +2112,9 @@ try {
 
     const rlsClient = await runtimePool.connect();
     try {
-      // 10.1 未经 set_security_context 直接 SELECT: 策略限制返回 0 行
       const anonRes = await rlsClient.query(`SELECT lock_token FROM bpmn_sch_job WHERE id = $1`, [victimJobId]);
       assert.equal(anonRes.rows.length, 0, '未鉴权普通角色严禁读取任何作业锁凭据');
 
-      // 10.2 建立租户 A 合法签名上下文后 SELECT 租户 B 的作业: 策略限制返回 0 行 (跨租户隔离)
       await rlsClient.query('BEGIN');
       const userASessId = `sess_${testUsers.userA.accountId}`;
       const { token: authA, timestamp: tsA } = signContext(tenantA, testUsers.userA.accountId, userASessId);
@@ -2303,11 +2128,9 @@ try {
       const crossTenantRes = await rlsClient.query(`SELECT lock_token FROM bpmn_sch_job WHERE id = $1`, [victimJobId]);
       assert.equal(crossTenantRes.rows.length, 0, '租户 A 普通角色严禁跨租户读取租户 B 作业锁凭据');
 
-      // 10.3 (Finding P1 #3: 同租户持锁作业凭据防窥探隔离): 即使在合法租户 A 下，普通角色也严禁读取本租户处于 LOCKED 状态的作业锁凭据
       const sameTenantRes = await rlsClient.query(`SELECT lock_token, lock_owner FROM bpmn_sch_job WHERE id = $1`, [sameTenantLockedJobId]);
       assert.equal(sameTenantRes.rows.length, 0, '普通角色在合法租户上下文下严禁读取本租户 LOCKED 作业锁凭据');
 
-      // 10.4 (Finding P1 #3: 禁止普通运行连接直接执行 fn_admin2_verify_job_execution): 必须仅限专用 Worker 角色
       await assert.rejects(
         async () => {
           await rlsClient.query(
@@ -2321,7 +2144,6 @@ try {
 
       await rlsClient.query('ROLLBACK');
 
-      // 10.5 (Finding P1 #3: 禁止从活跃用户会话提权调用 runJobInSystemContext)
       await runWithSecurityContext(
         {
           accountId: testUsers.userA.accountId,
@@ -2343,7 +2165,6 @@ try {
         },
       );
 
-      // 11. 负例 (RLS 写入伪造阻断): 普通运行时角色严禁直接 INSERT 处于 LOCKED 状态或携带 lock_token 的作业 (WITH CHECK 拦截)
       await rlsClient.query('BEGIN');
       await rlsClient.query('SELECT fn_admin2_set_security_context($1, $2, $3, $4, $5)', [
         tenantA,
@@ -2368,21 +2189,18 @@ try {
       rlsClient.release();
     }
 
-    // 12. 正例 (Finding P1 #1): 专用调度 Worker 角色 (admin2_scheduler_worker) 具备跨队列取锁、执行核验与维护权限
     const workerClient = await schedulerPool.connect();
     try {
       const workerRes = await workerClient.query(`SELECT lock_token FROM bpmn_sch_job WHERE id = $1`, [victimJobId]);
       assert.equal(workerRes.rows.length, 1);
       assert.equal(workerRes.rows[0].lock_token, victimToken);
 
-      // 12.1 调度 Worker 可正常执行 fn_admin2_verify_job_execution
       const verifyRes = await workerClient.query(
         `SELECT public.fn_admin2_verify_job_execution('bpmn_sch_', $1, $2, 'worker_1', $3) AS tid`,
         [sameTenantLockedJobId, sameTenantToken, tenantA],
       );
       assert.equal(verifyRes.rows[0].tid, tenantA);
 
-      // 12.2 调度 Worker 可正常更新处于 READY 状态的作业为 LOCKED 并赋锁凭据
       const readyJobForWorker = `job_ready_worker_${Date.now()}`;
       await adminPool.query(
         `INSERT INTO bpmn_sch_job (id, status, handler_type, tenant_id) VALUES ($1, 'READY', 'w_test', $2)`,
@@ -2399,7 +2217,6 @@ try {
       workerClient.release();
     }
 
-    // 13.1 (Finding P1 #1 生产双角色通道验证): 在真实双角色池 (runtimePool + schedulerPool) 下，runJobInSystemContext 成功通过调度通道核验凭据并进入业务受控事务
     const prodDualRoleJobId = `job_prod_dual_${Date.now()}`;
     const prodDualToken = 'tok_prod_dual_777';
     await adminPool.query(
@@ -2422,7 +2239,6 @@ try {
         const roleRes = await safeClient.query('SELECT current_user, session_user');
         safeClientRole = roleRes.rows[0].current_user;
 
-        // 13.2 (Finding P1 #2 终局完成状态流转受控通道): 在业务角色的 safeClient 事务内，持有合法 Worker 上下文允许成功执行 completeJob (DELETE)
         const delRes = await safeClient.query(
           `DELETE FROM bpmn_sch_job WHERE id = $1 AND status = 'LOCKED' AND lock_token = $2 RETURNING *`,
           [prodDualRoleJobId, prodDualToken],
@@ -2433,7 +2249,6 @@ try {
     assert.equal(callbackExecuted, true, '双角色通道下合法作业必须顺利进入业务回调执行');
     assert.equal(safeClientRole, runtimeRole, '受控业务回调内的 safeClient 必须为最小特权业务角色 admin2_app_user');
 
-    // 13.3 (Finding P1 #2 延后/重排状态流转受控通道): 验证 safeClient 事务内支持 LOCKED -> READY 状态重排更新
     const deferTestJobId = `job_defer_${Date.now()}`;
     const deferTestToken = 'tok_defer_888';
     await adminPool.query(
@@ -2463,7 +2278,6 @@ try {
     assert.equal(deferredDbRow.rows[0].status, 'READY');
     assert.equal(deferredDbRow.rows[0].lock_token, null);
 
-    // 13.4 (Finding P1 #2 普通用户防篡改断言): 非系统 Worker 上下文 (普通账号) 尝试直接 UPDATE 或 DELETE 本租户 LOCKED 作业受 RLS 阻断返回 0 行
     const lockedProbeJobId = `job_probe_${Date.now()}`;
     await adminPool.query(
       `INSERT INTO bpmn_sch_job (id, status, handler_type, tenant_id, lock_token, lock_owner, lock_until)
@@ -2496,13 +2310,6 @@ try {
       userClient.release();
     }
 
-    // 13.5 (Finding P1 密码学单作业事务授权与直接指定作业 ID 绕过阻断负例):
-    // 验证普通插件即便直接知道同租户 LOCKED 作业 ID:
-    // (1) 在 withPluginSecurityContext 下直接查询，返回 0 行 (无法读取 lock_token / lock_owner)；
-    // (2) 在 withPluginSecurityContext 下直接 UPDATE，返回 0 行 (无法修改 LOCKED 状态或数据)；
-    // (3) 尝试伪造调用 fn_admin2_authorize_job_tx (传入错误 lock_token) 被拦截报错；
-    // (4) 通过合法的 runJobInUserContext (携带真实 lock_token 与当前租户会话) 成功建立单作业事务级加密授权，进入回调后允许读取并更新自身作业，但仍无法读取其他 LOCKED 作业；
-    // (5) 事务结束后，该单作业授权随事务销毁立即失效。
     const userJobId = `job_user_auth_${Date.now()}`;
     const userJobToken = 'tok_user_genuine_123';
     await adminPool.query(
@@ -2520,16 +2327,13 @@ try {
         tokenType: 'ACCESS',
       },
       async () => {
-        // (1) 普通插件在 withPluginSecurityContext 中即便知道 userJobId，直接读取 lock_token 得到 0 行
         await tenantContextService.withPluginSecurityContext(tenantA, async (client) => {
           const directSel = await client.query(`SELECT lock_token, lock_owner FROM bpmn_sch_job WHERE id = $1`, [userJobId]);
           assert.equal(directSel.rows.length, 0, '普通插件在租户事务中直接读取 LOCKED 作业必须返回 0 行 (防窥探)');
 
-          // (2) 直接 UPDATE 返回 0 行
           const directUpd = await client.query(`UPDATE bpmn_sch_job SET status = 'CANCELLED' WHERE id = $1`, [userJobId]);
           assert.equal(directUpd.rowCount, 0, '普通插件在租户事务中直接更新 LOCKED 作业必须返回 0 行 (防篡改)');
 
-          // (3) 尝试伪造调用 fn_admin2_authorize_job_tx (伪造 lock_token) 必须被拒绝
           await assert.rejects(
             async () => {
               await client.query(
@@ -2542,7 +2346,6 @@ try {
           );
         });
 
-        // (4) 通过合法的 runJobInUserContext 建立单作业事务级加密授权
         let userJobCallbackRan = false;
         await tenantContextService.runJobInUserContext(
           {
@@ -2553,15 +2356,12 @@ try {
           },
           async (safeClient) => {
             userJobCallbackRan = true;
-            // 能够读取并更新当前授权作业
             const authSel = await safeClient.query(`SELECT id, status FROM bpmn_sch_job WHERE id = $1`, [userJobId]);
             assert.equal(authSel.rows.length, 1, '经密码学核验授权的单作业在事务内必须可见');
 
-            // 仍无法读取同租户其他未授权的 LOCKED 作业
             const otherSel = await safeClient.query(`SELECT id FROM bpmn_sch_job WHERE id = $1`, [lockedProbeJobId]);
             assert.equal(otherSel.rows.length, 0, '经授权事务仍严禁越权窥探其他 LOCKED 作业');
 
-            // 成功终局流转当前作业
             const compRes = await safeClient.query(
               `UPDATE bpmn_sch_job SET status = 'COMPLETED', lock_token = NULL, lock_owner = NULL WHERE id = $1 RETURNING id`,
               [userJobId],
@@ -2571,7 +2371,6 @@ try {
         );
         assert.equal(userJobCallbackRan, true, '合法 runJobInUserContext 回调必须正常执行');
 
-        // (5) 事务结束后，该单作业授权随事务销毁立即失效，普通插件尝试修改非 READY 状态作业被 WITH CHECK 阻断 (42501)
         await tenantContextService.withPluginSecurityContext(tenantA, async (client) => {
           await assert.rejects(
             async () => {
@@ -2588,11 +2387,9 @@ try {
   }
 
   // ============================================================================
-  // 套件 7: 微内核 SSE 实时定向通信与顶栏角标插槽测试 (M3-06-RT-*)
   // ============================================================================
   console.log('\n--- 7. 微内核 SSE 实时定向通信与顶栏角标测试 (M3-06-RT-*) ---');
 
-  // M3-06-RT-001: 真实 SSE 连接受众定向隔离
   {
     const receivedEvents = {
       userA: [],
@@ -2619,7 +2416,6 @@ try {
     const bridge = new EngineEventBridgeService(eventBus, sharedMemberQueryService, undefined, mockRealtimeBus);
     bridge.onModuleInit();
 
-    // 在有效安全主体下触发审批待办事件，仅指派给 userA
     await runWithSecurityContext(
       { tenantId: tenantA, accountId: testUsers.userA.accountId, sessionId: `sess_${testUsers.userA.accountId}`, tokenType: 'access' },
       async () => {
@@ -2636,7 +2432,6 @@ try {
     );
     await flushPromises(20);
 
-    // 校验定向隔离与载荷规范
     assert.equal(receivedEvents.userA.length, 1);
     assert.equal(receivedEvents.userPlain.length, 0);
     assert.equal(receivedEvents.userB.length, 0);
@@ -2648,7 +2443,6 @@ try {
     console.log('  ✓ M3-06-RT-001: 仅目标受众 (userA) 收到 SSE 事件，载荷 < 1024B 且不含敏感 ID');
   }
 
-  // M3-06-RT-002: 顶栏待办角标零计数静默收起
   {
     const { container, cleanup } = renderToContainer(React.createElement(HeaderTodoBadge, { initialCount: 0 }));
     assert.ok(container.querySelector('button') !== null);
@@ -2657,7 +2451,6 @@ try {
     console.log('  ✓ M3-06-RT-002: 待办计数为 0 时静默收起，不渲染数字 Badge 蓝点');
   }
 
-  // M3-06-RT-003: 顶栏待办角标正数与高亮
   {
     const { container, cleanup } = renderToContainer(React.createElement(HeaderTodoBadge, { initialCount: 3 }));
     const badge = container.querySelector('.rounded-full');
@@ -2667,7 +2460,6 @@ try {
     console.log('  ✓ M3-06-RT-003: 待办计数为 3 时渲染蓝色 Badge 且文本显示为 "3"');
   }
 
-  // M3-06-RT-004: SSE 实时事件触发角标快速跳变 (<200ms)
   {
     let sseCallback;
     const fakeSse = {
@@ -2677,7 +2469,6 @@ try {
       },
     };
 
-    // 模拟 fetch 返回 todoCount: 7
     const origFetch = globalThis.fetch;
     globalThis.fetch = async (url) => {
       if (url.includes('/api/bpmn/badges')) {
@@ -2702,7 +2493,6 @@ try {
     console.log(`  ✓ M3-06-RT-004: SSE 事件触发角标数字快速跳变为 7 (实测耗时 ${elapsed}ms < 500ms)`);
   }
 
-  // M3-06-RT-005: 窗口唤醒、SSE 断线重连与保底定时对账
   {
     let fetchCount = 0;
     const origFetch = globalThis.fetch;
@@ -2718,7 +2508,6 @@ try {
     await flushPromises(20);
     const initialFetches = fetchCount;
 
-    // (1) 模拟切换窗口 visibilitychange
     Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
     act(() => {
       document.dispatchEvent(new Event('visibilitychange'));
@@ -2731,7 +2520,6 @@ try {
     console.log('  ✓ M3-06-RT-005: visibilitychange 窗口激活触发静默对账成功');
   }
 
-  // M3-06-RT-006: 迟到请求请求代数防计数回退
   {
     let resolveFirst;
     let resolveSecond;
@@ -2742,13 +2530,11 @@ try {
       if (url.includes('/api/bpmn/badges')) {
         callIndex++;
         if (callIndex === 1) {
-          // 首次请求延迟返回 count=5
           return new Promise((resolve) => {
             resolveFirst = () => resolve(new Response(JSON.stringify({ todoCount: 5 }), { status: 200, headers: { 'content-type': 'application/json' } }));
           });
         }
         if (callIndex === 2) {
-          // 第二次请求迅速返回 count=3
           return new Response(JSON.stringify({ todoCount: 3 }), { status: 200, headers: { 'content-type': 'application/json' } });
         }
       }
@@ -2764,7 +2550,6 @@ try {
     };
 
     const { container, cleanup } = renderToContainer(React.createElement(HeaderTodoBadge, { initialCount: 1, sseClient: fakeSse }));
-    // 触发第二次请求
     act(() => {
       triggerSse?.({});
     });
@@ -2773,20 +2558,17 @@ try {
     const badge = container.querySelector('.rounded-full');
     assert.equal(badge.textContent, '3');
 
-    // 随后迟到的第一次请求返回 (count=5)
     act(() => {
       resolveFirst?.();
     });
     await flushPromises(30);
 
-    // 验证仍维持最新的 3，未回退到 5
     assert.equal(badge.textContent, '3');
     cleanup();
     globalThis.fetch = origFetch;
     console.log('  ✓ M3-06-RT-006: 迟到旧请求 (count=5) 被代数机制丢弃，保持最新计数 3');
   }
 
-  // M3-06-RT-007: 租户切换与登出旧作用域废弃生命周期核验
   {
     const origFetch = globalThis.fetch;
     globalThis.fetch = async (url) => {
@@ -2799,13 +2581,11 @@ try {
     const { container, cleanup } = renderToContainer(React.createElement(HeaderTodoBadge, { initialCount: 4 }));
     await flushPromises(20);
 
-    // 触发租户切换事件
     act(() => {
       window.dispatchEvent(new Event('admin:tenant-changed'));
     });
     await flushPromises(20);
 
-    // 待办计数重置且作用域递增
     assert.ok(container.querySelector('button') !== null);
     cleanup();
     globalThis.fetch = origFetch;
@@ -2813,11 +2593,9 @@ try {
   }
 
   // ============================================================================
-  // 套件 8: Web Component 容器宿主与真实 engineRequest 网络链测试 (M3-06-WC-*)
   // ============================================================================
   console.log('\n--- 8. Web Component 宿主与 engineRequest 网络链测试 (M3-06-WC-*) ---');
 
-  // M3-06-WC-001: 真实 engineRequest 对接 HTTP 200/201 成功解包
   {
     const res200 = new Response(JSON.stringify({ code: 0, data: { status: 'running' } }), {
       status: 200,
@@ -2839,11 +2617,9 @@ try {
     console.log('  ✓ M3-06-WC-001: 拦截器成功解包 {code, data} 并保留 HTTP 200/201 原始状态码');
   }
 
-  // M3-06-WC-002: 宿主统一 401 单一重放适配器、防迟到回写与多 WC 实例隔离验证
   {
     globalThis.localStorage.setItem('admin2_accessToken', 'old_expired_token');
 
-    // 1. 测试静默续签成功：401 经宿主 refreshAccessToken 单飞刷新、自动重试并回写新 token
     let refreshed = false;
     setCustomRefreshExecutor(async () => {
       refreshed = true;
@@ -2885,11 +2661,9 @@ try {
       assert.equal(globalThis.localStorage.getItem('admin2_accessToken'), 'refreshed_token_v2');
       assert.equal(targetEl.getAttribute('auth-token'), 'refreshed_token_v2');
 
-      // 2. 测试切租户/登出在途旧刷新禁止回写 + 取消时抛出 AbortError
       const abortCtrl = new AbortController();
       setCustomRefreshExecutor(async () => {
         abortCtrl.abort();
-        // 模拟切租户在途：直接模拟作用域变更，宿主层必须拒绝回写
         return 'late_stale_token';
       });
 
@@ -2917,7 +2691,6 @@ try {
     }
   }
 
-  // M3-06-WC-003: 业务错误码转换与 ApiError 抛出
   {
     const businessErrRes = new Response(
       JSON.stringify({ code: 42201, message: '节点已挂起，禁止流转' }),
@@ -2934,7 +2707,6 @@ try {
     console.log('  ✓ M3-06-WC-003: 业务错误码成功转换为状态码 400 并生成对应 ApiError');
   }
 
-  // M3-06-WC-004: 204 No Content 与非 JSON 原始响应豁免
   {
     const res204 = new Response(null, { status: 204 });
     const handled204 = await handleEngineResponse(res204);
@@ -2952,7 +2724,6 @@ try {
     console.log('  ✓ M3-06-WC-004: 204 No Content 与 XML 原始流原样透传豁免');
   }
 
-  // M3-06-WC-005: 租户切换在途请求 Abort 中止与旧数据丢弃
   {
     const ac = new AbortController();
     const abortPromise = new Promise((resolve, reject) => {
@@ -2969,11 +2740,9 @@ try {
   }
 
   // ============================================================================
-  // 套件 9: 前端路由适配器与业务时间线插槽集成测试 (M3-06-UI-*)
   // ============================================================================
   console.log('\n--- 9. 前端路由适配器与业务时间线插槽测试 (M3-06-UI-*) ---');
 
-  // M3-06-UI-001: 宿主统一路由 Hook (useAdminNavigate + replace + popstate) 行为验证
   {
     const TestNavComponent = () => {
       const navigate = useAdminNavigate();
@@ -2991,7 +2760,6 @@ try {
     console.log('  ✓ M3-06-UI-001: useAdminNavigate 统一基于 popstate 导航并支持 replace 选项');
   }
 
-  // M3-06-UI-002: 同页查询参数响应式同步 (useAdminSearchParams + spaNavigate)
   {
     spaNavigate('/bpm/todo?taskId=task_m306_999&standalone=1');
     const TestSearchComponent = () => {
@@ -3006,7 +2774,6 @@ try {
     const { container, cleanup } = renderToContainer(React.createElement(TestSearchComponent));
     assert.equal(container.querySelector('#task-val').textContent, 'task_m306_999|1');
 
-    // 同页点击另一条待办通知，验证 popstate 响应式更新
     act(() => {
       spaNavigate('/bpm/todo?taskId=task_m306_1000');
     });
@@ -3015,7 +2782,6 @@ try {
     console.log('  ✓ M3-06-UI-002: useAdminSearchParams 响应式同步同页 SPA 查询参数变更与 standalone=1');
   }
 
-  // M3-06-UI-003: PageBlockSlot 挂载时间线有效关联（通过宿主 apiGet 直出真实节点历史条目，移除未注册 WC 标签）
   {
     const origAdapter = apiClient.defaults.adapter;
     apiClient.defaults.adapter = async (config) => {
@@ -3079,7 +2845,6 @@ try {
     console.log('  ✓ M3-06-UI-003: PageBlockSlot 成功通过 apiGet 直出单据关联审批时间线真实历史条目');
   }
 
-  // M3-06-UI-004a: 无流程关联单据静默收起
   {
     const origAdapter = apiClient.defaults.adapter;
     apiClient.defaults.adapter = async (config) => ({
@@ -3097,13 +2862,12 @@ try {
     );
     await flushPromises(50);
 
-    assert.equal(container.innerHTML, ''); // 纯静默返回 null
+    assert.equal(container.innerHTML, '');
     cleanup();
     apiClient.defaults.adapter = origAdapter;
     console.log('  ✓ M3-06-UI-004a: 无流程关联单据静默收起返回 null，零空卡片占位');
   }
 
-  // M3-06-UI-004b: 同租户无权查看单据审批防泄露收起
   {
     const origAdapter = apiClient.defaults.adapter;
     apiClient.defaults.adapter = async (config) => {
@@ -3119,13 +2883,12 @@ try {
     );
     await flushPromises(50);
 
-    assert.equal(container.innerHTML, ''); // 友好捕获 403，静默收起
+    assert.equal(container.innerHTML, '');
     cleanup();
     apiClient.defaults.adapter = origAdapter;
     console.log('  ✓ M3-06-UI-004b: 同租户无权查看单据防泄露收起返回 null');
   }
 
-  // M3-06-UI-004c: 跨租户单据时间线越权访问隔离
   {
     const origAdapter = apiClient.defaults.adapter;
     apiClient.defaults.adapter = async (config) => {
@@ -3147,7 +2910,6 @@ try {
     console.log('  ✓ M3-06-UI-004c: 跨租户单据时间线隔离静默返回 null');
   }
 
-  // M3-06-UI-005: 切换单据请求代数清理防串色
   {
     let abortedFirst = false;
     const origAdapter = apiClient.defaults.adapter;
@@ -3188,7 +2950,6 @@ try {
     );
     await flushPromises(15);
 
-    // 迅速切换为 lv_fast
     act(() => {
       root.render(
         React.createElement(ApprovalTimelineBlock, {
@@ -3198,7 +2959,7 @@ try {
     });
     await flushPromises(50);
 
-    assert.equal(abortedFirst, true); // 第一个慢请求必须被中止
+    assert.equal(abortedFirst, true);
     const block = container.querySelector('[data-testid="bpmn-approval-timeline"]');
     assert.ok(block !== null);
     assert.ok(block.textContent.includes('已通过'));
@@ -3207,7 +2968,6 @@ try {
     console.log('  ✓ M3-06-UI-005: 单据快速切换触发前序请求 Abort 中止，杜绝并发串色');
   }
 
-  // M3-06-UI-006: businessStatus 终态精确区分（通过/驳回/撤回/审批中）及会话作用域失效立即清空已渲染数据
   {
     const origAdapter = apiClient.defaults.adapter;
     const expectedCases = [
@@ -3236,7 +2996,6 @@ try {
       const badge = container.querySelector('[data-testid="bpmn-timeline-status"]');
       assert.equal(badge?.textContent, c.label, `businessStatus=${c.businessStatus} 应展示 "${c.label}"`);
       if (c.businessStatus === 'APPROVED') {
-        // 模拟跨标签页切租户 / 登出，验证已渲染数据立即清空防旧租户残留
         act(() => {
           bumpSessionScopeGeneration('switch-tenant');
         });
@@ -3249,12 +3008,10 @@ try {
   }
 
   // ============================================================================
-  // 套件 14: 调度连接池私有化与容器装配安全验证 (M3-06-SEC-004 & M3-06-MOD-001)
   // ============================================================================
   console.log('\n--- 14. 调度连接池私有化与容器装配安全验证 (M3-06-SEC-004 & M3-06-MOD-001) ---');
 
   {
-    // 14.1 验证在环境变量 DB_USER / DB_SCHEDULER_USER 均未设置的纯显式配置下，NestJS 容器启动成功且无静态双轨重复注册
     const savedDbUser = process.env.DB_USER;
     const savedSchedulerUser = process.env.DB_SCHEDULER_USER;
     const savedDbName = process.env.DB_NAME;
@@ -3301,7 +3058,6 @@ try {
       const containerTenantCtx = app.get(TenantContextService);
       assert.ok(containerTenantCtx, 'TenantContextService 必须由 DatabaseModule 提供并注入 DI 容器');
 
-      // 14.2 验证 BPMN_SCHEDULER_POOL 不对外暴露且无法通过 ModuleRef 获取
       let poolRetrieved = null;
       try {
         poolRetrieved = app.get('BPMN_SCHEDULER_POOL', { strict: false });
@@ -3310,12 +3066,10 @@ try {
       }
       assert.equal(poolRetrieved, null, 'BPMN_SCHEDULER_POOL 必须彻底从 DI 容器导出中移除，禁止第三方插件跨租户提权');
 
-      // 14.3 验证 BPMN_ENGINE_OPTIONS 中绝对不包含 schedulerPool 原生连接池引用
       const engineOptions = app.get(BPMN_ENGINE_OPTIONS, { strict: false });
       assert.ok(engineOptions, 'BPMN_ENGINE_OPTIONS 必须存在');
       assert.equal(engineOptions.schedulerPool, undefined, 'BPMN_ENGINE_OPTIONS.schedulerPool 必须为 undefined，严禁挂载原生连接池');
 
-      // 14.4 验证 EngineJobGateway 私有封装：反射无法获取 schedulerPool，options 不包含连接池，且全对象封闭
       const gateway = app.get(EngineJobGateway);
       assert.ok(gateway, 'EngineJobGateway 必须成功注入');
       assert.equal(gateway.schedulerPool, undefined, 'EngineJobGateway.schedulerPool 必须为 undefined（ES 私有字段封装）');
@@ -3326,7 +3080,6 @@ try {
       assert.equal(gateway.initDefaultInternalStorage, undefined, 'gateway.initDefaultInternalStorage 必须彻底移除，严禁暴露原始存储');
       assert.equal(gateway['TRUSTED_JOB_STORAGE'], undefined, 'TRUSTED_JOB_STORAGE 原型方法必须彻底移除');
 
-      // 确保 gateway 自身所有公开属性与 Symbol 均未引用原生 schedulerPool
       for (const key of Object.getOwnPropertyNames(gateway)) {
         assert.notEqual(gateway[key], schedulerPool, `gateway.${key} 严禁指向原生连接池`);
       }
@@ -3334,15 +3087,12 @@ try {
         assert.notEqual(gateway[sym], schedulerPool, `gateway[${String(sym)}] 严禁指向原生连接池`);
       }
 
-      // 验证 EngineJobGateway 二次绑定防御：严禁外部通过 bindStorageFacility 劫持存储设施
       assert.throws(
         () => gateway.bindStorageFacility({}),
         /禁止二次替换/,
         'EngineJobGateway 存储设施绑定后严禁二次覆盖替换',
       );
 
-      // 14.5 验证 storage 代理安全白名单屏障：
-      // (1) pool / rawPool / runner / tx 等原生数据库能力完全返回 undefined，禁止直接执行 query/connect 进行数据库越权操作
       const storage = gateway.storage;
       assert.ok(storage, 'PgStorage 白名单代理必须成功获取');
       assert.equal(storage.pool, undefined, 'storage.pool 必须为 undefined');
@@ -3352,14 +3102,12 @@ try {
       assert.equal(storage.options, undefined, 'storage.options 必须为 undefined');
       assert.throws(() => storage.pool.query('SELECT 1'), TypeError, '由于 storage.pool 为 undefined，外部尝试调用 query 必须直接抛出 TypeError');
 
-      // (2) 阻断 acquireJobs 取件原语，禁止第三方插件直接从队列抢占作业并窃取 lockToken
       assert.throws(
         () => storage.acquireJobs({ workerId: 'rogue-plugin', count: 1 }),
         /队列取件原语仅限可信内部调度器执行/,
         '外部插件尝试直接调用 acquireJobs 取件必须被安全代理彻底拒绝',
       );
 
-      // (3) 验证 getJob / queryJobs / listRunningJobs / suspectedDeadJobs 查询 API 自动对 lockToken 凭据进行脱敏 (剥离为 null)
       const secTestJobId = `sec_test_${Date.now()}`;
       const secRawLockToken = `secret_tok_${Date.now()}`;
       await adminPool.query(
@@ -3391,7 +3139,6 @@ try {
         'storage.suspectedDeadJobs 返回的所有作业的 lockToken 必须脱敏为 null',
       );
 
-      // (4) 验证运维管理面 API 白名单完备性：queryDeadletterPage / aggregateDeadletterSignatures / moveToTimer / safeReleaseExpiredLocks / listDeadletter 等
       assert.equal(typeof storage.queryDeadletterPage, 'function', 'storage.queryDeadletterPage 必须存在');
       assert.equal(typeof storage.aggregateDeadletterSignatures, 'function', 'storage.aggregateDeadletterSignatures 必须存在');
       assert.equal(typeof storage.moveToTimer, 'function', 'storage.moveToTimer 必须存在');
@@ -3403,7 +3150,6 @@ try {
       assert.equal(typeof storage.setEnabledCategories, 'function', 'storage.setEnabledCategories 必须存在');
       assert.equal(typeof storage.simulateCrash, 'function', 'storage.simulateCrash 必须存在');
 
-      // (4a) 缺失租户上下文时，受控存储所有读写入口必须 Fail-Closed 拒绝
       await assert.rejects(
         async () => storage.listDeadletter(),
         /必须在有效的受控租户上下文中执行/,
@@ -3430,7 +3176,6 @@ try {
         '无租户上下文调用 deleteDeadletter 必须 Fail-Closed 拒绝',
       );
 
-      // (4b) 在有效租户上下文下正常执行
       await runInEngineTenant(tenantA, async () => {
         const deadletters = await storage.listDeadletter();
         assert.ok(Array.isArray(deadletters), 'storage.listDeadletter 必须正常返回死信列表数组');
@@ -3442,7 +3187,6 @@ try {
         assert.ok(Array.isArray(pageRes.items), 'storage.queryDeadletterPage 必须正常返回分页结果');
       });
 
-      // (5) 验证公开调度服务安全加固：严格阻断底层 storage / acquireJobs 反射访问
       const schedSvc = app.get(JobSchedulerService, { strict: false });
       assert.ok(schedSvc, 'JobSchedulerService 必须成功解析');
       assert.strictEqual(schedSvc.sched.storage, undefined, 'sched.storage 必须为 undefined，严禁暴露原始存储');
@@ -3458,8 +3202,6 @@ try {
         'monitor.runningJobs 必须脱敏 lockToken',
       );
 
-      // (5b) 验证 JobSchedulerService.sched 门面的脱敏与租户防越权
-      // 1. 无上下文且显式指定租户参数时，必须 Fail-Closed 拒绝（不能以显式传参代替授权）
       await assert.rejects(
         async () => schedSvc.sched.queryJobs({ tenantIds: ['fake_target_tenant'] }),
         /必须在有效的受控租户上下文中执行/,
@@ -3486,38 +3228,32 @@ try {
         '无上下文时 cancelJobV2 必须被拒绝',
       );
 
-      // 2. 在租户 A 上下文下 queryJobs，返回的 job lockToken 必须脱敏为 null
       await runInEngineTenant(tenantA, async () => {
         const jobs = await schedSvc.sched.queryJobs({ ids: [secTestJobId] });
         assert.ok(jobs.length > 0);
         assert.strictEqual(jobs[0].lockToken, null, 'sched.queryJobs 返回的作业 lockToken 必须为 null');
 
-        // 越权查询其他租户必须被拒绝
         await assert.rejects(
           async () => schedSvc.sched.queryJobs({ tenantIds: ['fake_other_tenant'] }),
           /租户越权查询作业被拒绝/,
         );
 
-        // 分页查询必须强制绑定当前租户且脱敏
         const page = await schedSvc.sched.queryJobsPage({ limit: 10, offset: 0 });
         assert.ok(Array.isArray(page.items));
         assert.ok(page.items.every((j) => j.lockToken === null));
 
-        // 越权分页查询其他租户必须被拒绝
         await assert.rejects(
           async () => schedSvc.sched.queryJobsPage({ limit: 10, offset: 0, tenantId: 'fake_other_tenant' }),
           /租户越权查询作业被拒绝/,
         );
       });
 
-      // 3. 验证“受信租户”伪造阻断：合法租户 A 会话中伪造引擎租户 B 必被拦截，且插件入口收回 runInEngineTenant
       assert.strictEqual(
         bpmnPluginExports.runInEngineTenant,
         undefined,
         'runInEngineTenant 必须从插件根导出彻底移除，严禁外部第三方插件伪造身份',
       );
       await runInEngineTenant(tenantA, async () => {
-        // 3.1 验证公开上下文读取器不可篡改（只读不可变快照）
         const reqCtx = bpmnPluginExports.currentEngineRequestContext();
         assert.ok(reqCtx, 'currentEngineRequestContext 必须返回上下文对象');
         assert.equal(reqCtx.tenantId, tenantA);
@@ -3529,7 +3265,6 @@ try {
         );
         assert.equal(bpmnPluginExports.currentEngineTenantId(), tenantA, '篡改尝试后内部租户上下文依然保持原租户');
 
-        // 3.2 验证合法租户 A 会话中尝试嵌套切换为租户 B 必须被拒绝
         await assert.rejects(
           async () => runInEngineTenant('tenant_other_b', async () => {}),
           /租户提权被拒绝/,
@@ -3537,7 +3272,6 @@ try {
         );
       });
 
-      // (6) 验证受控存储 deleteJobs / deleteDeadletter 及单作业修改/执行的跨租户越权阻断
       const tenantBJobId = `job_tenant_b_${Date.now()}`;
       await adminPool.query(
         `INSERT INTO bpmn_sch_job (id, tenant_id, status, lock_until, handler_type, app_module)
@@ -3546,14 +3280,12 @@ try {
       );
 
       await runInEngineTenant(tenantA, async () => {
-        // executeJob 跨租户抢占取锁阻断与零副作用核验
         await assert.rejects(
           async () => schedSvc.sched.executeJob(tenantBJobId),
           /租户越权执行作业被拒绝/,
           '租户 A 尝试跨租户执行租户 B 作业必须被拒绝',
         );
 
-        // 验证目标作业零副作用：取锁 SQL 过滤阻断，状态保持 READY，无锁主、无令牌、无租约更新、无历史记录
         const bJobCheck = await adminPool.query(
           `SELECT status, lock_owner, lock_token, lock_until FROM bpmn_sch_job WHERE id = $1`,
           [tenantBJobId],
@@ -3577,7 +3309,6 @@ try {
           '跨租户指定 tenantIds 删除死信必须被安全策略阻断',
         );
 
-        // 单作业修改跨租户越权阻断
         await assert.rejects(
           async () => storage.moveToTimer(tenantBJobId, new Date(), 3),
           /租户越权移动至定时器被拒绝/,
@@ -3610,14 +3341,12 @@ try {
         );
       });
 
-      // (6b) 验证历史状态查询 (getStateHistory) 允许查询已完成、已入死信及换 ID 重排的终结作业，并严格实施跨租户越权阻断
       const histTestCompletedId = `hist_comp_${Date.now()}`;
       const histTestDeadletterId = `hist_dl_${Date.now()}`;
       const histTestRescheduledOldId = `hist_resched_old_${Date.now()}`;
       const histTestRescheduledNewId = `hist_resched_new_${Date.now()}`;
       const histTestTenantBId = `hist_tenant_b_${Date.now()}`;
 
-      // 启用 bpm_job_trace 生产 RLS 限制性策略与专用 Worker 通道
       await PluginSchemaInstaller.installPluginSchema(
         adminPool,
         {
@@ -3634,7 +3363,6 @@ try {
       );
       await adminPool.query(`ALTER TABLE bpm_job_trace FORCE ROW LEVEL SECURITY;`);
 
-      // 1. 模拟已完成作业（已从活跃表删除，写入 bpm_job_trace 与 state_history）
       await adminPool.query(
         `INSERT INTO bpm_job_trace (id, tenant_id, job_id, event_type, occurred_at, generation, result_summary, created_at)
          VALUES ($1, $2, $3, 'COMPLETED', now(), 1, 'success', now())`,
@@ -3646,7 +3374,6 @@ try {
         [histTestCompletedId],
       );
 
-      // 2. 模拟进入死信作业（已入死信表）
       await adminPool.query(
         `INSERT INTO bpmn_sch_deadletter_job (id, tenant_id, handler_type, terminal_reason, app_module, created_at)
          VALUES ($1, $2, 'bpmn-user-task', 'DEADLETTERED', 'bpmn', now())`,
@@ -3658,7 +3385,6 @@ try {
         [histTestDeadletterId],
       );
 
-      // 3. 模拟换 ID 续排作业（旧 ID 已终结，换为新 ID 记录于 bpm_job_trace）
       await adminPool.query(
         `INSERT INTO bpm_job_trace (id, tenant_id, job_id, next_job_id, event_type, occurred_at, generation, result_summary, created_at)
          VALUES ($1, $2, $3, $4, 'RESCHEDULED', now(), 1, 'cycle-next', now())`,
@@ -3670,7 +3396,6 @@ try {
         [histTestRescheduledOldId],
       );
 
-      // 4. 模拟异租户已完成作业
       await adminPool.query(
         `INSERT INTO bpm_job_trace (id, tenant_id, job_id, event_type, occurred_at, generation, result_summary, created_at)
          VALUES ($1, 'tenant_other_b', $2, 'COMPLETED', now(), 1, 'success', now())`,
@@ -3678,19 +3403,15 @@ try {
       );
 
       await runInEngineTenant(tenantA, async () => {
-        // 合法查询：已完成已删除活跃行的作业历史成功返回
         const compHist = await storage.getStateHistory(histTestCompletedId);
         assert.ok(Array.isArray(compHist) && compHist.length > 0, '已完成终结作业的历史必须能正常查询');
 
-        // 合法查询：已入死信表的作业历史成功返回
         const dlHist = await storage.getStateHistory(histTestDeadletterId);
         assert.ok(Array.isArray(dlHist) && dlHist.length > 0, '已入死信作业的历史必须能正常查询');
 
-        // 合法查询：换 ID 周期作业旧 ID 历史成功返回
         const reschedHist = await storage.getStateHistory(histTestRescheduledOldId);
         assert.ok(Array.isArray(reschedHist) && reschedHist.length > 0, '换 ID 周期作业旧 ID 历史必须能正常查询');
 
-        // 越权阻断：租户 A 尝试查询租户 B 的作业历史必须被拦截
         await assert.rejects(
           async () => storage.getStateHistory(histTestTenantBId),
           /租户越权查看作业历史被拒绝/,
@@ -3698,7 +3419,6 @@ try {
         );
       });
 
-      // (6b-2) 验证专用调度 Worker 角色最小权限原则：严禁对业务表（如 bpm_form_def、admin_messages）进行写操作
       await assert.rejects(
         async () => {
           await schedulerPool.query(
@@ -3723,7 +3443,6 @@ try {
         '调度角色严禁持有系统非调度业务表 (admin_messages) 的写权限',
       );
 
-      // (6c) 验证合法认证用户人工执行路径：已认证管理员同租户执行作业成功（委托链核验通过并进入受控上下文）
       const manualAuthJobId = `job_manual_auth_${Date.now()}`;
       await adminPool.query(
         `INSERT INTO bpmn_sch_job (id, tenant_id, status, lock_until, handler_type, app_module)
@@ -3740,7 +3459,6 @@ try {
         },
       });
 
-      // 在真实认证用户会话下调用 executeJob 成功执行
       await runWithSecurityContext(
         {
           accountId: testUsers.userA.accountId,
@@ -3764,10 +3482,8 @@ try {
       );
       assert.equal(manualCheck.rows.length, 0, '合法认证用户同租户人工执行作业成功终局并由 PgStorage 删除完成行（真实穿透 Observer 与 RLS 终局）');
 
-      // 14.6 验证租户提权防护闭环：插件无法取得有效 lockToken，尝试伪造作业凭据调用 runJobInSystemContext 必定被系统校验拦截 (HTTP 403)
       assert.ok(containerTenantCtx, 'TenantContextService 必须就绪');
 
-      // (1) 使用脱敏后的空 token 或伪造 token 申请目标租户系统上下文，必定被拒 (HTTP 403 FORBIDDEN)
       await assert.rejects(
         async () => {
           await containerTenantCtx.runJobInSystemContext(
@@ -3784,7 +3500,6 @@ try {
         '伪造 lockToken 申请系统上下文必须被核验函数阻断 (HTTP 403)',
       );
 
-      // (2) 使用不存在的虚构作业申请目标租户系统上下文，必定被拒 (HTTP 403 FORBIDDEN)
       await assert.rejects(
         async () => {
           await containerTenantCtx.runJobInSystemContext(
@@ -3804,8 +3519,6 @@ try {
       console.log('  ✓ M3-06-SEC-004: 调度连接池私有化、反射拦截及 DI 提权通道关闭验证 100% 通过');
       console.log('  ✓ M3-06-MOD-001: 显式 options 异步容器启动无环境变量依赖且无双轨注册验证通过');
 
-      // 14.7 验证多应用实例隔离性 (Instance Isolation) 与独立销毁无相互干扰 (Finding P1 #3)
-      // 分别使用独立的 schedulerPool 启动两个微容器 app1 和 app2
       const poolInst1 = new pg.Pool({
         host: 'localhost',
         port: m13Port,
@@ -3864,19 +3577,15 @@ try {
         assert.ok(gateway2, 'app2 gateway 必须正常存在');
         assert.notEqual(gateway1.storage, gateway2.storage, '不同应用实例的 storage 必须相互独立，绝不能共享模块级单例');
 
-        // 关闭 app1，验证仅销毁 app1 的私有 runtime/pool，app2 及其连接池不受任何影响
         await app1.close();
         app1 = null;
 
-        // 验证 app2 连接池依然可用
         const testRes2 = await poolInst2.query('SELECT 1 as alive');
         assert.equal(testRes2.rows[0].alive, 1, 'app1 关闭后，app2 的连接池必须继续完好工作，严禁被跨实例销毁');
 
-        // 验证 app2 的 gateway 与 storage 依然正常运作
         const jobInApp2 = await gateway2.storage.getJob(secTestJobId);
         assert.equal(jobInApp2.id, secTestJobId);
 
-        // 关闭 app2
         await app2.close();
         app2 = null;
       } finally {
@@ -3886,7 +3595,6 @@ try {
         await poolInst2.end().catch(() => {});
       }
 
-      // 14.7b 验证仅配置业务数据库连接时，调度池不回退使用业务账号，严格使用独立调度角色与独立连接
       let appOnlyDb = null;
       try {
         appOnlyDb = await NestFactory.createApplicationContext(
@@ -3913,7 +3621,6 @@ try {
       }
       console.log('  ✓ M3-06-MOD-002: 多容器实例隔离、无全局模块级单例污染与独立销毁验证 100% 通过');
 
-      // 14.8 验证标准插件入口与宿主装配链路：复用同一 bpmnBackendPlugin.modules 启动两个真实宿主 IoC 容器并验证实例隔离
       assert.ok(bpmnBackendPlugin.modules && bpmnBackendPlugin.modules.length > 0, 'bpmnBackendPlugin.modules 必须已正确声明动态模块');
 
       const savedDbName = process.env.DB_NAME;
@@ -3954,7 +3661,6 @@ try {
         const hostBadges2 = hostApp2.get(BadgesController, { strict: false });
         assert.ok(hostBadges1 && hostBadges2, 'BadgesController 必须在两个宿主容器中均成功加载');
 
-        // 关闭 hostApp1，验证 hostApp2 依然正常工作且不受关闭影响
         await hostApp1.close();
         hostApp1 = null;
 
@@ -3983,11 +3689,9 @@ try {
   }
 
   // ============================================================================
-  // 套件 15: M3-06 补充计划专项回归验证 (M3-06-SUP-001 ~ M3-06-SUP-008)
   // ============================================================================
   console.log('\n--- 15. M3-06 补充计划专项回归验证 (SPI/阻断/事务/taskId/能力工厂/Cookie串行) ---');
 
-  // M3-06-SUP-001: 双容器 KernelSpiRegistry 隔离、提供者归属注销校验与未装配/合法空结果区分
   {
     const regA = new KernelSpiRegistry();
     const regB = new KernelSpiRegistry();
@@ -4004,7 +3708,6 @@ try {
     };
     const orgB = { ...orgA };
 
-    // 未装配与 Noop 均返回 undefined（显式区分未装配 vs 合法空结果 []）
     assert.equal(regA.getOrgContext(), undefined);
     regA.registerOrgContext(new NoopOrgMembershipProvider());
     assert.equal(regA.getOrgContext(), undefined);
@@ -4014,23 +3717,19 @@ try {
     assert.equal(regA.getOrgContext(), orgA);
     assert.equal(regB.getOrgContext(), orgB);
 
-    // 误用非持有者注销 regA 不会影响 orgA
     regA.unregisterOrgContext(orgB);
     assert.equal(regA.getOrgContext(), orgA);
 
-    // 正确归属注销 regA 不影响 regB
     regA.unregisterOrgContext(orgA);
     assert.equal(regA.getOrgContext(), undefined);
     assert.equal(regB.getOrgContext(), orgB);
 
-    // 确认插件可选依赖声明完整
     assert.deepEqual(bpmnBackendPlugin.dependencies?.optional, ['org', 'storage', 'message']);
     const { messageBackendPlugin } = await import('../../message/dist/index.js');
     assert.deepEqual(messageBackendPlugin.dependencies?.optional, ['org']);
     console.log('  ✓ M3-06-SUP-001: 容器级 KernelSpiRegistry 归属注销校验、Noop 未装配区分与插件可选依赖声明通过');
   }
 
-  // M3-06-SUP-002: MessagePublisherService 通过 KernelSpiRegistry 消费 OrgContextSPI（未装配必抛 ORG_RESOLVER_UNAVAILABLE）
   {
     const { MessagePublisherService } = await import('../../message/dist/server/message-publisher.service.js');
     const emptyRegistry = new KernelSpiRegistry();
@@ -4056,7 +3755,6 @@ try {
     console.log('  ✓ M3-06-SUP-002: MessagePublisherService 在 Org 未装配时精准抛出 ORG_RESOLVER_UNAVAILABLE，未静默返回 0 人');
   }
 
-  // M3-06-SUP-003: 异步作业抛 BPMN_ORG_RESOLVER_UNAVAILABLE -> 跳过退避立即死信 + 原子记录 incident + 挂起流程实例 + 重跑恢复 RUNNING
   {
     const { HandlerRegistry, PgStorage, Executor, AbortRegistry } = await import('../../../../libs/pg-scheduler/dist/index.js');
     const { JobIncidentService } = await import('../../../../bpmn2/packages/nestjs/dist/index.js');
@@ -4070,7 +3768,6 @@ try {
     const blkDefId = `pdef_org_blk_${Date.now()}`;
     const blkLockToken = '77777777-8888-4999-aaaa-bbbbbbbbbbbb';
 
-    // 预置一个 RUNNING 流程实例与带 3 次重试配额的 LOCKED 作业
     await adminPool.query(
       `INSERT INTO bpm_repo_deployment (id, name, tenant_id) VALUES ($1, 'dep_blk', $2)`,
       [`dep_${blkDefId}`, tenantA],
@@ -4127,11 +3824,9 @@ try {
       createdAt: new Date(),
     });
 
-    // 1. 验证跳过剩余 2 次重试直接进入死信表
     const dlRes = await adminPool.query(`SELECT id, error_msg FROM bpmn_sch_deadletter_job WHERE id = $1`, [blkJobId]);
     assert.equal(dlRes.rows.length, 1, 'BPMN_ORG_RESOLVER_UNAVAILABLE 必须跳过退避重试立即进入死信');
 
-    // 2. 验证 bpm_ops_incident 记录了 BPMN_ORG_RESOLVER_UNAVAILABLE
     const incRes = await adminPool.query(
       `SELECT status, error_code, proc_inst_id FROM bpm_ops_incident WHERE source_type = 'JOB' AND source_id = $1`,
       [blkJobId],
@@ -4140,18 +3835,15 @@ try {
     assert.equal(incRes.rows[0].error_code, 'BPMN_ORG_RESOLVER_UNAVAILABLE');
     assert.equal(incRes.rows[0].status, 'OPEN');
 
-    // 3. 验证关联流程实例被原子立即挂起为 SUSPENDED
     const piRes = await adminPool.query(`SELECT status FROM bpm_ru_process_instance WHERE id = $1`, [blkInstId]);
     assert.equal(piRes.rows[0].status, 'SUSPENDED');
 
-    // 4. 模拟管理员重新启用 Org 后经运维重试（reprocess）恢复作业 -> 故障进入 RECOVERING 且流程实例原子唤醒回 RUNNING
     await storage.reprocessDeadletter(blkJobId);
     const piRecovered = await adminPool.query(`SELECT status FROM bpm_ru_process_instance WHERE id = $1`, [blkInstId]);
     assert.equal(piRecovered.rows[0].status, 'RUNNING');
     console.log('  ✓ M3-06-SUP-003: 异步作业 BPMN_ORG_RESOLVER_UNAVAILABLE 立即死信 + 故障存证 + 挂起实例 + 重跑唤醒全链路通过');
   }
 
-  // M3-06-SUP-004: 组织型抄送（includeStarterDeptHeads / dept_role:*）在 Org 缺失时必须抛 422 阻断，严禁吞错
   {
     const resolverNoOrg = new ApproverResolverService(databaseService, sharedMemberQueryService, new KernelSpiRegistry(), undefined);
     const ccResolver = new AdminCcResolverService(resolverNoOrg);
@@ -4186,7 +3878,6 @@ try {
     console.log('  ✓ M3-06-SUP-004: 组织型抄送与 admin.starterDeptHeads 规则在 Org 缺失时均严格抛出 422 阻断');
   }
 
-  // M3-06-SUP-005: MemberQueryService 强制租户校验、历史姓名 vs 活跃候选人区分、单连接池 (max: 1) 无死锁复用 tx
   {
     const singlePool = new pg.Pool({
       host: 'localhost',
@@ -4198,13 +3889,11 @@ try {
     });
     try {
       const mqSingle = new MemberQueryService(singlePool, undefined);
-      // 1. 缺租户必拒绝
       await assert.rejects(
         async () => mqSingle.resolveHistoricalUserNames([testUsers.userA.memberId], ''),
         (err) => isBizEx(err, 403, 'TENANT_REQUIRED'),
       );
 
-      // 2. 插入一名已停用成员，核验历史姓名回显可见、活跃候选人过滤剔除
       const disabledAccId = `acc_dis_${Date.now()}`;
       const disabledMemId = `mem_dis_${Date.now()}`;
       await adminPool.query(
@@ -4216,7 +3905,6 @@ try {
         [disabledMemId, tenantA, disabledAccId],
       );
 
-      // 3. 在单连接池 (max: 1) 的活跃事务内透传 tx 执行嵌套查询，绝不死锁
       const client = await singlePool.connect();
       try {
         await client.query('BEGIN');
@@ -4236,7 +3924,6 @@ try {
     console.log('  ✓ M3-06-SUP-005: MemberQueryService 租户强制校验、历史/活跃语义分离及单连接池无死锁通过');
   }
 
-  // M3-06-SUP-006: 并行多待办 taskTargets 经 EngineEventBridgeService -> ApprovalNotifierService 各自携带权威 taskId
   {
     const sentPayloads = [];
     const mockChannel = {
@@ -4282,7 +3969,6 @@ try {
     console.log('  ✓ M3-06-SUP-006: 并行待办 taskTargets 贯通事件桥与通知器，各收件人精准收到各自 taskId 直达链接');
   }
 
-  // M3-06-SUP-007: 前端 ExtensionRegistry 能力工厂按作用域实例化，登出/切租户起点同步 dispose 并 abort
   {
     const extReg = new ExtensionRegistry();
     let disposedCount = 0;
@@ -4300,22 +3986,18 @@ try {
       ],
     });
 
-    // 无作用域时不实例化
     assert.equal(extReg.getCapability(ORG_IDENTITY_PICKER_CAPABILITY), undefined);
 
-    // 建立租户 A 作用域
     extReg.setScope('sid_1', tenantA);
     const capA = extReg.getCapability(ORG_IDENTITY_PICKER_CAPABILITY);
     assert.equal(capA?.tenantId, tenantA);
     assert.equal(capturedSignal.aborted, false);
 
-    // 切租户起点 invalidateDynamicScope 立即 dispose + abort
     extReg.invalidateDynamicScope();
     assert.equal(disposedCount, 1);
     assert.equal(capturedSignal.aborted, true);
     assert.equal(extReg.getCapability(ORG_IDENTITY_PICKER_CAPABILITY), undefined);
 
-    // 登出起点 setScope(null, null) 同样同步回收
     extReg.setScope('sid_1', tenantB);
     const capB = extReg.getCapability(ORG_IDENTITY_PICKER_CAPABILITY);
     assert.equal(capB?.tenantId, tenantB);
@@ -4324,7 +4006,6 @@ try {
     console.log('  ✓ M3-06-SUP-007: 前端能力工厂按作用域实例化，切租户与登出起点同步 abort 并 dispose 回收');
   }
 
-  // M3-06-SUP-008: 宿主 runSessionTransition 串行结算防旧刷新覆盖 Cookie + 双 WC 并存独立卸载隔离
   {
     const order = [];
     let releaseRefresh;
@@ -4344,7 +4025,6 @@ try {
     const refreshPromise = refreshAccessToken();
     await flushPromises(10);
 
-    // 在刷新在途期间触发切租户：runSessionTransition 必须等待旧刷新结算完毕才执行 switch-tenant，且旧令牌严禁回写
     const switchPromise = runSessionTransition('switch-tenant', async () => {
       order.push('switch-tenant-exec');
       globalThis.localStorage.setItem('admin2_accessToken', 'new_tenant_b_token');
@@ -4359,7 +4039,6 @@ try {
     assert.equal(globalThis.localStorage.getItem('admin2_accessToken'), 'new_tenant_b_token');
     setCustomRefreshExecutor(null);
 
-    // 双 WC 并存：卸载 WC1（abort ac1）绝不中断 WC2（ac2）的信号
     const acWc1 = new AbortController();
     const acWc2 = new AbortController();
     const adapter1 = createHostWcRequestAdapter({ signal: acWc1.signal });
@@ -4374,7 +4053,6 @@ try {
     console.log('  ✓ M3-06-SUP-008: 宿主会话串行结算防旧刷新覆盖 Cookie 与双 WC 并存卸载隔离验证通过');
   }
 
-  // M3-06-SUP-009: Org 能力完整提供 4 类审批人规则扩展与标准抄送编辑器契约（含 includeSelf 语义）
   {
     const { createOrgIdentityPickerCapability } = await import('../../org/dist/client/org-identity-picker.js');
     const ac = new AbortController();
@@ -4419,7 +4097,6 @@ try {
     );
     cap.dispose();
 
-    // 验证 AdminCcResolverService 的 includeSelf 排除/保留语义
     const ccResolverSelf = new AdminCcResolverService();
     const excluded = await ccResolverSelf.resolveCcRecipients(
       { source: 'admin.cc', version: 1, config: { userIds: ['u_op', 'u_other'] } },
@@ -4434,10 +4111,8 @@ try {
     console.log('  ✓ M3-06-SUP-009: Org 审批人扩展集（4类规则）与标准 CcEditor 契约（含 includeSelf）验证通过');
   }
 
-  // M3-06-SUP-010: admin_accounts 列级最小授权实测 + 多规则并集容错与精确规则定位诊断
   {
     const memberIdA = testUsers.userA.memberId;
-    // 1. 直接以受限角色 admin2_app_user + 真实签名安全上下文验证 MemberQueryService 不越权读 deleted_at
     const runtimeMemberQuery = new MemberQueryService(runtimePool, tenantContextService);
     const activeFiltered = await runWithSecurityContext(
       { tenantId: tenantA, accountId: testUsers.userA.accountId, sessionId: `sess_${testUsers.userA.accountId}`, tokenType: 'access' },
@@ -4446,7 +4121,6 @@ try {
     assert.equal(activeFiltered.length, 1);
     assert.equal(activeFiltered[0].id, memberIdA);
 
-    // 2. 验证多规则并集容错（bpm6.starter 成功 + admin.group 失败 -> 不阻断，精确输出 warnings & ruleFailures）
     const { planTaskAssignment } = await import('../../../../bpmn2/packages/engine/dist/approval/assignment-plan.js');
     const mockUserTaskUnion = {
       id: 'approve_multi_fault',
@@ -4486,7 +4160,6 @@ try {
     assert.equal(unionPlan.ruleFailures?.[0]?.code, 'BPMN_ORG_RESOLVER_UNAVAILABLE');
     assert.ok(unionPlan.warnings.some((w) => w.includes('admin.group#rule_group_broken')));
 
-    // 3. 验证交集（intersection）必须严格 fail-closed，不可放宽审批范围
     const mockUserTaskInter = {
       ...mockUserTaskUnion,
       assignmentDoc: {
@@ -4511,7 +4184,6 @@ try {
     console.log('  ✓ M3-06-SUP-010: admin_accounts 列级最小授权验证与多规则并集容错/交集阻断及规则级诊断通过');
   }
 
-  // M3-06-SUP-011: 菜单归类布局对齐 Admin 1.0 + 路由零冲突 + 守卫细化校验
   {
     const { buildMergedNavTree } = await import('../../../packages/ui/dist/components/sidebar/defaultNav.js');
     const { filterMenuByPermissions } = await import('../../../packages/ui/dist/components/sidebar/filterMenuByPermissions.js');
@@ -4554,7 +4226,6 @@ try {
     assert.equal(conflicts.length, 0, '流程插件路由合并不得产生冲突');
     assert.ok(mergedRoutes.every((r) => !r.disabled), '全部主路径与别名路由必须显式绑定有效权限策略');
 
-    // 验证员工自服务委托规则 & 运维历史接口守卫放行
     assert.equal(
       bpmnAuthGuard.canActivate(
         createMockContext({
@@ -4578,7 +4249,6 @@ try {
     console.log('  ✓ M3-06-SUP-011: 菜单归类布局对齐 Admin 1.0、路由权限零冲突与守卫细化断言通过');
   }
 
-  // M3-06-DB-006: 套件执行完毕环境全量安全清理
   console.log('\n--- 套件结束与环境清理 (M3-06-DB-006) ---');
   console.log('  ✓ M3-06-DB-006: 进入 finally 清理断言阶段');
 

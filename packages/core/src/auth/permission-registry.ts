@@ -108,9 +108,6 @@ export class PermissionRegistry {
     this.resetToBuiltins();
   }
 
-  /**
-   * 重置回内置权限点
-   */
   public resetToBuiltins(): void {
     this.modules.clear();
     this.allCodes.clear();
@@ -128,9 +125,6 @@ export class PermissionRegistry {
     }
   }
 
-  /**
-   * 注册单个或批量权限点
-   */
   public register(
     module: string,
     moduleName: string,
@@ -155,16 +149,10 @@ export class PermissionRegistry {
     }
   }
 
-  /**
-   * 注册权限模块声明对象
-   */
   public registerModule(decl: { module: string; moduleName: string; permissions: PermissionItem[] }): void {
     this.register(decl.module, decl.moduleName, decl.permissions);
   }
 
-  /**
-   * 注销指定模块（插件卸载或测试时调用）
-   */
   public unregisterModule(module: string): void {
     const group = this.modules.get(module);
     if (!group) return;
@@ -174,10 +162,6 @@ export class PermissionRegistry {
     this.modules.delete(module);
   }
 
-  /**
-   * 获取完整的权限点树形结构
-   * 若 parentCode 找不到父级，具备容错机制平铺挂载在所属 module 下
-   */
   public getTree(): PermissionModuleGroup[] {
     const result: PermissionModuleGroup[] = [];
 
@@ -193,9 +177,6 @@ export class PermissionRegistry {
     return result;
   }
 
-  /**
-   * 检查权限编码是否存在
-   */
   public has(code: string): boolean {
     return this.allCodes.has(code);
   }

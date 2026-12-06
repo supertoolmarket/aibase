@@ -110,7 +110,6 @@ export function ApprovalTimelineBlock(props: ApprovalTimelineBlockProps) {
       setLoading(false);
     });
 
-    // 切换单据、切租户或会话变更时，立即清空旧数据并中止在途请求
     abortControllerRef.current?.abort();
     setTimeline(null);
     setRequestError(null);
@@ -155,7 +154,6 @@ export function ApprovalTimelineBlock(props: ApprovalTimelineBlockProps) {
           return;
         }
         const httpStatus = err?.status ?? err?.response?.status;
-        // 无权访问 (403) 或无关联流程 (404) 友好降级静默收起
         if (httpStatus === 403 || httpStatus === 404) {
           setTimeline(null);
           setRequestError(null);

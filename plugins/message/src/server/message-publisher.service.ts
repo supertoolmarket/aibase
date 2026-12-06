@@ -118,7 +118,6 @@ export class MessagePublisherService {
         return { messageId: '', recipientCount: 0, targetAccountIds: [] };
       }
 
-      // 获取目标成员的有效账号映射
       const membersRes = await client.query(
         `SELECT m.id AS member_id, m.account_id
          FROM admin_memberships m
@@ -136,7 +135,6 @@ export class MessagePublisherService {
 
       const messageId = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 
-      // 1. 插入消息主记录
       await client.query(
         `INSERT INTO admin_messages (
           id, tenant_id, category, type, title, title_i18n, content, content_type, content_params,
@@ -166,7 +164,6 @@ export class MessagePublisherService {
         ],
       );
 
-      // 2. 批量插入收件人记录 (去重 recipient_account_id)
       const recipientAccountMap = new Map<string, string>();
       for (const row of membersRes.rows) {
         recipientAccountMap.set(row.account_id, row.member_id);
@@ -192,7 +189,6 @@ export class MessagePublisherService {
     const eventBus = this.eventBus;
     if (eventBus && result.messageId) {
       if (dto.targetType === 'all') {
-        // 仅当显式全租户广播时才发布 targetType='all'
         const evt: RealtimeEvent = {
           id: `msg_evt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
           topic: 'message:new',
@@ -205,7 +201,6 @@ export class MessagePublisherService {
           this.logger.warn(`Failed to broadcast message:new event: ${err.message}`);
         });
       } else {
-        // 其他场景（指定成员、角色或部门广播）严格按落库目标账号集合精准定向发布，严禁受众泄漏
         for (const targetAccountId of result.targetAccountIds) {
           const evt: RealtimeEvent = {
             id: `msg_evt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,

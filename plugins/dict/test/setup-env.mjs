@@ -1,7 +1,3 @@
-/**
- * setup-env.mjs — 注册 Happy-DOM 全局对象与 Web API
- * 确保 React 19 与组件在 Node.js 测试环境中具备真实 DOM 环境
- */
 
 import { GlobalWindow } from 'happy-dom';
 
@@ -23,7 +19,6 @@ globalThis.requestAnimationFrame = (cb) => setTimeout(cb, 0);
 globalThis.cancelAnimationFrame = (id) => clearTimeout(id);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-// 导入宿主已初始化的完整 i18n 实例，供 react-i18next useTranslation 响应式订阅
 import i18n from '../../../packages/ui/node_modules/i18next/index.js';
 import { initReactI18next } from 'react-i18next';
 
@@ -38,5 +33,4 @@ if (!i18n.isInitialized) {
     interpolation: { escapeValue: false },
   });
 }
-
 

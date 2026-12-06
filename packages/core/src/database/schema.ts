@@ -35,7 +35,6 @@ function idPk(entity: IdEntity) {
     .$defaultFn(() => generateId(ID_PREFIXES[entity]));
 }
 
-/** 平台账号（自然人） */
 export const accounts = pgTable('admin_accounts', {
   id: idPk('account'),
   primaryIdentityId: text('primary_identity_id'),
@@ -52,7 +51,6 @@ export const accounts = pgTable('admin_accounts', {
   ...systemFields,
 });
 
-/** 登录标识（手机号/邮箱） */
 export const identities = pgTable(
   'admin_identities',
   {
@@ -72,7 +70,6 @@ export const identities = pgTable(
   ],
 );
 
-/** 租户 */
 export const tenants = pgTable(
   'admin_tenants',
   {
@@ -92,7 +89,6 @@ export const tenants = pgTable(
   ],
 );
 
-/** 租户成员（account ↔ tenant 关联） */
 export const memberships = pgTable(
   'admin_memberships',
   {
@@ -121,7 +117,6 @@ export const memberships = pgTable(
   ],
 );
 
-/** 会话 / 刷新令牌 */
 export const sessions = pgTable(
   'admin_sessions',
   {
@@ -147,7 +142,6 @@ export const sessions = pgTable(
   ],
 );
 
-/** 角色信息表 */
 export const roles = pgTable(
   'admin_roles',
   {
@@ -173,7 +167,6 @@ export const roles = pgTable(
   ],
 );
 
-/** 角色权限关联表 */
 export const rolePermissions = pgTable(
   'admin_role_permissions',
   {
@@ -195,7 +188,6 @@ export const rolePermissions = pgTable(
   ],
 );
 
-/** 成员角色分配表 */
 export const roleAssignments = pgTable(
   'admin_role_assignments',
   {
@@ -222,7 +214,6 @@ export const roleAssignments = pgTable(
   ],
 );
 
-/** 租户邀请表 */
 export const invitations = pgTable(
   'admin_invitations',
   {
@@ -257,11 +248,6 @@ export type RolePermissionRow = typeof rolePermissions.$inferSelect;
 export type RoleAssignmentRow = typeof roleAssignments.$inferSelect;
 export type InvitationRow = typeof invitations.$inferSelect;
 
-/**
- * 合规层级与独立开关配置表。
- * tenant_id 空 = 平台默认（新租户创建时快照继承，无自定义时也回落于此）；
- * tier 为批量预置层级；overrides 为按字段的独立开关（TOTP/审计/提权/保留天数等）。
- */
 export const complianceConfigs = pgTable(
   'admin_compliance_configs',
   {
@@ -269,7 +255,6 @@ export const complianceConfigs = pgTable(
     tenantId: text('tenant_id'),
     tier: varchar('tier', { length: 20 }).default('basic').notNull(),
     overrides: jsonb('overrides').$type<ComplianceOverrides>(),
-    /** 是否允许各租户独立设置安全等级（仅平台默认行有效；false=各租户锁定跟随平台，原租户配置不删但失效） */
     tenantSelfService: boolean('tenant_self_service').default(true).notNull(),
     createdAt: customTimestamptz('created_at').default(sql`CURRENT_TIMESTAMP`).notNull(),
     updatedAt: customTimestamptz('updated_at').default(sql`CURRENT_TIMESTAMP`).notNull(),
@@ -277,9 +262,6 @@ export const complianceConfigs = pgTable(
   (t) => [unique('uq_compliance_tenant').on(t.tenantId).nullsNotDistinct()],
 );
 
-/**
- * 系统错误日志——不入审计表但需事后复查的系统事件（审计写入失败、认证异常等）。
- */
 export const sysErrorLog = pgTable(
   'admin_sys_error_log',
   {
@@ -293,10 +275,6 @@ export const sysErrorLog = pgTable(
   (t) => [index('idx_syserr_type').on(t.errorType, t.createdAt)],
 );
 
-/**
- * 登录尝试（H2 登录限速 / SOC 2 CC6.1 防暴力破解）。
- * identifier 只存 sha256 摘要（identifier_hash），不落明文；超过 24h 惰性清理。
- */
 export const loginAttempts = pgTable(
   'admin_login_attempts',
   {
@@ -317,9 +295,6 @@ export type ComplianceConfigRow = typeof complianceConfigs.$inferSelect;
 export type SysErrorLogRow = typeof sysErrorLog.$inferSelect;
 export type LoginAttemptRow = typeof loginAttempts.$inferSelect;
 
-/**
- * 超管提权（Sudo）会话（限定租户上下文的临时特权提升）。
- */
 export const sudoSessions = pgTable(
   'admin_sudo_sessions',
   {
@@ -338,10 +313,6 @@ export const sudoSessions = pgTable(
   (t) => [index('idx_sudo_account').on(t.accountId, t.status)],
 );
 
-/**
- * 提权（Sudo）审批申请单：开启「sudo 需审批」时，提权先走 bpmn 审批流（approval_sudo）或内核双人互审，
- * 通过后才写 admin_sudo_sessions。
- */
 export const sudoRequests = pgTable(
   'admin_sudo_requests',
   {
@@ -372,9 +343,6 @@ export const sudoRequests = pgTable(
 export type SudoSessionRow = typeof sudoSessions.$inferSelect;
 export type SudoRequestRow = typeof sudoRequests.$inferSelect;
 
-/**
- * 租户菜单布局覆盖快照表（对应动态插件菜单树的租户级排序/分组/显隐覆盖）。
- */
 export const tenantMenuLayouts = pgTable(
   'admin_tenant_menu_layouts',
   {

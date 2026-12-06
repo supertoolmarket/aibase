@@ -5,9 +5,6 @@ import * as schema from './schema.js';
 import { KERNEL_PG_POOL, KERNEL_DRIZZLE } from './kernel-tokens.js';
 import { ensureInternalContextSecret } from './internal-security-context.js';
 
-/**
- * 内核特权数据库模块（仅限认证中心与会话管理内部私有使用，非全局，严禁对外导出给业务插件）
- */
 @Module({
   providers: [
     {

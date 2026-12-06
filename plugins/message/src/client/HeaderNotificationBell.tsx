@@ -246,7 +246,6 @@ export const HeaderNotificationBell: React.FC = () => {
     }, 50);
   }, [executeReconcile]);
 
-  // 1. 订阅平台微内核实时通信主题
   useRealtimeTopic('message:new', triggerReconcile);
   useRealtimeTopic('message:read', triggerReconcile);
   useRealtimeTopic('realtime:ready', triggerReconcile);
@@ -254,7 +253,6 @@ export const HeaderNotificationBell: React.FC = () => {
   useRealtimeTopic('realtime:heartbeat-reconcile', triggerReconcile);
   useRealtimeTopic('realtime:visibility-reconcile', triggerReconcile);
 
-  // 2. 监听前端跨组件本地事件与首屏对账（彻底回收私有 setInterval 轮询）
   useEffect(() => {
     triggerReconcile();
 
@@ -297,7 +295,6 @@ export const HeaderNotificationBell: React.FC = () => {
 
   const handleMarkRead = async (messageId: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    // 乐观移除，模拟 Windows 通知中心单条清除体验
     setUnreadMessages((prev) => prev.filter((m) => m.id !== messageId));
     setUnreadCount((prev) => Math.max(0, prev - 1));
     try {

@@ -38,7 +38,6 @@ export async function runSeed(customPool?: pg.Pool, customDb?: any) {
   const db = customDb || drizzle(pool, { schema });
   console.log('--- 开始 Admin 2.0 基础数据种子注入 (admin2_dev) ---');
 
-  // 1. 创建默认企业租户
   const demoSlug = 'demo';
   let [tenant] = await db
     .select()
@@ -68,7 +67,6 @@ export async function runSeed(customPool?: pg.Pool, customDb?: any) {
     console.log(`[*] 默认租户已存在: ${tenant.name} (${tenant.id})`);
   }
 
-  // 2. 创建超级管理员 (10000000000 / admin12345)
   const superPhone = '10000000000';
   const superPwdHash = await hashPassword('admin12345');
 
@@ -109,7 +107,6 @@ export async function runSeed(customPool?: pg.Pool, customDb?: any) {
       .set({ primaryIdentityId: superIdent.id })
       .where(eq(schema.accounts.id, superAccount.id));
 
-    // 绑定租户成员
     await db.insert(schema.memberships).values({
       id: generateId(ID_PREFIXES.membership),
       accountId: superAccount.id,
@@ -125,7 +122,6 @@ export async function runSeed(customPool?: pg.Pool, customDb?: any) {
     console.log(`[*] 平台超管账号已存在: ${superPhone}`);
   }
 
-  // 幂等确保平台超管全局用户名身份
   const superAccountId = superAccount?.id || superIdent.accountId;
   const [existingAdminUser] = await db
     .select()
@@ -147,7 +143,6 @@ export async function runSeed(customPool?: pg.Pool, customDb?: any) {
     throw new Error(`用户名 'admin' 已被其他账号绑定: ${existingAdminUser.accountId}`);
   }
 
-  // 3. 创建租户管理员 (13800000001 / admin12345)
   const managerPhone = '13800000001';
   let [mgrIdent] = await db
     .select()
@@ -191,7 +186,6 @@ export async function runSeed(customPool?: pg.Pool, customDb?: any) {
     console.log(`[*] 租户管理员账号已存在: ${managerPhone}`);
   }
 
-  // 幂等确保租户管理员全局用户名身份
   const mgrAccountId = mgrAccount?.id || mgrIdent.accountId;
   const [existingMgrUser] = await db
     .select()
@@ -213,7 +207,6 @@ export async function runSeed(customPool?: pg.Pool, customDb?: any) {
     throw new Error(`用户名 'lixiao' 已被其他账号绑定: ${existingMgrUser.accountId}`);
   }
 
-  // 3b. 幂等核验并补建演示租户成员 (lixiao)，解耦账号创建分支，防止中途退出导致成员漏建
   let [mgrMember] = await db
     .select()
     .from(schema.memberships)
@@ -249,7 +242,6 @@ export async function runSeed(customPool?: pg.Pool, customDb?: any) {
     throw new Error(`李肖账号 (${mgrAccountId}) 在演示租户下的用户名不符: ${mgrMember.username}`);
   }
 
-  // 4. 幂等初始化演示租户内置超级管理员角色及权限闭环 (admin / *)
   let [adminRole] = await db
     .select()
     .from(schema.roles)
@@ -279,11 +271,9 @@ export async function runSeed(customPool?: pg.Pool, customDb?: any) {
     });
     console.log(`[+] 初始化租户内置超级管理员角色: admin (*)`);
   } else {
-    // 关键校验：若已有 admin 角色是非系统内置角色，严禁静默复用
     if (!adminRole.isSystem) {
       throw new Error(`演示租户存在同名非系统内置角色 'admin'，安全中止初始化`);
     }
-    // 补齐超管标记与启用状态
     if (!adminRole.isSuperAdmin || adminRole.status !== 'active') {
       await db
         .update(schema.roles)
@@ -291,7 +281,6 @@ export async function runSeed(customPool?: pg.Pool, customDb?: any) {
         .where(eq(schema.roles.id, adminRole.id));
       console.log(`[+] 修复演示租户超级管理员角色属性: isSuperAdmin=true, status=active`);
     }
-    // 核验并补齐通配符权限 '*'
     const [existingWildcard] = await db
       .select()
       .from(schema.rolePermissions)
@@ -309,7 +298,6 @@ export async function runSeed(customPool?: pg.Pool, customDb?: any) {
     }
   }
 
-  // 5. 幂等为租户管理员李肖 (lixiao) 赋予超级管理员角色
   const [existingAssignment] = await db
     .select()
     .from(schema.roleAssignments)
@@ -332,7 +320,6 @@ export async function runSeed(customPool?: pg.Pool, customDb?: any) {
     console.log(`[+] 为租户管理员李肖赋予超级管理员角色 (${mgrMember.id} -> ${adminRole.id})`);
   }
 
-  // 5b. 幂等为平台运营超管成员 (admin) 赋予超级管理员角色
   let [superMember] = await db
     .select()
     .from(schema.memberships)
@@ -377,7 +364,6 @@ export async function runSeed(customPool?: pg.Pool, customDb?: any) {
     console.log(`[+] 为平台超管成员赋予演示租户超级管理员角色 (${superMember.id} -> ${adminRole.id})`);
   }
 
-  // 6. 创建普通成员小王 (13800000002 / user12345)，用于受限与无角色体验验证
   const memberPhone = '13800000002';
   const memberPwdHash = await hashPassword('user12345');
 
@@ -464,7 +450,6 @@ export async function runSeed(customPool?: pg.Pool, customDb?: any) {
     console.log(`[+] 补建演示租户普通员工成员: xiaowang (${wangMember.id})`);
   }
 
-  // 7. 幂等创建对照企业租户 B (acme / 博云霁创新租户) 与租户 B 管理员 (13800000003 / admin12345)
   const acmeSlug = 'acme';
   let [tenantB] = await db
     .select()
@@ -576,7 +561,6 @@ export async function runSeed(customPool?: pg.Pool, customDb?: any) {
     console.log(`[+] 补建租户 B 管理员成员: zhanghua (${bMember.id})`);
   }
 
-  // 为租户 B 初始化内置管理员角色与通配符权限
   let [adminRoleB] = await db
     .select()
     .from(schema.roles)
@@ -628,7 +612,6 @@ export async function runSeed(customPool?: pg.Pool, customDb?: any) {
     console.log(`[+] 为租户 B 管理员赋予超级管理员角色`);
   }
 
-  // 为全部标准测试账号幂等补建邮箱身份
   const seedEmails = [
     { accountId: superAccountId, email: 'admin@platform.local', label: '平台超管' },
     { accountId: mgrAccountId, email: 'lixiao@demo.local', label: '租户管理员' },

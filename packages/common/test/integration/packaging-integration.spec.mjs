@@ -20,7 +20,6 @@ export async function runIntegrationTests() {
   const spiEsmPath = path.join(packageRoot, 'dist/spi/index.js');
   const exceptionsEsmPath = path.join(packageRoot, 'dist/exceptions/index.js');
 
-  // M0-IT-001: CommonJS 环境消费打包产物与真实加载验证
   {
     const spiCjs = require(spiCjsPath);
     const exCjs = require(exceptionsCjsPath);
@@ -36,7 +35,6 @@ export async function runIntegrationTests() {
     console.log('    ✓ M0-IT-001 passed');
   }
 
-  // M0-IT-002: ESM 环境消费打包产物与真实加载验证
   {
     const spiEsm = await import(pathToFileURL(spiEsmPath).href);
     const exEsm = await import(pathToFileURL(exceptionsEsmPath).href);
@@ -49,7 +47,6 @@ export async function runIntegrationTests() {
     console.log('    ✓ M0-IT-002 passed');
   }
 
-  // M0-IT-003: 跨模块格式 (CJS vs ESM) 下 SPI Token 严格恒等性验证
   {
     const tokenCjs = require(spiCjsPath).AUDIT_SINK_SPI;
     const { AUDIT_SINK_SPI: tokenEsm } = await import(pathToFileURL(spiEsmPath).href);
@@ -59,7 +56,6 @@ export async function runIntegrationTests() {
     console.log('    ✓ M0-IT-003 passed');
   }
 
-  // M0-IT-004: 多入口跨 Bundle 打包后业务异常守卫鸭子类型识别验证
   {
     const { StorageNotConfiguredException: SpiStorageEx } = await import(pathToFileURL(spiEsmPath).href);
     const { isBusinessException: ExIsBizEx } = await import(pathToFileURL(exceptionsEsmPath).href);
@@ -72,9 +68,7 @@ export async function runIntegrationTests() {
     console.log('    ✓ M0-IT-004 passed');
   }
 
-  // M0-IT-005: 真实全局异常过滤器端到端处理管道验证 (直接加载宿主 GlobalExceptionFilter 最新源码并使用 HTTP 夹具)
   {
-    // 注册轻量级 TypeScript 源码即时转译器，确保在干净检出 (无 dist) 场景下也能直接加载最新源码测试
     const ts = require('typescript');
     if (!require.extensions['.ts']) {
       require.extensions['.ts'] = function (module, filename) {
@@ -93,7 +87,6 @@ export async function runIntegrationTests() {
       };
     }
 
-    // 自包含标准 Admin 2.0 异常过滤器测试夹具（完全独立，切断对老工程的任何文件依赖）
     class StandardAdminExceptionFilter {
       catch(exception, host) {
         const ctx = host.switchToHttp();

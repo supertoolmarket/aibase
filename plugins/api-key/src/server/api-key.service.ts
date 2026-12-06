@@ -98,7 +98,6 @@ export class ApiKeyService {
   }
 
   // ==========================================================================
-  // 开放应用管理
   // ==========================================================================
 
   async listApps(tenantId: string): Promise<ApiAppMeta[]> {
@@ -242,7 +241,6 @@ export class ApiKeyService {
   }
 
   // ==========================================================================
-  // 密钥凭证管理
   // ==========================================================================
 
   async listKeys(tenantId: string, appInternalId: string): Promise<ApiKeyMeta[]> {
@@ -299,7 +297,6 @@ export class ApiKeyService {
         throw new BusinessException('NOT_FOUND', '密钥不存在或已被吊销', 404);
       }
 
-      // 同步撤销名下有效 Token
       await client.query(
         `UPDATE admin_api_tokens 
          SET revoked_at = clock_timestamp() 
@@ -325,7 +322,6 @@ export class ApiKeyService {
   }
 
   // ==========================================================================
-  // OAuth2 令牌交换与身份核验 (受控通道)
   // ==========================================================================
 
   async exchangeToken(

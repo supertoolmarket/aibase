@@ -1,8 +1,6 @@
 -- ============================================================================
--- @stm/admin-plugin-message 消息通知中心私有表结构及历史归档存储过程
 -- ============================================================================
 
--- 1. 消息通知主表 (活跃在线)
 CREATE TABLE IF NOT EXISTS admin_messages (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL,
@@ -51,7 +49,6 @@ COMMENT ON COLUMN admin_messages.updated_at IS '最后更新时间戳';
 COMMENT ON COLUMN admin_messages.creator IS '创建人标识';
 COMMENT ON COLUMN admin_messages.updater IS '修改人标识';
 
--- 2. 消息收件人映射表 (活跃在线)
 CREATE TABLE IF NOT EXISTS admin_message_recipients (
   message_id TEXT NOT NULL,
   tenant_id TEXT NOT NULL,
@@ -72,7 +69,6 @@ COMMENT ON COLUMN admin_message_recipients.recipient_member_id IS '收件人成�
 COMMENT ON COLUMN admin_message_recipients.read_at IS '用户已读时间戳 (NULL 表示未读)';
 COMMENT ON COLUMN admin_message_recipients.delivered_at IS '消息成功投递时间戳';
 
--- 3. 历史消息归档主表 (冷数据)
 CREATE TABLE IF NOT EXISTS admin_message_archives (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL,
@@ -109,7 +105,6 @@ COMMENT ON COLUMN admin_message_archives.published_at IS '原发布时间';
 COMMENT ON COLUMN admin_message_archives.archived_at IS '搬迁归档时间戳';
 COMMENT ON COLUMN admin_message_archives.created_at IS '原记录创建时间戳';
 
--- 4. 历史消息归档收件人表 (冷数据)
 CREATE TABLE IF NOT EXISTS admin_message_archive_recipients (
   message_id TEXT NOT NULL,
   tenant_id TEXT NOT NULL,
@@ -130,7 +125,6 @@ COMMENT ON COLUMN admin_message_archive_recipients.recipient_member_id IS '收�
 COMMENT ON COLUMN admin_message_archive_recipients.read_at IS '历史已读时间戳';
 COMMENT ON COLUMN admin_message_archive_recipients.delivered_at IS '历史投递时间戳';
 
--- 5. 消息类型配置表
 CREATE TABLE IF NOT EXISTS admin_message_type_configs (
   type VARCHAR(80) NOT NULL,
   tenant_id TEXT NOT NULL,
@@ -165,7 +159,6 @@ COMMENT ON COLUMN admin_message_type_configs.updated_at IS '更新时间戳';
 COMMENT ON COLUMN admin_message_type_configs.creator IS '创建人标识';
 COMMENT ON COLUMN admin_message_type_configs.updater IS '修改人标识';
 
--- 6. 用户消息订阅配置表
 CREATE TABLE IF NOT EXISTS admin_message_user_subscriptions (
   account_id TEXT NOT NULL,
   tenant_id TEXT NOT NULL,
@@ -186,7 +179,6 @@ COMMENT ON COLUMN admin_message_user_subscriptions.channels IS '订阅的通道�
 COMMENT ON COLUMN admin_message_user_subscriptions.created_at IS '创建时间戳';
 COMMENT ON COLUMN admin_message_user_subscriptions.updated_at IS '更新时间戳';
 
--- 7. 索引定义
 CREATE INDEX IF NOT EXISTS idx_msg_tenant_category ON admin_messages (tenant_id, category, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_msg_tenant_created ON admin_messages (tenant_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_msg_rcpt_acct_read ON admin_message_recipients (recipient_account_id, tenant_id, read_at);
@@ -195,7 +187,6 @@ CREATE INDEX IF NOT EXISTS idx_msg_arch_tenant_archived ON admin_message_archive
 CREATE INDEX IF NOT EXISTS idx_msg_arch_rcpt_acct ON admin_message_archive_recipients (recipient_account_id, tenant_id);
 CREATE INDEX IF NOT EXISTS idx_msg_type_cfg_cat ON admin_message_type_configs (tenant_id, category, sort_order);
 
--- 8. 启用行级安全策略 (RLS)
 ALTER TABLE admin_messages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE admin_message_recipients ENABLE ROW LEVEL SECURITY;
 ALTER TABLE admin_message_archives ENABLE ROW LEVEL SECURITY;
@@ -203,7 +194,6 @@ ALTER TABLE admin_message_archive_recipients ENABLE ROW LEVEL SECURITY;
 ALTER TABLE admin_message_type_configs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE admin_message_user_subscriptions ENABLE ROW LEVEL SECURITY;
 
--- 9. 超期历史消息原子平移归档函数 (SECURITY DEFINER, 供调度任务安全跨租户调用)
 CREATE OR REPLACE FUNCTION admin_fn_archive_expired_messages(
   p_retention_days INTEGER DEFAULT 90,
   p_batch_size INTEGER DEFAULT 500
@@ -224,7 +214,6 @@ DECLARE
 BEGIN
   v_cutoff_time := clock_timestamp() - (p_retention_days || ' days')::INTERVAL;
 
-  -- 1. 查找符合超期条件的候选消息 ID (超期或早于保留天数)
   CREATE TEMP TABLE tmp_expired_msgs ON COMMIT DROP AS
   SELECT id, tenant_id, category, type, title, title_i18n, content, content_params, link, priority, sender_member_id, sender_account_id, publish_at, created_at
   FROM admin_messages
@@ -232,7 +221,6 @@ BEGIN
      OR (created_at < v_cutoff_time)
   LIMIT p_batch_size;
 
-  -- 2. 批量搬迁至归档主表
   INSERT INTO admin_message_archives (id, tenant_id, category, type, title, title_i18n, content, content_params, link, priority, sender_member_id, sender_account_id, published_at, archived_at, created_at)
   SELECT id, tenant_id, category, type, title, title_i18n, content, content_params, link, priority, sender_member_id, sender_account_id, publish_at, clock_timestamp(), created_at
   FROM tmp_expired_msgs
@@ -240,7 +228,6 @@ BEGIN
 
   GET DIAGNOSTICS v_archived_msg = ROW_COUNT;
 
-  -- 3. 批量搬迁至归档收件人表
   INSERT INTO admin_message_archive_recipients (message_id, tenant_id, recipient_account_id, recipient_member_id, read_at, delivered_at)
   SELECT r.message_id, r.tenant_id, r.recipient_account_id, r.recipient_member_id, r.read_at, r.delivered_at
   FROM admin_message_recipients r
@@ -249,7 +236,6 @@ BEGIN
 
   GET DIAGNOSTICS v_archived_rcpt = ROW_COUNT;
 
-  -- 4. 从活跃表中物理移除已归档消息（级联删除 admin_message_recipients）
   DELETE FROM admin_messages
   WHERE id IN (SELECT id FROM tmp_expired_msgs);
 

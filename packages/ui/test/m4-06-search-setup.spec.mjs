@@ -72,8 +72,8 @@ describe('M4-06 GlobalSearchCommand 菜单检索与 RegisterPage 校验', () => 
 
     assert.equal(codes.includes('workbench'), true);
     assert.equal(codes.includes('system_members'), true);
-    assert.equal(codes.includes('system_roles'), false); // 无权限
-    assert.equal(codes.includes('system_sessions'), false); // 被租户布局隐藏
+    assert.equal(codes.includes('system_roles'), false);
+    assert.equal(codes.includes('system_sessions'), false);
     assert.equal(codes.includes('platform_tenants'), false); // platformOnly
   });
 

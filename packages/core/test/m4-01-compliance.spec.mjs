@@ -307,7 +307,6 @@ describe('resolveAdvancedSecurity（sudo 提权审批门控）', () => {
   });
 });
 
-// ── 7. 审查修复项回归验证 ──
 describe('M4-01 安全与事务边界回归验证', () => {
   it('PlatformSettingsController.update：多租户非平台运营拒绝 & 全关登录方式拒绝', async () => {
     setDeploymentModeCache('multiTenant');

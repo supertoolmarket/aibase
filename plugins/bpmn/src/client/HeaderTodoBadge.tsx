@@ -32,7 +32,6 @@ export function HeaderTodoBadge({ initialCount = 0, sseClient }: HeaderTodoBadge
       const data = await res.json();
       const count = typeof data?.todoCount === 'number' ? data.todoCount : (data?.data?.todoCount ?? 0);
 
-      // 请求代数与作用域核查：仅当为最新请求且处于当前作用域时才更新状态
       if (currentGen === reqGenRef.current && currentScope === scopeIdRef.current) {
         setTodoCount(count);
       }
@@ -45,7 +44,6 @@ export function HeaderTodoBadge({ initialCount = 0, sseClient }: HeaderTodoBadge
     void fetchCount();
   }, [fetchCount]);
 
-  // 1. 订阅微内核实时总线事件（彻底废除私设 60s 轮询）
   useRealtimeTopic('bpm:todo:update', triggerReconcile);
   useRealtimeTopic('realtime:ready', triggerReconcile);
   useRealtimeTopic('realtime:resync', triggerReconcile);
@@ -55,7 +53,6 @@ export function HeaderTodoBadge({ initialCount = 0, sseClient }: HeaderTodoBadge
   React.useEffect(() => {
     void fetchCount();
 
-    // 外部注入 sseClient 监听
     let unsubSse: (() => void) | undefined;
     if (sseClient) {
       const unsub1 = sseClient.subscribe('bpm:todo:update', triggerReconcile);
@@ -66,7 +63,6 @@ export function HeaderTodoBadge({ initialCount = 0, sseClient }: HeaderTodoBadge
       };
     }
 
-    // 2. 窗口激活对账
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         void fetchCount();
@@ -74,7 +70,6 @@ export function HeaderTodoBadge({ initialCount = 0, sseClient }: HeaderTodoBadge
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
 
-    // 3. 监听租户切换与登出事件，重置作用域
     const onScopeChange = () => {
       scopeIdRef.current++;
       setTodoCount(0);

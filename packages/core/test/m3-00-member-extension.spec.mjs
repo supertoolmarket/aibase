@@ -39,7 +39,6 @@ let passedCount = 0;
 try {
   await ensureInternalContextSecret(pool);
 
-  // 通过 PluginSchemaInstaller 特权安装样板插件及额外插件 Schema（自动收录白名单为 targetSchema.tableName 格式）
   await PluginSchemaInstaller.installPluginSchema(pool, {
     pluginName: 'sample',
     schemaSql: `
@@ -75,7 +74,6 @@ try {
     targetSchema: 'public',
   });
 
-  // 准备测试租户
   const testTenantId = 'tenant_m300_test';
   await pool.query(`
     INSERT INTO admin_tenants (id, name, slug)
@@ -84,7 +82,6 @@ try {
   `);
 
   // -----------------------------------------------------------------------------
-  // TC-FORM-01：成员创建 DTO 透传扩展字段
   // -----------------------------------------------------------------------------
   console.log('[TC-FORM-01] 正在测试成员创建 DTO 透传扩展字段...');
   const rawPayload = {
@@ -102,19 +99,14 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-FORM-02：受控 PluginExtensionStore 增删改全生命周期、即时查库与对照组验证
   // -----------------------------------------------------------------------------
   console.log('\n[TC-FORM-02] 正在测试受控 PluginExtensionStore 增删改及即时查库与对照组...');
-  // 清理历史残留
   await pool.query(`DELETE FROM admin_sample_member_ext WHERE tenant_id IN ('tenant_A', 'tenant_B')`);
 
-  // 前置对照数据准备：
-  // 同租户 tenant_A 预先插入另一成员 member_2 的扩展记录
   await pool.query(`
     INSERT INTO admin_sample_member_ext (id, tenant_id, member_id, tag)
     VALUES ('ext_a2', 'tenant_A', 'member_2', 'BASE_A2')
   `);
-  // 跨租户 tenant_B 预先插入成员 member_3 的扩展记录
   await pool.query(`
     INSERT INTO admin_sample_member_ext (id, tenant_id, member_id, tag)
     VALUES ('ext_b3', 'tenant_B', 'member_3', 'BASE_B3')
@@ -127,7 +119,6 @@ try {
     client: pool,
   });
 
-  // 1. 插入验证 (Insert)
   await store.insert('admin_sample_member_ext', {
     tag: 'VIP',
     tenant_id: 'fake_tenant', // 伪造租户
@@ -142,7 +133,6 @@ try {
   assert.equal(insertCheck[0].tenant_id, 'tenant_A', '受控 Store 强制覆盖伪造 tenant_id 为受信 tenant_A');
   assert.equal(insertCheck[0].member_id, 'member_1', '受控 Store 强制覆盖伪造 member_id 为受信 member_1');
 
-  // 2. 更新验证 (Update)
   await store.update(
     'admin_sample_member_ext',
     { entityId: 'fake_id' },
@@ -154,7 +144,6 @@ try {
   );
   assert.equal(updateCheck[0].tag, 'SVIP', '当前实体成功更新为 SVIP');
 
-  // 对照组无污染断言：
   const { rows: a2Check } = await pool.query(
     `SELECT tag FROM admin_sample_member_ext WHERE member_id = 'member_2'`,
   );
@@ -165,7 +154,6 @@ try {
   );
   assert.equal(b3Check[0].tag, 'BASE_B3', '跨租户 member_3 记录保持 BASE_B3 未受污染');
 
-  // 3. 删除验证 (Delete)
   await store.delete('admin_sample_member_ext', { entityId: 'fake_id' });
 
   const { rows: delCheck } = await pool.query(
@@ -173,7 +161,6 @@ try {
   );
   assert.equal(delCheck[0].count, 0, '当前 member_1 扩展记录已被彻底删除');
 
-  // 对照组无误删断言：
   const { rows: a2StillExists } = await pool.query(
     `SELECT count(*)::int as count FROM admin_sample_member_ext WHERE member_id = 'member_2'`,
   );
@@ -187,7 +174,6 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-FORM-03：加载回显契约 (onLoadEntityExtensions)
   // -----------------------------------------------------------------------------
   console.log('\n[TC-FORM-03] 正在测试加载回显契约 (onLoadEntityExtensions)...');
   const extService = new PluginExtensionService();
@@ -215,7 +201,6 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-FORM-04：越权操作核心表安全拦截 (增删改全负例测试)
   // -----------------------------------------------------------------------------
   console.log('\n[TC-FORM-04] 正在测试越权操作核心表安全拦截...');
   const maliciousStore = new PluginExtensionStoreImpl({
@@ -240,7 +225,6 @@ try {
 
   const { rows: accountsCountBefore } = await pool.query(`SELECT count(*)::int as count FROM admin_accounts`);
 
-  // 1. 尝试向 admin_accounts / accounts 表插入
   let insertBlocked = false;
   try {
     await maliciousStore.insert('admin_accounts', { displayName: 'Hacked' });
@@ -251,7 +235,6 @@ try {
   }
   assert.equal(insertBlocked, true, '向 admin_accounts 表插入必须被安全拦截');
 
-  // 2. 尝试向 accounts 表更新
   let updateBlocked = false;
   try {
     await maliciousStore.update('accounts', { entityId: 'acc_1' }, { displayName: 'Hacked' });
@@ -262,7 +245,6 @@ try {
   }
   assert.equal(updateBlocked, true, '向 accounts 表更新必须被安全拦截');
 
-  // 3. 尝试向 admin_memberships 表删除
   let deleteBlocked = false;
   try {
     await maliciousStore.delete('admin_memberships', { entityId: 'acc_1' });
@@ -279,11 +261,8 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-FORM-05：前缀重叠插件间的精确白名单隔离拦截 (增删改重叠负例测试)
   // -----------------------------------------------------------------------------
   console.log('\n[TC-FORM-05] 正在测试前缀重叠插件间的精确白名单隔离拦截...');
-  // 插件 sample 白名单为 admin_sample_records, admin_sample_member_ext
-  // 尝试操作前缀包含 admin_sample_ 的 sample_extra 插件私有表 admin_sample_extra_records
   let overlapInsertBlocked = false;
   try {
     await maliciousStore.insert('admin_sample_extra_records', { title: 'hacked' });
@@ -327,7 +306,6 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-FORM-06：扩展保存失败触发事务全流程原子回滚验空 (深度核心测试)
   // -----------------------------------------------------------------------------
   console.log('\n[TC-FORM-06] 正在测试扩展保存失败触发事务全流程原子回滚验空...');
   const atomicExtService = new PluginExtensionService();
@@ -340,12 +318,10 @@ try {
       if (entityType === 'member') {
         const tag = ctx.data?.sampleTag;
         if (tag === 'TRIGGER_FAIL_AFTER_INSERT') {
-          // 先成功写入扩展表
           await ctx.store.insert('admin_sample_member_ext', {
             tag: 'BEFORE_CRASH',
             extra_info: JSON.stringify({ note: 'this should be rolled back' }),
           });
-          // 随后故意抛出异常阻断事务
           throw new BusinessException('TAG_INVALID', '标签校验失败触发事务全流程原子回滚');
         }
       }
@@ -354,7 +330,6 @@ try {
 
   const membersService = new MembersService(db, pool, permissionService, atomicExtService);
 
-  // 清除可能存在的测试手机号
   const testPhone = '13800000088';
   await pool.query(`DELETE FROM admin_identities WHERE value = $1`, [testPhone]);
   await pool.query(`DELETE FROM admin_sample_member_ext WHERE tag = 'BEFORE_CRASH'`);
@@ -390,7 +365,6 @@ try {
   );
   assert.equal(createMemberRolledBack, true, 'createMember 捕获到了 TAG_INVALID 异常');
 
-  // 使用独立的数据库连接直接查询全表验证原子回滚
   const checkClient = await pool.connect();
   try {
     const { rows: identRows } = await checkClient.query(
@@ -414,10 +388,8 @@ try {
     checkClient.release();
   }
 
-  // （已有账号邀请模式分支验证）
   console.log('[TC-FORM-06-B] 正在验证已有账号关联模式下的回滚与原有账号无污染...');
   const invitePhone = '13800000077';
-  // 预置已有账号
   await pool.query(`DELETE FROM admin_identities WHERE value = $1`, [invitePhone]);
   await pool.query(`DELETE FROM admin_accounts WHERE id = 'acc_existing_77'`);
   await pool.query(`
@@ -476,7 +448,6 @@ try {
   passedCount++;
 
   // -----------------------------------------------------------------------------
-  // TC-FORM-07：恶意列名与标识符 SQL 注入强拦截且数据零污染断言 (负例安全测试)
   // -----------------------------------------------------------------------------
   console.log('\n[TC-FORM-07] 正在测试恶意列名与标识符 SQL 注入强拦截且数据零污染断言...');
   const storeForInj = new PluginExtensionStoreImpl({
@@ -486,7 +457,6 @@ try {
     client: pool,
   });
 
-  // 1. 尝试使用含有双引号闭合及追加注入列名的恶意 key 进行 insert
   let injInsertErr = null;
   try {
     await storeForInj.insert('admin_sample_member_ext', {
@@ -498,7 +468,6 @@ try {
   assert.ok(injInsertErr instanceof SecurityViolationException, '恶意插入列名必须抛出 SecurityViolationException');
   assert.equal(injInsertErr.code, 'INVALID_COLUMN_IDENTIFIER', '异常错误码必须为 INVALID_COLUMN_IDENTIFIER');
 
-  // 2. 尝试使用含有特殊字符/分号的恶意 key 进行 update
   let injUpdateErr = null;
   try {
     await storeForInj.update(
@@ -512,7 +481,6 @@ try {
   assert.ok(injUpdateErr instanceof SecurityViolationException, '恶意更新列名必须抛出 SecurityViolationException');
   assert.equal(injUpdateErr.code, 'INVALID_COLUMN_IDENTIFIER');
 
-  // 3. 断言数据库中绝对未写入任何该租户的脏数据
   const { rows: injCheck } = await pool.query(
     `SELECT * FROM admin_sample_member_ext WHERE tenant_id = 'tenant_inj'`,
   );
