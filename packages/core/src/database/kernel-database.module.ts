@@ -13,7 +13,9 @@ import { ensureInternalContextSecret } from './internal-security-context.js';
         const user = process.env.DB_ADMIN_USER;
         const password = process.env.DB_ADMIN_PASSWORD;
         if (!user || !password) {
-          throw new Error('[KernelDatabaseModule] 缺少必须的数据库凭据 (DB_ADMIN_USER / DB_ADMIN_PASSWORD)');
+          throw new Error(
+            '[KernelDatabaseModule] Missing required database credentials (DB_ADMIN_USER / DB_ADMIN_PASSWORD)',
+          );
         }
         return new pg.Pool({
           host: process.env.DB_HOST || 'localhost',
