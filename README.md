@@ -1,6 +1,6 @@
 # AIBase
 
-**Built so you can build.** ｜ **为你筑底，助你成事。**
+**Built so you can build.**
 
 AIBase is a modular, multi-tenant enterprise admin microkernel and plugin ecosystem built with **NestJS**, **React**, **PostgreSQL (RLS)**, **BPMN 2.0**, and **AI Agent** capabilities.
 
