@@ -1,0 +1,42 @@
+{
+  "error": {
+    "auth_required": "Please login first",
+    "auth_token_expired": "Login expired, please login again",
+    "auth_token_invalid": "Invalid credentials",
+    "auth_credentials_invalid": "Invalid username or password",
+    "auth_register_disabled": "Self-registration is currently disabled. Contact your administrator to create an account.",
+    "mfa_code_invalid": "Invalid or expired verification code",
+    "password_reset_required": "Initial password must be changed upon first login",
+    "too_many_requests": "Too many requests or failed attempts, please try again later",
+    "unauthorized": "Unauthorized or invalid credentials",
+    "forbidden": "Forbidden or account disabled",
+    "bad_request": "Invalid request parameters",
+    "perm_denied": "Access denied",
+    "perm_insufficient_role": "Insufficient role permissions",
+    "perm_tenant_mismatch": "Please select a tenant first",
+    "perm_rls_denied": "Access to {{resourceType}} denied",
+    "perm_sudo_required": "Platform operator must elevate (sudo) first",
+    "resource_not_found": "{{resourceType}} {{id}} not found",
+    "tenant_not_found": "Tenant not found",
+    "user_not_found": "Account not found",
+    "validation_error": "Validation failed",
+    "invalid_input": "Invalid input",
+    "invalid_state": "Invalid state",
+    "resource_already_exists": "Resource already exists",
+    "concurrent_modification": "Resource was modified by others, please refresh and try again",
+    "rate_limited": "Too many requests, please try again later",
+    "internal_server_error": "Internal server error",
+    "service_unavailable": "Service temporarily unavailable",
+    "db_error": "Database error",
+    "perm": {
+      "denied": "Access denied",
+      "tenant_required": "Please select a tenant first",
+      "rls_denied": "Access to {{resourceType}} denied",
+      "sudo_required": "Platform operator must elevate (sudo) first",
+      "platform_operator_only": "Platform operators only"
+    },
+    "resource": {
+      "not_found": "{{resourceType}} {{id}} not found"
+    }
+  }
+}

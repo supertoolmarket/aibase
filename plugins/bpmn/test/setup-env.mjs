@@ -1,0 +1,28 @@
+/**
+ * setup-env.mjs — 注册 Happy-DOM 全局对象与 Web API
+ * 确保 React 19 与组件在 Node.js 测试环境中具备真实 DOM 环境
+ */
+
+import { GlobalWindow } from 'happy-dom';
+
+const window = new GlobalWindow({ url: 'http://localhost:8088' });
+globalThis.window = window;
+globalThis.document = window.document;
+globalThis.localStorage = window.localStorage;
+globalThis.localStorage.setItem('lang', 'zh');
+globalThis.Event = window.Event;
+globalThis.CustomEvent = window.CustomEvent;
+globalThis.MouseEvent = window.MouseEvent;
+globalThis.KeyboardEvent = window.KeyboardEvent;
+globalThis.Node = window.Node;
+globalThis.NodeFilter = window.NodeFilter;
+globalThis.HTMLInputElement = window.HTMLInputElement;
+globalThis.HTMLElement = window.HTMLElement;
+globalThis.customElements = window.customElements;
+globalThis.getComputedStyle = window.getComputedStyle.bind(window);
+globalThis.MutationObserver = window.MutationObserver;
+globalThis.requestAnimationFrame = (cb) => setTimeout(cb, 0);
+globalThis.cancelAnimationFrame = (id) => clearTimeout(id);
+process.env.NODE_ENV = 'test';
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+

@@ -1,0 +1,53 @@
+{
+  "name": "@stm/admin-plugin-dict",
+  "version": "0.1.0",
+  "description": "Admin 2.0 系统数据字典插件（支持多租户双层确定性回退、受控共享通道、单默认项原子维护与精准失效网格）",
+  "type": "module",
+  "main": "dist/index.js",
+  "module": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client/index.d.ts",
+      "import": "./dist/client/index.js",
+      "default": "./dist/client/index.js"
+    }
+  },
+  "admin": {
+    "dashboard": "./dist/client/index.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test:m302": "node test/m3-02-dict.spec.mjs"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.0.0",
+    "@nestjs/core": "^11.0.0",
+    "@stm/admin-common": "workspace:*",
+    "@stm/admin-core": "workspace:*",
+    "@stm/admin-ui": "workspace:*",
+    "drizzle-orm": "^0.39.0",
+    "lucide-react": "^1.16.0",
+    "pg": "^8.13.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-i18next": "^17.0.11",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.1"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.0.0",
+    "@types/pg": "^8.11.10",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "happy-dom": "^21.0.4",
+    "typescript": "^5.7.0"
+  },
+  "license": "Apache-2.0"
+}

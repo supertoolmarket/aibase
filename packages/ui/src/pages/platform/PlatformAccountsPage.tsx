@@ -1,0 +1,607 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
+import {
+  Users,
+  Search,
+  Trash2,
+  RotateCcw,
+  ShieldCheck,
+  ShieldAlert,
+  Shield,
+  Building2,
+  Mail,
+  Phone,
+  User,
+  RefreshCw,
+  X,
+  AlertTriangle,
+} from 'lucide-react';
+import { apiGet, apiDelete, apiPost } from '../../http/client.js';
+import { Button } from '../../components/ui/button.js';
+import { Badge } from '../../components/ui/badge.js';
+import { Input } from '../../components/ui/input.js';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../../components/ui/card.js';
+import { Avatar, AvatarFallback, AvatarImage } from '../../components/ui/avatar.js';
+import { Skeleton } from '../../components/ui/skeleton.js';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../../components/ui/table.js';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '../../components/ui/dialog.js';
+import { Alert, AlertDescription } from '../../components/ui/alert.js';
+import { ModalAlert } from '../../components/common/ModalAlert.js';
+
+export interface AccountTenantInfo {
+  id: string;
+  name: string;
+  isSystem: boolean;
+}
+
+export interface ManagedAccountRow {
+  id: string;
+  displayName: string | null;
+  avatar: string | null;
+  primaryIdentifier: string | null;
+  identityType: string | null;
+  status: string;
+  isPlatformOperator: boolean;
+  mfaEnabled: boolean;
+  createdAt: string;
+  updatedAt?: string;
+  deletedAt: string | null;
+  tenants?: AccountTenantInfo[];
+}
+
+export function formatDate(isoStr?: string | null) {
+  if (!isoStr) return '—';
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return isoStr;
+  const YYYY = d.getFullYear();
+  const MM = String(d.getMonth() + 1).padStart(2, '0');
+  const DD = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  const ss = String(d.getSeconds()).padStart(2, '0');
+  return `${YYYY}-${MM}-${DD} ${hh}:${mm}:${ss}`;
+}
+
+export function PlatformAccountsPage() {
+  const { t } = useTranslation();
+  const [allAccounts, setAllAccounts] = useState<ManagedAccountRow[]>([]);
+  const [accountsLoading, setAccountsLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'deleted'>('all');
+  const [operatorOnly, setOperatorOnly] = useState(false);
+
+  type ConfirmState =
+    | { kind: 'soft'; row: ManagedAccountRow }
+    | { kind: 'purge'; row: ManagedAccountRow; warnTenants?: string };
+  const [confirmAction, setConfirmAction] = useState<ConfirmState | null>(null);
+  const [dialogError, setDialogError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const openSoftDelete = (r: ManagedAccountRow) => {
+    setDialogError(null);
+    setConfirmAction({ kind: 'soft', row: r });
+  };
+  const openPurge = (r: ManagedAccountRow) => {
+    setDialogError(null);
+    setConfirmAction({ kind: 'purge', row: r });
+  };
+
+  const loadAllAccounts = useCallback(async () => {
+    setAccountsLoading(true);
+    try {
+      const r = await apiGet<ManagedAccountRow[]>('/platform-settings/accounts?includeDeleted=true');
+      setAllAccounts(Array.isArray(r) ? r : []);
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setAccountsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadAllAccounts();
+  }, [loadAllAccounts]);
+
+  async function execSoftDelete() {
+    const row = confirmAction!.row;
+    setBusy(true);
+    setDialogError(null);
+    try {
+      await apiDelete(`/platform-settings/accounts/${row.id}`);
+      toast.success(t('ui:platform.accountDeleted', '账号已软删除并吊销所有会话'));
+      setConfirmAction(null);
+      await loadAllAccounts();
+    } catch (e) {
+      setDialogError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function execPurge() {
+    const action = confirmAction as { kind: 'purge'; row: ManagedAccountRow; warnTenants?: string };
+    const row = action.row;
+    setBusy(true);
+    setDialogError(null);
+    try {
+      await apiDelete(
+        `/platform-settings/accounts/${row.id}/purge${action.warnTenants ? '?confirm=true' : ''}`,
+      );
+      toast.success(t('ui:platform.accountPurged', '账号已永久物理清除'));
+      setConfirmAction(null);
+      await loadAllAccounts();
+    } catch (e) {
+      const err = e as {
+        status?: number;
+        response?: { status?: number; data?: { extra?: { warnings?: Array<{ tenantName?: string; nickname?: string | null }> } } };
+        extra?: { warnings?: Array<{ tenantName?: string; nickname?: string | null }> };
+        message?: string;
+      };
+      const status = err.status;
+      const warnings = err.extra?.warnings;
+      if (status === 409 && warnings?.length && !action.warnTenants) {
+        const tenants = warnings
+          .map((w) => (w.nickname ? `${w.tenantName}（${w.nickname}）` : w.tenantName))
+          .join('、');
+        setConfirmAction({ kind: 'purge', row, warnTenants: tenants });
+      } else {
+        setDialogError((e as Error).message);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function restoreAccount(id: string) {
+    try {
+      await apiPost(`/platform-settings/accounts/${id}/restore`);
+      toast.success(t('ui:platform.accountRestored', '账号已恢复'));
+      await loadAllAccounts();
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  }
+
+  const stats = useMemo(() => {
+    const total = allAccounts.length;
+    const active = allAccounts.filter((a) => !a.deletedAt).length;
+    const deleted = allAccounts.filter((a) => a.deletedAt).length;
+    const operators = allAccounts.filter((a) => a.isPlatformOperator).length;
+    return { total, active, deleted, operators };
+  }, [allAccounts]);
+
+  const filteredAccounts = useMemo(() => {
+    return allAccounts.filter((a) => {
+      if (statusFilter === 'active' && a.deletedAt) return false;
+      if (statusFilter === 'deleted' && !a.deletedAt) return false;
+      if (operatorOnly && !a.isPlatformOperator) return false;
+      if (search.trim()) {
+        const q = search.trim().toLowerCase();
+        const matchName = (a.displayName ?? '').toLowerCase().includes(q);
+        const matchId = a.id.toLowerCase().includes(q);
+        const matchIdent = (a.primaryIdentifier ?? '').toLowerCase().includes(q);
+        const matchTenants = (a.tenants ?? []).some((ti) => ti.name.toLowerCase().includes(q));
+        if (!matchName && !matchId && !matchIdent && !matchTenants) return false;
+      }
+      return true;
+    });
+  }, [allAccounts, statusFilter, operatorOnly, search]);
+
+  return (
+    <div className="flex flex-1 flex-col gap-5 p-4 md:p-6 overflow-auto max-w-7xl mx-auto w-full" data-testid="platform-accounts-page">
+      {/* 4 维统计卡片 */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <Card
+          className={`cursor-pointer transition-all border ${
+            statusFilter === 'all' && !operatorOnly ? 'ring-2 ring-primary/40 shadow-xs' : 'opacity-85 hover:opacity-100'
+          }`}
+          onClick={() => {
+            setStatusFilter('all');
+            setOperatorOnly(false);
+          }}
+        >
+          <CardContent className="p-4 flex items-center justify-between">
+            <div>
+              <p className="text-xs text-muted-foreground">{t('ui:platform.allAccounts', '全部账号')}</p>
+              <p className="text-2xl font-bold font-mono tracking-tight mt-1">{stats.total}</p>
+            </div>
+            <div className="size-9 rounded-lg bg-primary/10 flex items-center justify-center text-primary">
+              <Users className="size-5" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card
+          className={`cursor-pointer transition-all border ${
+            statusFilter === 'active' && !operatorOnly ? 'ring-2 ring-emerald-500/50 shadow-xs' : 'opacity-85 hover:opacity-100'
+          }`}
+          onClick={() => {
+            setStatusFilter('active');
+            setOperatorOnly(false);
+          }}
+        >
+          <CardContent className="p-4 flex items-center justify-between">
+            <div>
+              <p className="text-xs text-muted-foreground">{t('ui:platform.statusActive', '正常启用')}</p>
+              <p className="text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400 tracking-tight mt-1">
+                {stats.active}
+              </p>
+            </div>
+            <div className="size-9 rounded-lg bg-emerald-500/10 flex items-center justify-center text-emerald-600">
+              <ShieldCheck className="size-5" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card
+          className={`cursor-pointer transition-all border ${
+            statusFilter === 'deleted' ? 'ring-2 ring-destructive/50 shadow-xs' : 'opacity-85 hover:opacity-100'
+          }`}
+          onClick={() => {
+            setStatusFilter('deleted');
+            setOperatorOnly(false);
+          }}
+        >
+          <CardContent className="p-4 flex items-center justify-between">
+            <div>
+              <p className="text-xs text-muted-foreground">{t('ui:platform.accountDeletedBadge', '已软删')}</p>
+              <p className="text-2xl font-bold font-mono text-destructive tracking-tight mt-1">
+                {stats.deleted}
+              </p>
+            </div>
+            <div className="size-9 rounded-lg bg-destructive/10 flex items-center justify-center text-destructive">
+              <Trash2 className="size-5" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card
+          className={`cursor-pointer transition-all border ${
+            operatorOnly ? 'ring-2 ring-indigo-500/50 shadow-xs' : 'opacity-85 hover:opacity-100'
+          }`}
+          onClick={() => setOperatorOnly((prev) => !prev)}
+        >
+          <CardContent className="p-4 flex items-center justify-between">
+            <div>
+              <p className="text-xs text-muted-foreground">{t('ui:platform.operatorBadge', '平台运营')}</p>
+              <p className="text-2xl font-bold font-mono text-indigo-600 dark:text-indigo-400 tracking-tight mt-1">
+                {stats.operators}
+              </p>
+            </div>
+            <div className="size-9 rounded-lg bg-indigo-500/10 flex items-center justify-center text-indigo-600">
+              <Shield className="size-5" />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* 主表格卡片 */}
+      <Card className="rounded-xl border bg-card shadow-xs">
+        <CardHeader className="pb-3 border-b">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <CardTitle className="text-base font-semibold flex items-center gap-2">
+                <Users className="size-4 text-primary" />
+                {t('ui:platform.accountMgmtTitle', '全局账号治理')}
+              </CardTitle>
+              <CardDescription className="text-xs text-muted-foreground mt-0.5">
+                {t('ui:platform.accountMgmtDesc', '跨租户检索平台自然人账号，支持软删除（即时吊销会话）、恢复与彻底物理清除')}
+              </CardDescription>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 gap-1 text-xs self-end sm:self-auto"
+              onClick={() => void loadAllAccounts()}
+              disabled={accountsLoading}
+            >
+              <RefreshCw className={`size-3.5 ${accountsLoading ? 'animate-spin' : ''}`} />
+              <span>{t('common:refresh', '刷新')}</span>
+            </Button>
+          </div>
+        </CardHeader>
+
+        <CardContent className="p-4 sm:p-6 pt-4 space-y-4">
+          <div className="flex flex-col sm:flex-row gap-2.5 justify-between">
+            <div className="flex flex-1 flex-wrap items-center gap-2">
+              <div className="relative flex-1 min-w-[220px] max-w-sm">
+                <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
+                <Input
+                  placeholder={t('ui:platform.searchAccountsPlaceholder', '搜索姓名、手机号/邮箱、租户名...')}
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="pl-8 pr-7 text-sm h-9"
+                />
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => setSearch('')}
+                    className="absolute right-2.5 top-2.5 text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="size-4" />
+                  </button>
+                )}
+              </div>
+
+              <select
+                className="rounded-md border border-input bg-background px-3 py-1.5 text-sm h-9 shadow-xs"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as 'all' | 'active' | 'deleted')}
+              >
+                <option value="all">{t('ui:platform.allStatus', '全部状态')}</option>
+                <option value="active">{t('ui:platform.statusActive', '正常')}</option>
+                <option value="deleted">{t('ui:platform.statusDeleted', '已软删')}</option>
+              </select>
+
+              <Button
+                variant={operatorOnly ? 'secondary' : 'outline'}
+                size="sm"
+                className={`h-9 text-xs gap-1.5 ${
+                  operatorOnly ? 'border-indigo-500/40 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-medium' : ''
+                }`}
+                onClick={() => setOperatorOnly(!operatorOnly)}
+              >
+                <Shield className="size-3.5" />
+                {t('ui:platform.onlyOperators', '仅看平台运营')}
+              </Button>
+            </div>
+            <div className="text-xs text-muted-foreground self-center">
+              共 {filteredAccounts.length} 个账号
+            </div>
+          </div>
+
+          {accountsLoading ? (
+            <div className="space-y-3">
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-12 w-full" />
+              <Skeleton className="h-12 w-full" />
+            </div>
+          ) : filteredAccounts.length === 0 ? (
+            <div className="py-12 text-center text-sm text-muted-foreground">
+              {t('common:empty', '暂无匹配账号')}
+            </div>
+          ) : (
+            <div className="rounded-lg border overflow-hidden">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t('ui:platform.accountCol.account', '账号')}</TableHead>
+                    <TableHead>{t('ui:platform.accountCol.identifier', '主登录标识')}</TableHead>
+                    <TableHead>{t('ui:platform.accountCol.tenants', '归属租户')}</TableHead>
+                    <TableHead>{t('ui:platform.accountCol.mfa', '两步验证')}</TableHead>
+                    <TableHead>{t('ui:platform.accountCol.status', '状态')}</TableHead>
+                    <TableHead>{t('ui:platform.accountCol.createdAt', '创建时间')}</TableHead>
+                    <TableHead className="text-right">{t('ui:platform.accountCol.action', '操作')}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredAccounts.map((r) => {
+                    const fallback = (r.displayName?.trim() || r.primaryIdentifier || r.id).slice(0, 1).toUpperCase();
+                    const isPhone = r.identityType === 'phone' || /^\+?\d{8,15}$/.test(r.primaryIdentifier ?? '');
+                    const isEmail = r.identityType === 'email' || (r.primaryIdentifier ?? '').includes('@');
+                    return (
+                      <TableRow key={r.id} data-testid={`account-row-${r.id}`}>
+                        <TableCell>
+                          <div className="flex items-center gap-2.5">
+                            <Avatar className="size-8 border shrink-0">
+                              {r.avatar && <AvatarImage src={r.avatar} alt={r.displayName ?? r.id} />}
+                              <AvatarFallback className="text-xs bg-primary/10 text-primary font-medium">
+                                {fallback}
+                              </AvatarFallback>
+                            </Avatar>
+                            <div className="flex flex-col min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-medium text-sm truncate">
+                                  {r.displayName || t('ui:platform.unnamed', '未命名')}
+                                </span>
+                                {r.isPlatformOperator && (
+                                  <Badge
+                                    variant="secondary"
+                                    className="text-[10px] px-1.5 py-0 h-4 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20"
+                                  >
+                                    <Shield className="size-2.5 mr-0.5" />
+                                    {t('ui:platform.operatorBadge', '运营')}
+                                  </Badge>
+                                )}
+                              </div>
+                              <span className="text-[11px] font-mono text-muted-foreground truncate">{r.id}</span>
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          {!r.primaryIdentifier ? (
+                            <span className="text-xs text-muted-foreground">—</span>
+                          ) : (
+                            <div className="flex items-center gap-1.5 text-xs font-mono">
+                              {isPhone ? (
+                                <Phone className="size-3.5 text-primary/70 shrink-0" />
+                              ) : isEmail ? (
+                                <Mail className="size-3.5 text-primary/70 shrink-0" />
+                              ) : (
+                                <User className="size-3.5 text-primary/70 shrink-0" />
+                              )}
+                              <span>{r.primaryIdentifier}</span>
+                            </div>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          {!r.tenants?.length ? (
+                            <span className="text-xs text-muted-foreground">{t('ui:platform.noTenants', '无')}</span>
+                          ) : (
+                            <div className="flex flex-wrap gap-1">
+                              {r.tenants.map((tItem) => (
+                                <Badge
+                                  key={tItem.id}
+                                  variant="outline"
+                                  className={`text-xs px-1.5 py-0 h-5 ${
+                                    tItem.isSystem
+                                      ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30'
+                                      : 'bg-muted/50'
+                                  }`}
+                                >
+                                  <Building2 className="size-3 mr-1 opacity-60" />
+                                  {tItem.name}
+                                </Badge>
+                              ))}
+                            </div>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          {r.mfaEnabled ? (
+                            <Badge
+                              variant="outline"
+                              className="text-xs font-normal border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 gap-1"
+                            >
+                              <ShieldCheck className="size-3" />
+                              {t('ui:platform.mfaEnabled', '已开启')}
+                            </Badge>
+                          ) : (
+                            <Badge variant="outline" className="text-xs font-normal text-muted-foreground gap-1">
+                              <ShieldAlert className="size-3 opacity-60" />
+                              {t('ui:platform.mfaDisabled', '未开启')}
+                            </Badge>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          {r.deletedAt ? (
+                            <Badge variant="destructive" className="text-xs font-normal">
+                              {t('ui:platform.accountDeletedBadge', '已软删')}
+                            </Badge>
+                          ) : (
+                            <Badge
+                              variant="outline"
+                              className="text-xs font-normal border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                            >
+                              {t('ui:platform.statusActive', '正常')}
+                            </Badge>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-xs text-muted-foreground font-mono">
+                          {formatDate(r.createdAt)}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex items-center justify-end gap-1.5">
+                            {r.deletedAt ? (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-7 px-2 text-xs"
+                                onClick={() => void restoreAccount(r.id)}
+                              >
+                                <RotateCcw className="size-3 mr-1" />
+                                {t('ui:platform.accountRestore', '恢复')}
+                              </Button>
+                            ) : (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-7 px-2 text-xs"
+                                onClick={() => openSoftDelete(r)}
+                              >
+                                {t('ui:platform.accountDelete', '软删')}
+                              </Button>
+                            )}
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 px-2 text-xs text-destructive hover:bg-destructive/10"
+                              onClick={() => openPurge(r)}
+                            >
+                              <Trash2 className="size-3 mr-1" />
+                              {t('ui:platform.accountPurge', '彻底清除')}
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* 软删 / 物理清除 确认弹窗 */}
+      <Dialog
+        open={!!confirmAction}
+        onOpenChange={(o) => {
+          if (!busy && !o) {
+            setConfirmAction(null);
+            setDialogError(null);
+          }
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {confirmAction?.kind === 'soft'
+                ? t('ui:platform.accountDelete', '软删除账号')
+                : t('ui:platform.accountPurge', '永久物理清除账号')}
+            </DialogTitle>
+          </DialogHeader>
+          <ModalAlert message={dialogError} onClose={() => setDialogError(null)} />
+          <div className="space-y-3 py-2">
+            {confirmAction?.kind === 'soft' && (
+              <p className="text-sm text-muted-foreground">
+                {t('ui:platform.accountDeleteConfirm', '软删除后该账号将被禁止登录并立即吊销全部在线会话，后续可在列表恢复。')}
+              </p>
+            )}
+            {confirmAction?.kind === 'purge' && (
+              <>
+                {confirmAction.warnTenants && (
+                  <Alert variant="destructive">
+                    <AlertTriangle className="size-4" />
+                    <AlertDescription className="text-xs leading-relaxed">
+                      {t('ui:platform.accountPurgeActiveWarning', {
+                        tenants: confirmAction.warnTenants,
+                        defaultValue: `该账号在以下租户仍是活跃成员：${confirmAction.warnTenants}。继续将永久清除其全部身份与成员关联且不可恢复！`,
+                      })}
+                    </AlertDescription>
+                  </Alert>
+                )}
+                <p className="text-sm text-muted-foreground">
+                  {t('ui:platform.accountPurgeConfirm', '物理清除操作不可逆，确定永久删除账号')}
+                  <span className="font-mono font-semibold text-foreground ml-1">
+                    {confirmAction.row.displayName || confirmAction.row.primaryIdentifier || confirmAction.row.id}
+                  </span>
+                  ？
+                </p>
+              </>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmAction(null)} disabled={busy}>
+              {t('common:cancel', '取消')}
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={busy}
+              onClick={() => void (confirmAction?.kind === 'soft' ? execSoftDelete() : execPurge())}
+            >
+              {confirmAction?.kind === 'purge' && confirmAction.warnTenants
+                ? t('ui:platform.confirmForcePurge', '确认强制清除')
+                : t('common:confirm', '确认')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+export default PlatformAccountsPage;

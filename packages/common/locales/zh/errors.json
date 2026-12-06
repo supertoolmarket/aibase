@@ -1,0 +1,42 @@
+{
+  "error": {
+    "auth_required": "请先登录",
+    "auth_token_expired": "登录已过期，请重新登录",
+    "auth_token_invalid": "无效的登录凭据",
+    "auth_credentials_invalid": "账号或密码错误",
+    "auth_register_disabled": "当前系统未开放自助注册，请联系管理员添加账号",
+    "mfa_code_invalid": "动态验证码错误或已失效",
+    "password_reset_required": "首次登录必须修改初始密码",
+    "too_many_requests": "操作过于频繁或失败次数过多，请稍后再试",
+    "unauthorized": "未授权或凭证无效",
+    "forbidden": "禁止访问或账号已停用",
+    "bad_request": "请求参数无效",
+    "perm_denied": "无权执行此操作",
+    "perm_insufficient_role": "角色权限不足",
+    "perm_tenant_mismatch": "请先选择租户后再操作",
+    "perm_rls_denied": "无权访问{{resourceType}}",
+    "perm_sudo_required": "平台运营需先提权(sudo)才能执行此操作",
+    "resource_not_found": "{{resourceType}} {{id}} 不存在",
+    "tenant_not_found": "租户不存在",
+    "user_not_found": "账号不存在",
+    "validation_error": "输入校验失败",
+    "invalid_input": "输入无效",
+    "invalid_state": "状态无效",
+    "resource_already_exists": "资源已存在",
+    "concurrent_modification": "资源已被他人修改，请刷新后重试",
+    "rate_limited": "操作过于频繁，请稍后重试",
+    "internal_server_error": "服务器内部错误",
+    "service_unavailable": "服务暂不可用",
+    "db_error": "数据库错误",
+    "perm": {
+      "denied": "无权执行此操作",
+      "tenant_required": "请先选择租户后再操作",
+      "rls_denied": "无权访问{{resourceType}}",
+      "sudo_required": "平台运营需先提权(sudo)才能执行此操作",
+      "platform_operator_only": "仅平台运营可操作"
+    },
+    "resource": {
+      "not_found": "{{resourceType}} {{id}} 不存在"
+    }
+  }
+}

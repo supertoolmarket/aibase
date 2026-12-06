@@ -1,0 +1,63 @@
+{
+  "name": "@stm/admin-core",
+  "version": "0.1.0",
+  "description": "Admin 2.0 极简微内核：插件生命周期装配、DDL编排、Manifest注册与SPI容器",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit",
+    "test": "node test/security.spec.mjs && node test/m2-01-rbac.spec.mjs && node test/m2-04-system.spec.mjs",
+    "test:m2-01": "node test/m2-01-rbac.spec.mjs",
+    "test:m2-04": "node test/m2-04-system.spec.mjs",
+    "test:m300": "node test/m3-00-schema-installer.spec.mjs && node test/m3-00-permission-registry.spec.mjs && node test/m3-00-scheduler-reconciliation.spec.mjs && node test/m3-00-member-extension.spec.mjs",
+    "test:m401": "node test/m4-01-compliance.spec.mjs",
+    "test:m402": "node test/m4-02-security-sessions.spec.mjs",
+    "test:m403": "node --test test/m4-03-platform.spec.mjs",
+    "test:m404": "node --test test/m4-04-sudo-breakglass.spec.mjs",
+    "test:m405": "node --test test/m4-05-menu-datascope-field.spec.mjs",
+    "test:m406": "node --test test/m4-06-setup-register.spec.mjs",
+    "db:verify": "node scripts/verify-admin2-schema.mjs",
+    "db:apply": "node scripts/apply-admin2-schema.mjs"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.0.0",
+    "@nestjs/core": "^11.0.0",
+    "@nestjs/jwt": "^11.0.0",
+    "@nestjs/passport": "^11.0.0",
+    "@nestjs/platform-express": "^11.0.0",
+    "@stm/admin-common": "workspace:*",
+    "@stm/pg-scheduler": "workspace:*",
+    "@stm/pg-scheduler-nestjs": "workspace:*",
+    "bcryptjs": "^2.4.3",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.14.2",
+    "cookie-parser": "^1.4.7",
+    "drizzle-orm": "^0.39.0",
+    "otplib": "^12.0.1",
+    "passport": "^0.7.0",
+    "passport-jwt": "^4.0.1",
+    "pg": "^8.13.0",
+    "qrcode": "1.5.4",
+    "reflect-metadata": "^0.2.2"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "^2.4.6",
+    "@types/cookie-parser": "^1.4.8",
+    "@types/express": "^5.0.0",
+    "@types/node": "^24.12.3",
+    "@types/passport-jwt": "^4.0.1",
+    "@types/pg": "^8.11.10",
+    "@types/qrcode": "1.5.6",
+    "typescript": "~6.0.2"
+  },
+  "license": "Apache-2.0"
+}

@@ -1,0 +1,66 @@
+{
+  "name": "@stm/admin-plugin-bpmn",
+  "version": "0.1.0",
+  "description": "Admin 2.0 BPM 流程审批工作台插件（无侵入集成 @stm/bpmn-engine-nest 与 @stm/bpmn-ui，支持流程设计、模型部署、单据审批、流转时间线插槽、顶栏待办角标与受控事务安全）",
+  "type": "module",
+  "main": "dist/index.js",
+  "module": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client/index.d.ts",
+      "import": "./dist/client/index.js",
+      "default": "./dist/client/index.js"
+    }
+  },
+  "admin": {
+    "dashboard": "./dist/client/index.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "wc:sync": "node scripts/sync-bpmn2-wc.mjs",
+    "test:m306": "node --test --test-concurrency=1 test/m3-06-bpmn.spec.mjs",
+    "test": "node --test --test-concurrency=1 test/m3-06-bpmn.spec.mjs"
+  },
+  "dependencies": {
+    "@stm/ai-agent-core": "workspace:*",
+    "@stm/ai-agent-react": "workspace:*",
+    "@nestjs/common": "^11.0.0",
+    "@nestjs/core": "^11.0.0",
+    "@nestjs/platform-express": "^11.0.0",
+    "@stm/admin-common": "workspace:*",
+    "@stm/admin-core": "workspace:*",
+    "@stm/admin-ui": "workspace:*",
+    "@stm/bpmn-engine": "workspace:*",
+    "@stm/bpmn-engine-nestjs": "workspace:*",
+    "@stm/bpmn-http": "workspace:*",
+    "@stm/bpmn2-wc-types": "workspace:*",
+    "@stm/pg-scheduler": "workspace:*",
+    "@stm/pg-scheduler-nestjs": "workspace:*",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.14.1",
+    "drizzle-orm": "^0.39.0",
+    "lucide-react": "^1.16.0",
+    "pg": "^8.13.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.1",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.0.0",
+    "@types/pg": "^8.11.10",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "happy-dom": "^21.0.4",
+    "typescript": "^5.7.0"
+  },
+  "license": "Apache-2.0"
+}

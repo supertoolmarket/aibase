@@ -1,0 +1,1079 @@
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { and, eq, sql } from 'drizzle-orm';
+import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
+import pg from 'pg';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  AUDIT_SINK_SPI,
+  BusinessException,
+  settingsToOverrides,
+  type AuditSinkSPI,
+} from '@stm/admin-common';
+import { KERNEL_DRIZZLE } from '../database/kernel-tokens.js';
+import * as schema from '../database/schema.js';
+import {
+  PluginSchemaInstaller,
+  type PluginSchemaDefinition,
+} from '../database/plugin-schema-installer.js';
+import { generateId, ID_PREFIXES } from '../common/utils/id.js';
+import { hashPassword } from '../common/utils/password.js';
+import { ComplianceService, parseTierFromEnv } from './compliance.service.js';
+import { setDeploymentModeCache, type DeploymentMode } from './deployment.config.js';
+import {
+  defaultLoginMethods,
+  patchPlatformSettings,
+  readPlatformSettings,
+  SYSTEM_TENANT_SLUG,
+  type LoginMethods,
+} from './platform-settings.util.js';
+import type { DbConfigDto, SetupDto } from './dto/setup.dto.js';
+
+const {
+  accounts,
+  identities,
+  tenants,
+  memberships,
+  roles,
+  roleAssignments,
+  rolePermissions,
+} = schema;
+
+export const SETUP_PLUGIN_SCHEMAS = Symbol.for('@stm/admin:SETUP_PLUGIN_SCHEMAS');
+
+const DEFAULT_MEMBER_PERMS = ['workbench:view'];
+
+@Injectable()
+export class SetupService {
+  private readonly logger = new Logger(SetupService.name);
+
+  constructor(
+    @Inject(KERNEL_DRIZZLE) private readonly db: NodePgDatabase<typeof schema>,
+    private readonly compliance: ComplianceService,
+    @Optional() @Inject(AUDIT_SINK_SPI) private readonly auditSink?: AuditSinkSPI,
+    @Optional() @Inject(SETUP_PLUGIN_SCHEMAS) private readonly pluginSchemas?: PluginSchemaDefinition[],
+  ) {}
+
+  /** 当前是否已完成初始化（空库/无表/未连库时安全返回 false） */
+  async isCompleted(): Promise<boolean> {
+    if (!this.db) return false;
+    return (await readPlatformSettings(this.db)).setupCompleted;
+  }
+
+  /**
+   * 1. 查询数据库连接状态与表结构状态（完成后脱敏剥离 info）
+   */
+  async getDbStatus() {
+    const setupCompleted = await this.isCompleted();
+    if (setupCompleted) {
+      return {
+        ok: true,
+        setupCompleted: true,
+      };
+    }
+
+    const connStr = this.resolveConnectionString();
+    let parsedInfo: { host?: string; port?: string; database?: string; username?: string; hasSavedCredentials?: boolean } = {};
+    try {
+      if (connStr) {
+        const u = new URL(connStr);
+        parsedInfo = {
+          host: u.hostname,
+          port: u.port || '5432',
+          database: u.pathname.replace(/^\//, ''),
+          username: u.username,
+          hasSavedCredentials: Boolean(u.password),
+        };
+      }
+    } catch {
+      /* ignore */
+    }
+
+    let connected = false;
+    let tablesCreated = false;
+    let tableCount = 0;
+
+    try {
+      if (this.db) {
+        const res = await this.db.execute(sql`SELECT 1 as alive`);
+        connected = Boolean(res?.rows?.length);
+
+        const countRes = await this.db.execute(sql`
+          SELECT count(*)::int as count
+          FROM information_schema.tables
+          WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+        `);
+        tableCount = (countRes.rows?.[0] as { count?: number })?.count ?? 0;
+
+        const tableRes = await this.db.execute(sql`
+          SELECT EXISTS (
+            SELECT FROM information_schema.tables
+            WHERE table_schema = 'public' AND table_name = 'admin_tenants'
+          ) as exists
+        `);
+        tablesCreated = !!(tableRes.rows?.[0] as { exists?: boolean })?.exists;
+      } else if (connStr) {
+        const probeClient = new pg.Client({ connectionString: connStr, connectionTimeoutMillis: 3000 });
+        try {
+          await probeClient.connect();
+          connected = true;
+          const countRes = await probeClient.query(`
+            SELECT count(*)::int as count
+            FROM information_schema.tables
+            WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+          `);
+          tableCount = countRes.rows?.[0]?.count ?? 0;
+          const tableRes = await probeClient.query(`
+            SELECT EXISTS (
+              SELECT FROM information_schema.tables
+              WHERE table_schema = 'public' AND table_name = 'admin_tenants'
+            ) as exists
+          `);
+          tablesCreated = !!tableRes.rows?.[0]?.exists;
+        } finally {
+          try { await probeClient.end(); } catch {}
+        }
+      }
+    } catch (err) {
+      this.logger.warn(`检测数据库状态异常：${(err as Error).message}`);
+    }
+
+    return {
+      ok: true,
+      connected,
+      tablesCreated,
+      tableCount,
+      setupCompleted: false,
+      info: parsedInfo,
+    };
+  }
+
+  /**
+   * 2. 测试数据库连接（只读探测，绝不自动建库；初始化完成后永久锁死 403）
+   */
+  async testDbConnection(dto?: DbConfigDto) {
+    if (await this.isCompleted()) {
+      throw new BusinessException('FORBIDDEN', '系统已完成初始化，禁止重复执行安装向导', 403);
+    }
+    const connStr = this.resolveConnectionString(dto);
+    if (!connStr) {
+      throw new BusinessException('BAD_REQUEST', '未提供数据库连接参数', 400);
+    }
+
+    const client = new pg.Client({ connectionString: connStr, connectionTimeoutMillis: 5000 });
+    try {
+      await client.connect();
+      const tenantTable = await client.query(`
+        SELECT EXISTS (
+          SELECT FROM information_schema.tables
+          WHERE table_schema = 'public' AND table_name = 'admin_tenants'
+        ) as exists
+      `);
+      const hasAdminTables = !!tenantTable.rows?.[0]?.exists;
+      const countRes = await client.query(`
+        SELECT count(*)::int as count
+        FROM information_schema.tables
+        WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+      `);
+      const tableCount = countRes.rows?.[0]?.count ?? 0;
+      await client.end();
+      return {
+        ok: true,
+        databaseExists: true,
+        tableCount,
+        hasTables: hasAdminTables,
+        databaseCreated: false,
+        message: hasAdminTables
+          ? `连接成功，目标数据库已存在 ${tableCount} 张数据表（含系统表结构）`
+          : '连接成功，目标数据库为空库（可直接初始化）',
+      };
+    } catch (err: any) {
+      try { await client.end(); } catch {}
+      // 3D000: invalid_catalog_name（目标数据库尚未创建），仅做只读连通性验证，不执行 CREATE DATABASE
+      if (err?.code === '3D000') {
+        const parsed = new URL(connStr);
+        const targetDb = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
+        const maintUrl = new URL(connStr);
+        maintUrl.pathname = '/postgres';
+        const maintClient = new pg.Client({
+          connectionString: maintUrl.toString(),
+          connectionTimeoutMillis: 5000,
+        });
+        try {
+          await maintClient.connect();
+          await maintClient.query('SELECT 1');
+          await maintClient.end();
+          return {
+            ok: true,
+            databaseExists: false,
+            tableCount: 0,
+            hasTables: false,
+            databaseCreated: false,
+            message: dto?.createDatabaseIfMissing
+              ? `PostgreSQL 服务与账号凭据连通正常；目标数据库 "${targetDb}" 尚不存在，点击「初始化数据库并继续」时将自动新建。`
+              : `PostgreSQL 服务与账号凭据连通正常；但目标数据库 "${targetDb}" 尚不存在，请勾选自动新建或先手动建库。`,
+          };
+        } catch (maintErr: any) {
+          try { await maintClient.end(); } catch {}
+          throw new BusinessException(
+            'BAD_REQUEST',
+            `无法连接到数据库: ${maintErr?.message || err?.message || '未知错误'}`,
+            400,
+          );
+        }
+      }
+      throw new BusinessException('BAD_REQUEST', `无法连接到数据库: ${(err as Error).message}`, 400);
+    }
+  }
+
+  /**
+   * 3. 初始化内核 + 已注册插件数据库表结构（初始化完成后永久锁死 403）
+   */
+  async initDbTables(dto?: DbConfigDto) {
+    if (await this.isCompleted()) {
+      throw new BusinessException('FORBIDDEN', '系统已完成初始化，禁止重复执行安装向导', 403);
+    }
+    const connStr = this.resolveConnectionString(dto);
+    if (!connStr) {
+      throw new BusinessException('BAD_REQUEST', '未提供数据库连接参数', 400);
+    }
+
+    const shouldCreateDb = dto?.createDatabaseIfMissing !== false;
+    const ensured = await this.ensureDatabaseReady(connStr, shouldCreateDb);
+    const pool = new pg.Pool({ connectionString: connStr, connectionTimeoutMillis: 10000 });
+    try {
+      const checkRes = await pool.query(`
+        SELECT EXISTS (
+          SELECT FROM information_schema.tables
+          WHERE table_schema = 'public' AND table_name = 'admin_tenants'
+        ) as exists
+      `);
+      const adminTablesExist = !!checkRes.rows?.[0]?.exists;
+
+      if (adminTablesExist && !dto?.confirmOverwrite) {
+        const countRes = await pool.query(`
+          SELECT count(*)::int as count
+          FROM information_schema.tables
+          WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+        `);
+        const tableCount = countRes.rows?.[0]?.count ?? 0;
+        return {
+          ok: false,
+          alreadyExists: true,
+          needConfirm: true,
+          tableCount,
+          message: `目标数据库已存在 ${tableCount} 张数据表。为防止误清空正式环境数据，请在确认后重试。`,
+        };
+      }
+
+      let schemaSql = this.loadCoreSchemaSql();
+      const adminPassword = decodeURIComponent(new URL(connStr).password || '');
+      const roleCredentials = this.resolveRestrictedRoleCredentials(dto, adminPassword);
+      if (roleCredentials.appUser !== 'admin2_app_user') {
+        schemaSql = schemaSql.replaceAll(/\badmin2_app_user\b/g, roleCredentials.appUser);
+      }
+      if (roleCredentials.schedulerUser !== 'admin2_scheduler_worker') {
+        schemaSql = schemaSql.replaceAll(/\badmin2_scheduler_worker\b/g, roleCredentials.schedulerUser);
+      }
+
+      if (adminTablesExist) {
+        this.logger.warn('⚠️ 用户显式确认覆盖已有系统表结构，正在重建…');
+        const tableNames = this.extractAdminTableNames(schemaSql);
+        for (const name of tableNames) {
+          await pool.query(`DROP TABLE IF EXISTS "${name}" CASCADE`);
+        }
+      }
+
+      await pool.query(schemaSql);
+      this.logger.log('✅ 执行内核 schema.sql 成功');
+
+      // 使用用户填写的管理密码（或选填的独立受限账号密码）配置 LOGIN，杜绝硬编码默认口令
+      await this.applyRestrictedRoleCredentials(pool, roleCredentials);
+
+      // 遍历宿主注入的已启用插件 DDL 清单，幂等安装插件表结构与最小权限
+      if (Array.isArray(this.pluginSchemas) && this.pluginSchemas.length > 0) {
+        for (const def of this.pluginSchemas) {
+          await PluginSchemaInstaller.installPluginSchema(pool, def, {
+            runtimeRole: roleCredentials.appUser,
+            schedulerRole: roleCredentials.schedulerUser,
+          });
+        }
+      }
+
+      const targetDb = drizzle(pool, { schema });
+      await this.ensureSystemTenant(targetDb);
+
+      const envResult =
+        dto?.writeEnvFile === false
+          ? { envWritten: false, envPath: undefined, envContent: this.formatEnvPreview(connStr, roleCredentials) }
+          : this.persistEnvConfig(connStr, roleCredentials);
+
+      return {
+        ok: true,
+        databaseCreated: ensured.created,
+        envWritten: envResult.envWritten,
+        envPath: envResult.envPath,
+        envContent: envResult.envContent,
+        message: ensured.created
+          ? '已自动创建数据库并完成表结构初始化！'
+          : '数据库表结构初始化成功！',
+      };
+    } catch (err) {
+      this.logger.error(`初始化数据表失败: ${(err as Error).message}`);
+      throw new BusinessException('BAD_REQUEST', `数据表初始化失败: ${(err as Error).message}`, 400);
+    } finally {
+      try { await pool.end(); } catch {}
+    }
+  }
+
+  /**
+   * 4. 执行系统业务初始化（初始化完成后永久锁死 403）
+   */
+  async run(dto: SetupDto) {
+    if (await this.isCompleted()) {
+      throw new BusinessException('FORBIDDEN', '系统已完成初始化，禁止重复执行安装向导', 403);
+    }
+
+    if (dto.mode !== 'singleTenant' && dto.mode !== 'multiTenant') {
+      throw new BusinessException('BAD_REQUEST', '部署模式不正确（仅支持 singleTenant / multiTenant）', 400);
+    }
+
+    const mode: DeploymentMode = dto.mode;
+    const identifier = dto.admin?.identifier?.trim() || '';
+    const password = dto.admin?.password ?? '';
+    const displayName =
+      dto.admin?.displayName?.trim() || (mode === 'singleTenant' ? '管理员' : '平台运营');
+
+    if (!identifier) {
+      throw new BusinessException('BAD_REQUEST', '请填写初始管理员登录标识（手机号或邮箱）', 400);
+    }
+    if (password.length < 8 || !/^(?=.*[A-Za-z])(?=.*\d).+$/.test(password)) {
+      throw new BusinessException('BAD_REQUEST', '管理员密码至少 8 位且需同时包含字母和数字', 400);
+    }
+
+    const loginMethods: LoginMethods = { ...defaultLoginMethods, ...dto.loginMethods };
+    if (!loginMethods.phone && !loginMethods.email && !loginMethods.username) {
+      loginMethods.phone = true;
+    }
+
+    const { type, value } = this.parseAndValidateIdentifier(identifier, loginMethods, '初始管理员');
+
+    const hasInitialTenant = !!(
+      dto.initialTenant?.tenantName?.trim() && dto.initialTenant?.admin?.identifier?.trim()
+    );
+    let tName = '';
+    let tType: 'phone' | 'email' | 'username' = 'phone';
+    let tValue = '';
+    let tPassword = '';
+    let tDisplayName = '';
+
+    if (mode === 'multiTenant' && hasInitialTenant) {
+      tName = dto.initialTenant!.tenantName.trim();
+      const tIdentifier = dto.initialTenant!.admin.identifier.trim();
+      tPassword = dto.initialTenant!.admin.password || password;
+      tDisplayName = dto.initialTenant!.admin.displayName?.trim() || '企业管理员';
+
+      if (tPassword.length < 8 || !/^(?=.*[A-Za-z])(?=.*\d).+$/.test(tPassword)) {
+        throw new BusinessException('BAD_REQUEST', '业务租户管理员密码至少 8 位且需同时包含字母和数字', 400);
+      }
+
+      const parsedTenantAdmin = this.parseAndValidateIdentifier(tIdentifier, loginMethods, '业务租户管理员');
+      tType = parsedTenantAdmin.type;
+      tValue = parsedTenantAdmin.value;
+    }
+
+    const [dup] = await this.db
+      .select({ id: identities.id })
+      .from(identities)
+      .where(and(eq(identities.type, type), eq(identities.value, value)))
+      .limit(1);
+    if (dup) {
+      throw new BusinessException('CONFLICT', '该登录标识已被占用', 409);
+    }
+
+    if (hasInitialTenant && tValue !== value) {
+      const [tDup] = await this.db
+        .select({ id: identities.id })
+        .from(identities)
+        .where(and(eq(identities.type, tType), eq(identities.value, tValue)))
+        .limit(1);
+      if (tDup) {
+        throw new BusinessException('CONFLICT', `业务租户管理员账号 ${tValue} 已被占用`, 409);
+      }
+    }
+
+    const tier = parseTierFromEnv(dto.complianceTier);
+    const overrides = dto.complianceSettings
+      ? settingsToOverrides(tier, dto.complianceSettings)
+      : undefined;
+
+    const result = await this.db.transaction(async (tx) => {
+      const superT = await this.ensureSystemTenant(tx);
+      const accountId = await this.createAccount(tx, displayName, password, mode === 'multiTenant');
+      await this.createIdentity(tx, accountId, type, value);
+
+      let createdTenantInfo:
+        | { tenantName: string; identifier: string; displayName?: string }
+        | undefined;
+      let bizTenantId: string | undefined;
+
+      if (mode === 'multiTenant') {
+        const opRoleId = await this.ensureRole(tx, superT.id, 'platform_operator', '平台运营', {
+          isSuperAdmin: true,
+          dataScope: 'all',
+          i18n_name: {
+            zh_cn: '平台运营',
+            en_us: 'Platform Operator',
+            ja_jp: 'プラットフォーム運用',
+          },
+        });
+        const memberId = await this.createMembership(tx, accountId, superT.id, displayName, {
+          zh_cn: '平台运营',
+          en_us: 'Platform Ops',
+          ja_jp: 'プラットフォーム運用',
+        });
+        await this.assignRole(tx, superT.id, opRoleId, memberId);
+
+        if (hasInitialTenant) {
+          let tAccountId = accountId;
+          if (tValue !== value) {
+            tAccountId = await this.createAccount(tx, tDisplayName, tPassword, false);
+            await this.createIdentity(tx, tAccountId, tType, tValue);
+          }
+
+          const bizSlug = dto.initialTenant!.slug?.trim() || 'default';
+          const bizId = await this.ensureBizTenant(tx, bizSlug, tName);
+          bizTenantId = bizId;
+
+          const adminRoleId = await this.ensureRole(tx, bizId, 'admin', '管理员', {
+            isSuperAdmin: true,
+            dataScope: 'all',
+            i18n_name: { zh_cn: '管理员', en_us: 'Admin', ja_jp: '管理者' },
+          });
+          const memberRoleId = await this.ensureRole(tx, bizId, 'member', '普通成员', {
+            isSuperAdmin: false,
+            dataScope: 'self',
+            i18n_name: { zh_cn: '普通成员', en_us: 'Member', ja_jp: 'メンバー' },
+          });
+          for (const perm of DEFAULT_MEMBER_PERMS) {
+            await this.grantPermission(tx, bizId, memberRoleId, perm);
+          }
+
+          const tMemberId = await this.createMembership(tx, tAccountId, bizId, tDisplayName, {
+            zh_cn: tDisplayName,
+            en_us: tDisplayName,
+            ja_jp: tDisplayName,
+          });
+          await this.assignRole(tx, bizId, adminRoleId, tMemberId);
+
+          createdTenantInfo = {
+            tenantName: tName,
+            identifier: tValue,
+            displayName: tDisplayName,
+          };
+        }
+      } else {
+        const orgName = dto.orgName?.trim() || '我的企业';
+        const bizId = await this.ensureBizTenant(tx, 'default', orgName);
+        bizTenantId = bizId;
+
+        const adminRoleId = await this.ensureRole(tx, bizId, 'admin', '管理员', {
+          isSuperAdmin: true,
+          dataScope: 'all',
+          i18n_name: { zh_cn: '管理员', en_us: 'Admin', ja_jp: '管理者' },
+        });
+        const memberRoleId = await this.ensureRole(tx, bizId, 'member', '普通成员', {
+          isSuperAdmin: false,
+          dataScope: 'self',
+          i18n_name: { zh_cn: '普通成员', en_us: 'Member', ja_jp: 'メンバー' },
+        });
+        for (const perm of DEFAULT_MEMBER_PERMS) {
+          await this.grantPermission(tx, bizId, memberRoleId, perm);
+        }
+
+        const memberId = await this.createMembership(tx, accountId, bizId, displayName, {
+          zh_cn: displayName,
+          en_us: displayName,
+          ja_jp: displayName,
+        });
+        await this.assignRole(tx, bizId, adminRoleId, memberId);
+
+        createdTenantInfo = {
+          tenantName: orgName,
+          identifier: value,
+          displayName,
+        };
+      }
+
+      await patchPlatformSettings(tx, {
+        loginMethods,
+        deploymentMode: mode,
+        setupCompleted: true,
+      });
+
+      return { accountId, systemTenantId: superT.id, bizTenantId, createdTenantInfo };
+    });
+
+    setDeploymentModeCache(mode);
+
+    try {
+      if (mode === 'multiTenant') {
+        await this.compliance.setPlatformConfig(tier, overrides);
+      }
+      if (result.bizTenantId) {
+        await this.compliance.setTenantConfig(result.bizTenantId, tier, overrides);
+      }
+    } catch (err) {
+      this.logger.warn(`合规配置写入失败（回退部署级默认）：${(err as Error).message}`);
+    }
+
+    if (this.auditSink) {
+      try {
+        await this.auditSink.logOperation({
+          action: 'SETUP_COMPLETED',
+          targetType: 'platform',
+          targetId: result.accountId,
+          status: 'SUCCESS',
+          details: { mode, adminIdentifier: value, complianceTier: tier, loginMethods },
+          ctx: {
+            tenantId: result.systemTenantId,
+            actorId: result.accountId,
+            actorAccount: result.accountId,
+          },
+        });
+      } catch {}
+    }
+
+    if (dto.loadSampleData) {
+      try {
+        await this.seedSampleData(result.bizTenantId);
+      } catch (err) {
+        this.logger.warn(`加载样例数据失败（已忽略，不影响主初始化）：${(err as Error).message}`);
+      }
+    }
+
+    this.logger.log(`✅ 首次安装完成：mode=${mode}, admin=${value}`);
+    return {
+      ok: true,
+      mode,
+      adminIdentifier: value,
+      sampleDataLoaded: !!dto.loadSampleData,
+      platformAdmin: mode === 'multiTenant' ? { identifier: value, displayName } : undefined,
+      tenantAdmin: result.createdTenantInfo,
+    };
+  }
+
+  private parseAndValidateIdentifier(
+    raw: string,
+    allowed: LoginMethods,
+    roleLabel: string,
+  ): { type: 'phone' | 'email' | 'username'; value: string } {
+    const allowedNames = [
+      allowed.phone ? '手机号' : null,
+      allowed.email ? '邮箱' : null,
+      allowed.username ? '用户名' : null,
+    ].filter(Boolean);
+
+    if (raw.includes('@')) {
+      if (!allowed.email) {
+        throw new BusinessException('BAD_REQUEST', `${roleLabel}不可使用邮箱（当前仅启用：${allowedNames.join('、')}）`, 400);
+      }
+      const val = raw.toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) {
+        throw new BusinessException('BAD_REQUEST', `${roleLabel}邮箱格式不正确`, 400);
+      }
+      return { type: 'email', value: val };
+    }
+
+    if (/^\d+$/.test(raw)) {
+      if (!allowed.phone) {
+        throw new BusinessException('BAD_REQUEST', `${roleLabel}不可使用手机号（当前仅启用：${allowedNames.join('、')}）`, 400);
+      }
+      if (!/^\d{5,20}$/.test(raw)) {
+        throw new BusinessException('BAD_REQUEST', `${roleLabel}手机号格式不正确`, 400);
+      }
+      return { type: 'phone', value: raw };
+    }
+
+    if (!allowed.username) {
+      throw new BusinessException('BAD_REQUEST', `${roleLabel}不可使用用户名（当前仅启用：${allowedNames.join('、')}）`, 400);
+    }
+    if (!/^[a-zA-Z][a-zA-Z0-9_.-]{1,31}$/.test(raw)) {
+      throw new BusinessException(
+        'BAD_REQUEST',
+        `${roleLabel}用户名需以字母开头，长度 2~32 位（支持字母、数字、._-）`,
+        400,
+      );
+    }
+    return { type: 'username', value: raw.toLowerCase() };
+  }
+
+  private resolveConnectionString(dto?: DbConfigDto): string | null {
+    if (dto?.connectionString) return dto.connectionString;
+    if (dto?.host) {
+      return this.buildConnectionString(dto);
+    }
+    if (process.env.DATABASE_URL) {
+      return process.env.DATABASE_URL;
+    }
+    if (process.env.DB_HOST || process.env.DB_ADMIN_USER || process.env.DB_USER) {
+      return this.buildConnectionString({
+        host: process.env.DB_HOST || '127.0.0.1',
+        port: process.env.DB_PORT || '5432',
+        database: process.env.DB_NAME || '',
+        username: process.env.DB_ADMIN_USER || process.env.DB_USER || '',
+        password: process.env.DB_ADMIN_PASSWORD || process.env.DB_PASSWORD || '',
+      });
+    }
+    return null;
+  }
+
+  private buildConnectionString(dto?: DbConfigDto): string | null {
+    if (!dto?.host) return null;
+    const user = (dto.username || process.env.DB_USER || process.env.DB_ADMIN_USER || '').trim();
+    const db = (dto.database || process.env.DB_NAME || '').trim();
+    if (!user || !db) return null;
+    const envUser = (process.env.DB_USER || process.env.DB_ADMIN_USER || process.env.DB_OWNER_USER || '').trim();
+    const fallbackPwd =
+      user && user === envUser
+        ? (process.env.DB_PASSWORD || process.env.DB_ADMIN_PASSWORD || process.env.DB_OWNER_PASSWORD || '')
+        : '';
+    const rawPwd = dto.password !== undefined && dto.password !== '' ? dto.password : fallbackPwd;
+    const pwd = rawPwd ? `:${encodeURIComponent(rawPwd)}` : '';
+    const host = dto.host.trim();
+    const port = String(dto.port || '5432').trim();
+    return `postgresql://${encodeURIComponent(user)}${pwd}@${host}:${port}/${encodeURIComponent(db)}`;
+  }
+
+  private async ensureDatabaseReady(
+    connStr: string,
+    createIfMissing: boolean,
+  ): Promise<{ created: boolean }> {
+    const testClient = new pg.Client({ connectionString: connStr, connectionTimeoutMillis: 5000 });
+    try {
+      await testClient.connect();
+      await testClient.end();
+      return { created: false };
+    } catch (err: any) {
+      try { await testClient.end(); } catch {}
+      // 3D000: invalid_catalog_name (database does not exist)
+      if (err?.code !== '3D000') {
+        throw new BusinessException('BAD_REQUEST', `无法连接到数据库: ${err?.message || '未知错误'}`, 400);
+      }
+      const parsed = new URL(connStr);
+      const targetDb = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
+      const username = decodeURIComponent(parsed.username || 'postgres');
+      if (!createIfMissing) {
+        throw new BusinessException(
+          'BAD_REQUEST',
+          `目标数据库 "${targetDb}" 不存在。可勾选「自动创建数据库」后重试，或手动创建该数据库。`,
+          400,
+        );
+      }
+      if (!/^[a-zA-Z0-9_]+$/.test(targetDb)) {
+        throw new BusinessException(
+          'BAD_REQUEST',
+          `数据库名 "${targetDb}" 包含非法字符（仅支持字母、数字和下划线）`,
+          400,
+        );
+      }
+
+      const maintUrl = new URL(connStr);
+      maintUrl.pathname = '/postgres';
+      const maintClient = new pg.Client({
+        connectionString: maintUrl.toString(),
+        connectionTimeoutMillis: 5000,
+      });
+      try {
+        await maintClient.connect();
+        await maintClient.query(`CREATE DATABASE "${targetDb}"`);
+        await maintClient.end();
+        this.logger.log(`✅ 已自动创建目标数据库: ${targetDb}`);
+        return { created: true };
+      } catch (createErr: any) {
+        try { await maintClient.end(); } catch {}
+        const isPermDenied =
+          createErr?.code === '42501' || /permission denied/i.test(createErr?.message || '');
+        if (isPermDenied) {
+          throw new BusinessException(
+            'FORBIDDEN',
+            `当前数据库用户 "${username}" 没有创建数据库 "${targetDb}" 的权限。请手动创建该数据库后重试，或更换具备 CREATEDB / 超级管理员权限的账号（如 postgres / superme）。`,
+            403,
+          );
+        }
+        throw new BusinessException(
+          'BAD_REQUEST',
+          `自动创建数据库 "${targetDb}" 失败（${createErr?.message}）。请手动建库或换用有权限的数据库用户。`,
+          400,
+        );
+      }
+    }
+  }
+
+  private resolveRestrictedRoleCredentials(
+    dto: DbConfigDto | undefined,
+    adminPassword: string,
+  ): {
+    appUser: string;
+    appPassword: string;
+    schedulerUser: string;
+    schedulerPassword: string;
+  } {
+    const validateRoleIdent = (role: string): string => {
+      if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(role)) {
+        throw new Error(`非法的数据库角色名: ${role}`);
+      }
+      return role;
+    };
+
+    const appUser = validateRoleIdent((dto?.appUser || process.env.DB_APP_USER || 'admin2_app_user').trim());
+    const schedulerUser = validateRoleIdent(
+      (dto?.schedulerUser || process.env.DB_SCHEDULER_USER || 'admin2_scheduler_worker').trim(),
+    );
+    if (appUser === schedulerUser) {
+      throw new Error(`日常业务受限账号 (${appUser}) 与后台调度账号 (${schedulerUser}) 不能相同`);
+    }
+
+    const appPassword = (dto?.appPassword ?? '').trim() || adminPassword;
+    const schedulerPassword = (dto?.schedulerPassword ?? '').trim() || adminPassword;
+    if (!appPassword || !schedulerPassword) {
+      throw new Error('请填写超管数据库密码（或分别填写受限业务/调度账号密码）；系统严禁使用硬编码默认密码');
+    }
+
+    return { appUser, appPassword, schedulerUser, schedulerPassword };
+  }
+
+  private async applyRestrictedRoleCredentials(
+    pool: pg.Pool,
+    creds: { appUser: string; appPassword: string; schedulerUser: string; schedulerPassword: string },
+  ): Promise<void> {
+    const escapeSqlLiteral = (v: string) => v.replaceAll("'", "''");
+    for (const [role, password] of [
+      [creds.appUser, creds.appPassword],
+      [creds.schedulerUser, creds.schedulerPassword],
+    ] as const) {
+      await pool.query(`
+        DO $$ BEGIN
+          IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${escapeSqlLiteral(role)}') THEN
+            CREATE ROLE "${role}" WITH LOGIN PASSWORD '${escapeSqlLiteral(password)}' NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+          ELSE
+            ALTER ROLE "${role}" WITH LOGIN PASSWORD '${escapeSqlLiteral(password)}' NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+          END IF;
+        END $$;
+      `);
+    }
+  }
+
+  private formatEnvPreview(
+    connStr: string,
+    roleCreds?: { appUser: string; appPassword: string; schedulerUser: string; schedulerPassword: string },
+  ): string {
+    const u = new URL(connStr);
+    const dbName = decodeURIComponent(u.pathname.replace(/^\//, ''));
+    const host = u.hostname;
+    const port = u.port || '5432';
+    const user = decodeURIComponent(u.username || 'postgres');
+    const password = decodeURIComponent(u.password || '');
+    const lines = [
+      `DB_HOST=${host}`,
+      `DB_PORT=${port}`,
+      `DB_NAME=${dbName}`,
+      `DB_ADMIN_USER=${user}`,
+      `DB_ADMIN_PASSWORD=${password}`,
+      `DATABASE_URL=${connStr}`,
+    ];
+    if (roleCreds) {
+      lines.push(
+        `DB_APP_USER=${roleCreds.appUser}`,
+        `DB_APP_PASSWORD=${roleCreds.appPassword}`,
+        `DB_SCHEDULER_USER=${roleCreds.schedulerUser}`,
+        `DB_SCHEDULER_PASSWORD=${roleCreds.schedulerPassword}`,
+      );
+    }
+    return lines.join('\n');
+  }
+
+  private persistEnvConfig(
+    connStr: string,
+    roleCreds?: { appUser: string; appPassword: string; schedulerUser: string; schedulerPassword: string },
+  ): {
+    envWritten: boolean;
+    envPath?: string;
+    envContent: string;
+  } {
+    const envPath = process.env.ADMIN_ENV_FILE_PATH || path.resolve(process.cwd(), '.env');
+    const u = new URL(connStr);
+    const updates: Record<string, string> = {
+      DB_HOST: u.hostname,
+      DB_PORT: u.port || '5432',
+      DB_NAME: decodeURIComponent(u.pathname.replace(/^\//, '')),
+      DB_ADMIN_USER: decodeURIComponent(u.username || 'postgres'),
+      DB_ADMIN_PASSWORD: decodeURIComponent(u.password || ''),
+      DATABASE_URL: connStr,
+      ...(roleCreds
+        ? {
+            DB_APP_USER: roleCreds.appUser,
+            DB_APP_PASSWORD: roleCreds.appPassword,
+            DB_SCHEDULER_USER: roleCreds.schedulerUser,
+            DB_SCHEDULER_PASSWORD: roleCreds.schedulerPassword,
+          }
+        : {}),
+    };
+
+    try {
+      const existing = existsSync(envPath) ? readFileSync(envPath, 'utf8') : '';
+      const lines = existing ? existing.split(/\r?\n/) : [];
+      const seen = new Set<string>();
+      const nextLines = lines.map((line) => {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith('#')) return line;
+        const eqIdx = trimmed.indexOf('=');
+        if (eqIdx <= 0) return line;
+        const k = trimmed.slice(0, eqIdx).trim();
+        if (Object.prototype.hasOwnProperty.call(updates, k)) {
+          seen.add(k);
+          return `${k}=${updates[k]}`;
+        }
+        return line;
+      });
+      for (const [k, v] of Object.entries(updates)) {
+        if (!seen.has(k)) nextLines.push(`${k}=${v}`);
+      }
+      if (!existing.includes('JWT_SECRET=')) {
+        nextLines.push(`JWT_SECRET=${randomBytes(24).toString('hex')}`);
+      }
+      const finalText = nextLines.filter((l, i, arr) => i < arr.length - 1 || l !== '').join('\n') + '\n';
+      writeFileSync(envPath, finalText, 'utf8');
+      for (const [k, v] of Object.entries(updates)) {
+        process.env[k] = v;
+      }
+      this.logger.log(`✅ 已自动生成/更新数据库配置: ${envPath}`);
+      return { envWritten: true, envPath, envContent: this.formatEnvPreview(connStr, roleCreds) };
+    } catch (err) {
+      this.logger.warn(`写入 .env 失败（回退为页面手动复制）: ${(err as Error).message}`);
+      return { envWritten: false, envPath, envContent: this.formatEnvPreview(connStr, roleCreds) };
+    }
+  }
+
+  private async seedSampleData(preferredTenantId?: string): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      const targetTenantId =
+        preferredTenantId || (await this.ensureBizTenant(tx, 'demo', '博云霁演示租户'));
+
+      const samplePhone = '13800000002';
+      const [existingIdent] = await tx
+        .select({ id: identities.id, accountId: identities.accountId })
+        .from(identities)
+        .where(and(eq(identities.type, 'phone'), eq(identities.value, samplePhone)))
+        .limit(1);
+
+      let sampleAccountId = existingIdent?.accountId;
+      if (!sampleAccountId) {
+        sampleAccountId = await this.createAccount(tx, '小王（演示成员）', 'user12345', false);
+        await this.createIdentity(tx, sampleAccountId, 'phone', samplePhone);
+      }
+
+      const [existingMem] = await tx
+        .select({ id: memberships.id })
+        .from(memberships)
+        .where(and(eq(memberships.tenantId, targetTenantId), eq(memberships.accountId, sampleAccountId)))
+        .limit(1);
+
+      const sampleMemberId =
+        existingMem?.id ||
+        (await this.createMembership(tx, sampleAccountId, targetTenantId, '小王', {
+          zh_cn: '小王',
+          en_us: 'Xiaowang',
+          ja_jp: '王さん',
+        }));
+
+      const memberRoleId = await this.ensureRole(tx, targetTenantId, 'member', '普通成员', {
+        isSuperAdmin: false,
+        dataScope: 'self',
+        i18n_name: { zh_cn: '普通成员', en_us: 'Member', ja_jp: 'メンバー' },
+      });
+      for (const perm of DEFAULT_MEMBER_PERMS) {
+        await this.grantPermission(tx, targetTenantId, memberRoleId, perm);
+      }
+      await this.assignRole(tx, targetTenantId, memberRoleId, sampleMemberId);
+    });
+    this.logger.log('✅ 已加载演示样例数据（普通成员账号 13800000002 / user12345）');
+  }
+
+  private loadCoreSchemaSql(): string {
+    const schemaPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../database/schema.sql');
+    return readFileSync(schemaPath, 'utf-8');
+  }
+
+  private extractAdminTableNames(content: string): string[] {
+    const names = new Set<string>();
+    for (const m of content.matchAll(/CREATE\s+(?:UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?"([^"]+)"/gi)) {
+      names.add(m[1]);
+    }
+    return [...names];
+  }
+
+  private async ensureSystemTenant(db: NodePgDatabase<typeof schema>) {
+    const [ex] = await db
+      .select()
+      .from(tenants)
+      .where(eq(tenants.slug, SYSTEM_TENANT_SLUG))
+      .limit(1);
+    if (ex) return ex;
+    const [t] = await db
+      .insert(tenants)
+      .values({
+        id: generateId(ID_PREFIXES.tenant),
+        name: '平台',
+        slug: SYSTEM_TENANT_SLUG,
+        isSystem: true,
+        region: 'cn',
+      })
+      .returning();
+    return t;
+  }
+
+  private async ensureBizTenant(
+    db: NodePgDatabase<typeof schema>,
+    slug: string,
+    name: string,
+  ): Promise<string> {
+    const [ex] = await db.select().from(tenants).where(eq(tenants.slug, slug)).limit(1);
+    if (ex) return ex.id;
+    const [t] = await db
+      .insert(tenants)
+      .values({
+        id: generateId(ID_PREFIXES.tenant),
+        slug,
+        name,
+        isSystem: false,
+        region: 'cn',
+      })
+      .returning();
+    return t.id;
+  }
+
+  private async createAccount(
+    db: NodePgDatabase<typeof schema>,
+    displayName: string,
+    password: string,
+    isPlatformOperator: boolean,
+  ): Promise<string> {
+    const id = generateId(ID_PREFIXES.account);
+    await db.insert(accounts).values({
+      id,
+      displayName,
+      passwordHash: await hashPassword(password),
+      isPlatformOperator,
+      status: 'active',
+    });
+    return id;
+  }
+
+  private async createIdentity(
+    db: NodePgDatabase<typeof schema>,
+    accountId: string,
+    type: string,
+    value: string,
+  ): Promise<void> {
+    const id = generateId(ID_PREFIXES.identity);
+    await db.insert(identities).values({
+      id,
+      accountId,
+      type,
+      value,
+      isVerified: true,
+      isPrimary: true,
+    });
+    await db.update(accounts).set({ primaryIdentityId: id }).where(eq(accounts.id, accountId));
+  }
+
+  private async createMembership(
+    db: NodePgDatabase<typeof schema>,
+    accountId: string,
+    tenantId: string,
+    name: string,
+    i18n_name: Record<string, string>,
+  ): Promise<string> {
+    const [ex] = await db
+      .select()
+      .from(memberships)
+      .where(and(eq(memberships.accountId, accountId), eq(memberships.tenantId, tenantId)))
+      .limit(1);
+    if (ex) return ex.id;
+    const id = generateId(ID_PREFIXES.membership);
+    await db.insert(memberships).values({
+      id,
+      accountId,
+      tenantId,
+      name,
+      nickname: name,
+      i18n_name,
+      status: 'active',
+    });
+    return id;
+  }
+
+  private async ensureRole(
+    db: NodePgDatabase<typeof schema>,
+    tenantId: string,
+    code: string,
+    name: string,
+    opts: { isSuperAdmin: boolean; dataScope: string; i18n_name: Record<string, string> },
+  ): Promise<string> {
+    const [ex] = await db
+      .select()
+      .from(roles)
+      .where(and(eq(roles.tenantId, tenantId), eq(roles.code, code)))
+      .limit(1);
+    if (ex) return ex.id;
+    const id = generateId(ID_PREFIXES.role);
+    await db.insert(roles).values({
+      id,
+      tenantId,
+      code,
+      name,
+      i18n_name: opts.i18n_name,
+      isSuperAdmin: opts.isSuperAdmin,
+      isSystem: true,
+      dataScope: opts.dataScope,
+    });
+    return id;
+  }
+
+  private async assignRole(
+    db: NodePgDatabase<typeof schema>,
+    tenantId: string,
+    roleId: string,
+    memberId: string,
+  ): Promise<void> {
+    await db
+      .insert(roleAssignments)
+      .values({
+        id: generateId(ID_PREFIXES.roleAssignment),
+        tenantId,
+        roleId,
+        memberId,
+      })
+      .onConflictDoNothing();
+  }
+
+  private async grantPermission(
+    db: NodePgDatabase<typeof schema>,
+    tenantId: string,
+    roleId: string,
+    permission: string,
+  ): Promise<void> {
+    await db
+      .insert(rolePermissions)
+      .values({
+        id: generateId(ID_PREFIXES.rolePermission),
+        tenantId,
+        roleId,
+        permission,
+      })
+      .onConflictDoNothing();
+  }
+}

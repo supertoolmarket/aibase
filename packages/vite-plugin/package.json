@@ -1,0 +1,35 @@
+{
+  "name": "@stm/admin-vite-plugin",
+  "version": "0.1.0",
+  "description": "Admin 2.0 Vite 构建插件：自动扫描 admin.config.ts 与前端扩展动态合流引擎",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./client.d.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit",
+    "test": "node test/vite-plugin.spec.mjs"
+  },
+  "dependencies": {
+    "@stm/admin-common": "workspace:*"
+  },
+  "peerDependencies": {
+    "vite": "^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.12.3",
+    "typescript": "~6.0.2",
+    "vite": "^8.0.12"
+  },
+  "license": "Apache-2.0"
+}

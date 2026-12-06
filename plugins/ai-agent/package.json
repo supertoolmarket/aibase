@@ -1,0 +1,73 @@
+{
+  "name": "@stm/admin-plugin-ai-agent",
+  "version": "0.1.0",
+  "description": "Admin 2.0 AI 智能助手全栈插件（多步骤持久对话、HITL 人工审批确认、RLS 隔离与可选 BPMN 协同工具）",
+  "type": "module",
+  "main": "dist/index.js",
+  "module": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client/index.d.ts",
+      "import": "./dist/client/index.js",
+      "default": "./dist/client/index.js"
+    }
+  },
+  "admin": {
+    "dashboard": "./dist/client/index.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test --test-concurrency=1 test/*.spec.mjs",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@stm/ai-agent-core": "workspace:*",
+    "@stm/ai-agent-nestjs": "workspace:*",
+    "@stm/ai-agent-react": "workspace:*",
+    "@stm/ai-agent-ui": "workspace:*",
+    "@nestjs/common": "^11.0.0",
+    "@nestjs/core": "^11.0.0",
+    "@nestjs/platform-express": "^11.0.0",
+    "@stm/admin-common": "workspace:*",
+    "@stm/admin-core": "workspace:*",
+    "@stm/admin-ui": "workspace:*",
+    "@stm/pg-scheduler-nestjs": "workspace:*",
+    "ai": "^4.3.19",
+    "drizzle-orm": "^0.39.0",
+    "lucide-react": "^1.16.0",
+    "pg": "^8.13.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-i18next": "^17.0.11",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.1",
+    "zod": "^3.24.0"
+  },
+  "peerDependencies": {
+    "@stm/bpmn-engine": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@stm/bpmn-engine": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.50.0",
+    "@stm/bpmn-engine": "workspace:*",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.0.0",
+    "@types/pg": "^8.11.10",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "happy-dom": "^21.0.4",
+    "typescript": "^5.7.0"
+  },
+  "license": "Apache-2.0"
+}

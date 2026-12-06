@@ -1,0 +1,242 @@
+import 'reflect-metadata';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, it } from 'node:test';
+import { SetupService } from '../dist/auth/setup.service.js';
+import { ComplianceService } from '../dist/auth/compliance.service.js';
+
+function makeMockDb({ setupCompleted = false, selectQueue = [] } = {}) {
+  let sIdx = 0;
+  const inserts = [];
+  const updates = [];
+
+  const nextSelect = () => {
+    if (sIdx < selectQueue.length) {
+      return selectQueue[sIdx++];
+    }
+    return [];
+  };
+
+  const makeThenable = (fn) => {
+    const obj = {
+      where: () => obj,
+      innerJoin: () => obj,
+      leftJoin: () => obj,
+      orderBy: () => obj,
+      limit: () => Promise.resolve(fn()),
+      then: (resolve, reject) => Promise.resolve(fn()).then(resolve, reject),
+    };
+    return obj;
+  };
+
+  const db = {
+    inserts,
+    updates,
+    select: () => ({
+      from: () => makeThenable(nextSelect),
+    }),
+    insert: () => ({
+      values: (vals) => {
+        inserts.push(vals);
+        return {
+          returning: () => Promise.resolve([{ id: vals?.id || 'id_1', slug: vals?.slug || 'platform' }]),
+          onConflictDoNothing: () => Promise.resolve(undefined),
+          then: (resolve, reject) => Promise.resolve(undefined).then(resolve, reject),
+        };
+      },
+    }),
+    update: () => ({
+      set: (vals) => {
+        updates.push(vals);
+        return {
+          where: () => ({
+            returning: () => Promise.resolve([]),
+            then: (resolve, reject) => Promise.resolve(undefined).then(resolve, reject),
+          }),
+        };
+      },
+    }),
+    execute: async () => ({ rows: [{ alive: 1, count: 10, exists: true }] }),
+    transaction: async (fn) => fn(db),
+  };
+
+  if (setupCompleted) {
+    // readPlatformSettings -> findSystemTenant
+    selectQueue.unshift([{ id: 'tnt_sys', slug: 'platform', settings: { setupCompleted: true } }]);
+  }
+
+  return db;
+}
+
+describe('M4-06 首次安装向导 (SetupService) 与防重入锁死', () => {
+  it('isCompleted() 空库/异常时安全返回 false，已初始化时返回 true', async () => {
+    const emptyDb = {
+      select: () => ({
+        from: () => ({
+          where: () => ({
+            limit: async () => {
+              throw new Error('relation "admin_tenants" does not exist');
+            },
+          }),
+        }),
+      }),
+    };
+    const svcEmpty = new SetupService(emptyDb, new ComplianceService());
+    assert.equal(await svcEmpty.isCompleted(), false);
+
+    const doneDb = makeMockDb({ setupCompleted: true });
+    const svcDone = new SetupService(doneDb, new ComplianceService());
+    assert.equal(await svcDone.isCompleted(), true);
+  });
+
+  it('setupCompleted=true 后 testDbConnection / initDbTables / run 一律抛 403 FORBIDDEN', async () => {
+    const makeDoneSvc = () => new SetupService(makeMockDb({ setupCompleted: true }), new ComplianceService());
+
+    await assert.rejects(
+      () => makeDoneSvc().testDbConnection({}),
+      (err) => err.code === 'FORBIDDEN' && err.httpStatus === 403,
+    );
+    await assert.rejects(
+      () => makeDoneSvc().initDbTables({}),
+      (err) => err.code === 'FORBIDDEN' && err.httpStatus === 403,
+    );
+    await assert.rejects(
+      () =>
+        makeDoneSvc().run({
+          mode: 'multiTenant',
+          admin: { identifier: '13800000000', password: 'Password123' },
+        }),
+      (err) => err.code === 'FORBIDDEN' && err.httpStatus === 403,
+    );
+  });
+
+  it('getDbStatus() 在 setupCompleted=true 时脱敏剥离数据库 info 明细', async () => {
+    const svc = new SetupService(makeMockDb({ setupCompleted: true }), new ComplianceService());
+    const status = await svc.getDbStatus();
+    assert.deepEqual(status, { ok: true, setupCompleted: true });
+    assert.equal('info' in status, false);
+  });
+
+  it('run() 校验弱密码与非法模式报错，单/多租户初始化成功写入 setupCompleted=true', async () => {
+    // 1. 弱密码拒绝
+    const svcWeak = new SetupService(makeMockDb({ selectQueue: [[]] }), new ComplianceService());
+    await assert.rejects(
+      () =>
+        svcWeak.run({
+          mode: 'multiTenant',
+          admin: { identifier: '13800000000', password: 'short' },
+        }),
+      (err) => err.code === 'BAD_REQUEST' && err.httpStatus === 400,
+    );
+
+    // 2. 多租户初始化成功（含初始业务租户）
+    // selectQueue:
+    // 1) isCompleted -> []
+    // 2) dup check main -> []
+    // 3) dup check tenant admin -> []
+    // 4) ensureSystemTenant -> []
+    // 5) ensureRole platform_operator -> []
+    // 6) createMembership -> []
+    // 7) ensureBizTenant -> []
+    // 8) ensureRole admin -> []
+    // 9) ensureRole member -> []
+    // 10) createMembership biz -> []
+    // 11) patchPlatformSettings -> findSystemTenant -> [{ id: 'tnt_sys', slug: 'platform', settings: {} }]
+    const selectQueue = [
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [{ id: 'tnt_sys', slug: 'platform', settings: {} }],
+    ];
+    const dbOk = makeMockDb({ selectQueue });
+    const complianceMock = {
+      setPlatformConfig: async () => {},
+      setTenantConfig: async () => {},
+    };
+    const svcOk = new SetupService(dbOk, complianceMock);
+    const res = await svcOk.run({
+      mode: 'multiTenant',
+      admin: { identifier: '13800000000', password: 'Password123', displayName: '平台超管' },
+      complianceTier: 'standard',
+      initialTenant: {
+        tenantName: '演示企业',
+        slug: 'demo',
+        admin: { identifier: '13800000001' },
+      },
+    });
+    assert.equal(res.ok, true);
+    assert.equal(res.mode, 'multiTenant');
+    assert.equal(res.adminIdentifier, '13800000000');
+    assert.equal(res.tenantAdmin?.tenantName, '演示企业');
+    const settingsUpdate = dbOk.updates.find((u) => u.settings?.setupCompleted === true);
+    assert.ok(settingsUpdate);
+    assert.equal(settingsUpdate.settings.deploymentMode, 'multiTenant');
+  });
+
+  it('resolveRestrictedRoleCredentials 与 applyRestrictedRoleCredentials 应支持选填两个账号且留空时复用超管 postgres 密码（绝不用默认密码）', async () => {
+    const svc = new SetupService(makeMockDb(), new ComplianceService());
+    const queries = [];
+    const mockPool = {
+      query: async (sql) => {
+        queries.push(sql);
+        return { rows: [] };
+      },
+    };
+    const origEnvPath = process.env.ADMIN_ENV_FILE_PATH;
+    const tmpEnv = path.join(os.tmpdir(), `admin2_setup_sec_${Date.now()}.env`);
+
+    try {
+      process.env.ADMIN_ENV_FILE_PATH = tmpEnv;
+
+      // 1. 无任何密码时必须拒绝
+      assert.throws(
+        () => svc['resolveRestrictedRoleCredentials']({}, ''),
+        /严禁使用硬编码默认密码/,
+      );
+
+      // 2. 仅填超管密码、另外两个受限账号留空 -> 复用超管密码，绝不用 *_dev_pw
+      const credsReuse = svc['resolveRestrictedRoleCredentials']({}, 'MyPostgresSecret!88');
+      assert.equal(credsReuse.appUser, 'admin2_app_user');
+      assert.equal(credsReuse.appPassword, 'MyPostgresSecret!88');
+      assert.equal(credsReuse.schedulerUser, 'admin2_scheduler_worker');
+      assert.equal(credsReuse.schedulerPassword, 'MyPostgresSecret!88');
+
+      // 3. 选填自定义两个账号及各自密码 -> 使用自定义值
+      const credsCustom = svc['resolveRestrictedRoleCredentials'](
+        {
+          appUser: 'custom_app',
+          appPassword: 'AppSecret!1',
+          schedulerUser: 'custom_sched',
+          schedulerPassword: 'SchedSecret!2',
+        },
+        'MyPostgresSecret!88',
+      );
+      await svc['applyRestrictedRoleCredentials'](mockPool, credsCustom);
+      assert.equal(queries.length, 2);
+      assert.ok(queries[0].includes('CREATE ROLE "custom_app" WITH LOGIN PASSWORD \'AppSecret!1\''));
+      assert.ok(queries[1].includes('CREATE ROLE "custom_sched" WITH LOGIN PASSWORD \'SchedSecret!2\''));
+
+      const written = svc['persistEnvConfig']('postgresql://postgres:MyPostgresSecret!88@127.0.0.1:5432/prod_db', credsReuse);
+      assert.equal(written.envWritten, true);
+      const envText = fs.readFileSync(tmpEnv, 'utf8');
+      assert.ok(envText.includes('DB_APP_USER=admin2_app_user'));
+      assert.ok(envText.includes('DB_APP_PASSWORD=MyPostgresSecret!88'));
+      assert.ok(envText.includes('DB_SCHEDULER_USER=admin2_scheduler_worker'));
+      assert.ok(envText.includes('DB_SCHEDULER_PASSWORD=MyPostgresSecret!88'));
+      assert.ok(!envText.includes('_dev_pw'), '.env 中严禁写入任何开发默认密码');
+    } finally {
+      try { if (fs.existsSync(tmpEnv)) fs.unlinkSync(tmpEnv); } catch {}
+      if (origEnvPath !== undefined) process.env.ADMIN_ENV_FILE_PATH = origEnvPath;
+      else delete process.env.ADMIN_ENV_FILE_PATH;
+    }
+  });
+});

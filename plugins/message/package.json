@@ -1,0 +1,56 @@
+{
+  "name": "@stm/admin-plugin-message",
+  "version": "0.1.0",
+  "description": "Admin 2.0 消息通知中心插件（支持站内信收发、角色/部门多模式广播展开、未读计数、平台调度历史归档与顶栏铃铛插槽）",
+  "type": "module",
+  "main": "dist/index.js",
+  "module": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client/index.d.ts",
+      "import": "./dist/client/index.js",
+      "default": "./dist/client/index.js"
+    }
+  },
+  "admin": {
+    "dashboard": "./dist/client/index.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test:m305": "node test/m3-05-message.spec.mjs",
+    "test": "node test/m3-05-message.spec.mjs"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.0.0",
+    "@nestjs/core": "^11.0.0",
+    "@nestjs/platform-express": "^11.0.0",
+    "@stm/admin-common": "workspace:*",
+    "@stm/admin-core": "workspace:*",
+    "@stm/admin-ui": "workspace:*",
+    "@stm/pg-scheduler": "workspace:*",
+    "@stm/pg-scheduler-nestjs": "workspace:*",
+    "lucide-react": "^1.16.0",
+    "pg": "^8.13.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-i18next": "^17.0.11",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.1"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.0.0",
+    "@types/pg": "^8.11.10",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "happy-dom": "^21.0.4",
+    "typescript": "^5.7.0"
+  },
+  "license": "Apache-2.0"
+}

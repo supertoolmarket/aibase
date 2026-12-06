@@ -1,0 +1,414 @@
+import 'reflect-metadata';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { NestFactory, Reflector } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { loadAppEnv, resolveDevEnvConfig } from '../scripts/env.mjs';
+
+const __appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+loadAppEnv(__appRoot);
+const DEV_ENV = resolveDevEnvConfig();
+import pg from 'pg';
+import {
+  Module,
+  Controller,
+  Get,
+  ValidationPipe,
+  ExceptionFilter,
+  Catch,
+  ArgumentsHost,
+  HttpException,
+  HttpStatus,
+  CallHandler,
+  ExecutionContext,
+  Injectable,
+  NestInterceptor,
+} from '@nestjs/common';
+import type { Response, Request } from 'express';
+import cookieParser from 'cookie-parser';
+import { map } from 'rxjs/operators';
+import { Observable } from 'rxjs';
+import {
+  DatabaseModule,
+  AuthModule,
+  Public,
+  BYPASS_TRANSFORM,
+  assertM13DbConfig,
+  resolveRestrictedDbPassword,
+  SetupService,
+} from '@stm/admin-core';
+import {
+  BusinessException,
+  DEFAULT_ERROR_CODE_HTTP_STATUS,
+  isBusinessException,
+} from '@stm/admin-common';
+import { PluginBootstrapper } from './bootstrapper';
+
+const PORT = parseInt(DEV_ENV.serverPort, 10);
+const CLIENT_DEV_PORT = parseInt(DEV_ENV.clientPort, 10);
+const SERVER_HOST = DEV_ENV.serverHost;
+const startTime = Date.now();
+
+// 1. 系统与健康检查控制器
+@Controller()
+export class SystemController {
+  @Public()
+  @Get('health')
+  getHealth() {
+    return {
+      status: 'ok',
+      timestamp: new Date().toISOString(),
+    };
+  }
+
+  @Public()
+  @Get('system/info')
+  getInfo() {
+    return {
+      systemName: 'Admin 2.0 Enterprise Control Center',
+      version: '2.0.0-M1',
+      isInitialized: true,
+      modules: [
+        { name: '@stm/admin-common', role: 'Public SPI & Contract Core', status: 'ready' },
+        { name: '@stm/admin-core', role: 'Micro-kernel & Lifecycle Orchestrator', status: 'ready' },
+        { name: '@stm/admin-ui', role: 'Frontend Container & Plugin Host', status: 'ready' },
+        { name: '@stm/admin-app', role: 'Lightweight Host & Distribution Base', status: 'active' },
+      ],
+      activeProfile: 'greenfield-standalone',
+    };
+  }
+}
+
+
+// 3. 统一响应包装拦截器
+export class TransformInterceptor implements NestInterceptor {
+  private readonly reflector: Reflector;
+  constructor(reflector: Reflector) {
+    this.reflector = reflector;
+  }
+
+  intercept(context: ExecutionContext, next: CallHandler): Observable<any> {
+    const bypass = this.reflector.getAllAndOverride<boolean>(BYPASS_TRANSFORM, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (bypass) {
+      return next.handle();
+    }
+    return next.handle().pipe(
+      map((data) => ({
+        code: 200,
+        data,
+        message: 'ok',
+      })),
+    );
+  }
+}
+
+export function createCorsOriginValidator(allowedOrigins: string[]) {
+  return (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) =>
+    validateCorsOrigin(origin, allowedOrigins, callback);
+}
+
+export function validateCorsOrigin(
+  origin: string | undefined,
+  allowedOrigins: string[],
+  callback: (err: Error | null, allow?: boolean) => void,
+) {
+  if (!origin || allowedOrigins.includes(origin)) {
+    return callback(null, true);
+  }
+  return callback(new Error(`CORS blocked for untrusted origin: ${origin}`), false);
+}
+
+export async function bootstrap(options: { listen?: boolean | number } = {}) {
+  const runtimeRole = process.env.DB_APP_USER || 'admin2_app_user';
+  const rlsUser = process.env.DB_RLS_USER || process.env.DB_APP_USER || 'admin2_app_user';
+  const schedulerUser = process.env.DB_SCHEDULER_USER || 'admin2_scheduler_worker';
+  const adminUser = process.env.DB_ADMIN_USER || process.env.DB_OWNER_USER || process.env.DB_USER || '';
+  const adminPassword = process.env.DB_ADMIN_PASSWORD || process.env.DB_OWNER_PASSWORD || process.env.DB_PASSWORD;
+  const insecureDevPasswords = new Set([
+    'admin2_app_user_dev_pw',
+    'admin2_scheduler_dev_pw',
+    'app_runtime_user_pw',
+    'app_scheduler_user_pw',
+  ]);
+  const appPassword = resolveRestrictedDbPassword('app');
+  const schedulerPassword = resolveRestrictedDbPassword('scheduler');
+  if (
+    insecureDevPasswords.has(appPassword) ||
+    insecureDevPasswords.has(schedulerPassword)
+  ) {
+    throw new Error('[Admin 2.0 Server] 严禁使用硬编码默认数据库密码，请使用安装向导设置的账号凭据');
+  }
+  if (process.env.NODE_ENV === 'production') {
+    if (!adminUser || !adminPassword) {
+      throw new Error('[Admin 2.0 Server] 生产环境缺少必须的数据库凭据 (DB_ADMIN_USER / DB_ADMIN_PASSWORD)');
+    }
+    if (!appPassword || !schedulerPassword) {
+      throw new Error('[Admin 2.0 Server] 生产环境缺少受限/调度数据库口令 (DB_APP_PASSWORD / DB_SCHEDULER_PASSWORD 或 DB_ADMIN_PASSWORD)');
+    }
+  }
+  const validatedAdminDb = assertM13DbConfig({
+    host: process.env.DB_HOST,
+    port: process.env.DB_PORT,
+    database: process.env.DB_NAME,
+    user: adminUser,
+    purpose: 'admin',
+  });
+  assertM13DbConfig({
+    host: validatedAdminDb.host,
+    port: validatedAdminDb.port,
+    database: validatedAdminDb.database,
+    user: runtimeRole,
+    purpose: 'runtime',
+  });
+  assertM13DbConfig({
+    host: validatedAdminDb.host,
+    port: validatedAdminDb.port,
+    database: validatedAdminDb.database,
+    user: rlsUser,
+    purpose: 'runtime',
+  });
+  assertM13DbConfig({
+    host: validatedAdminDb.host,
+    port: validatedAdminDb.port,
+    database: validatedAdminDb.database,
+    user: schedulerUser,
+    purpose: 'scheduler',
+  });
+
+  // 1. 消费 admin.config.ts 配置文件解析并加载插件
+  const { backendPlugins, frontendPlugins } = await PluginBootstrapper.resolvePluginsFromConfig();
+
+  // 2. 使用特权账号执行调度 7 表与各插件 Schema 特权安装（幂等建表、行级安全策略、受限账号赋权）
+  const adminPool = new pg.Pool({
+    host: validatedAdminDb.host,
+    port: validatedAdminDb.port,
+    user: validatedAdminDb.user,
+    password: adminPassword,
+    database: validatedAdminDb.database,
+  });
+
+  let dbReachable = false;
+  try {
+    await adminPool.query('SELECT 1');
+    dbReachable = true;
+  } catch (probeErr: any) {
+    if (options.listen === false) {
+      await adminPool.end();
+      throw probeErr;
+    }
+    console.warn(
+      `\x1b[33m[Admin 2.0 Server] 未检测到可用数据库 (${probeErr?.message || probeErr})，已进入「首次安装向导」降级模式\x1b[0m`,
+    );
+  }
+
+  if (!dbReachable) {
+    await adminPool.end();
+    return startSetupOnlyFallbackServer(options, backendPlugins, frontendPlugins);
+  }
+
+  try {
+    await PluginBootstrapper.installPluginsSchema(adminPool, backendPlugins, frontendPlugins, {
+      runtimeRole,
+      schedulerRole: schedulerUser,
+    });
+  } finally {
+    await adminPool.end();
+  }
+
+  // 3. 动态装配宿主 AppModule 并启动 Nest 应用
+  const AppModule = PluginBootstrapper.createAppModule(backendPlugins, frontendPlugins, {
+    controllers: [SystemController],
+  });
+
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    logger: false,
+    bodyParser: false,
+    abortOnError: false,
+  });
+  const apiBodyLimit = process.env.API_BODY_LIMIT || '20mb';
+  app.useBodyParser('json', { limit: apiBodyLimit });
+  app.useBodyParser('urlencoded', { limit: apiBodyLimit, extended: true });
+
+  // 默认不信任反向代理，防止私网客户端直连时伪造 X-Forwarded-For 规避限流与风控
+  // 生产环境部署在真实反向代理背后时，显式通过 TRUST_PROXY 环境变量配置受信任代理 IP/CIDR
+  if (process.env.TRUST_PROXY) {
+    (app.getHttpAdapter().getInstance() as any).set?.('trust proxy', process.env.TRUST_PROXY);
+  } else {
+    (app.getHttpAdapter().getInstance() as any).set?.('trust proxy', false);
+  }
+
+  app.use(cookieParser());
+  app.setGlobalPrefix('api');
+
+  const defaultOrigins = [
+    `http://localhost:${CLIENT_DEV_PORT}`,
+    `http://127.0.0.1:${CLIENT_DEV_PORT}`,
+    'http://localhost:8088',
+    'http://127.0.0.1:8088',
+    'http://localhost:5173',
+  ];
+  const allowedOrigins = process.env.ALLOWED_ORIGINS
+    ? Array.from(
+        new Set([
+          ...defaultOrigins,
+          ...process.env.ALLOWED_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean),
+        ]),
+      )
+    : defaultOrigins;
+
+  app.enableCors({
+    origin: createCorsOriginValidator(allowedOrigins),
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Tenant-Id', 'Accept-Language'],
+  });
+
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      transform: true,
+    }),
+  );
+
+  app.useGlobalInterceptors(new TransformInterceptor(app.get(Reflector)));
+
+  if (typeof options.listen === 'number') {
+    await app.listen(options.listen, SERVER_HOST);
+    console.log(`[Admin 2.0 Server] Micro-kernel API server is running on http://localhost:${options.listen}/api (Web: http://localhost:${CLIENT_DEV_PORT})`);
+  }
+  return app;
+}
+
+async function startSetupOnlyFallbackServer(
+  options: { listen?: boolean | number },
+  backendPlugins: any[],
+  frontendPlugins: any[],
+) {
+  const { createServer } = await import('node:http');
+
+  const pluginSchemas = [...backendPlugins]
+    .filter((p) => p?.schemaSql)
+    .map((p) => ({
+      pluginName: p.name,
+      schemaSql: p.schemaSql,
+      targetSchema: p.targetSchema,
+      schedulerTables: p.schedulerTables,
+      tablePrivileges: p.tablePrivileges,
+      functionGrants: p.functionGrants,
+      postInstallSql: p.postInstallSql,
+    }));
+  const setupSvc = new SetupService(null as any, null as any, undefined, pluginSchemas);
+
+  const resolveErrStatus = (err: any) =>
+    isBusinessException(err)
+      ? (err.httpStatus ?? 400)
+      : (err?.status || err?.statusCode || 500);
+
+  const sendJson = (res: any, status: number, payload: any) => {
+    res.writeHead(status, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With',
+    });
+    res.end(JSON.stringify(payload));
+  };
+
+  const readJsonBody = (req: any): Promise<any> =>
+    new Promise((resolve, reject) => {
+      let raw = '';
+      req.on('data', (chunk: any) => { raw += chunk; });
+      req.on('end', () => {
+        if (!raw.trim()) return resolve({});
+        try {
+          resolve(JSON.parse(raw));
+        } catch {
+          reject(new BusinessException('BAD_REQUEST', '请求体 JSON 格式错误', 400));
+        }
+      });
+      req.on('error', reject);
+    });
+
+  let server: any = null;
+  server = createServer((req, res) => {
+    void (async () => {
+      if (req.method === 'OPTIONS') {
+        sendJson(res, 204, {});
+        return;
+      }
+      const pathname = (req.url || '/').split('?')[0];
+      try {
+        if (req.method === 'GET' && pathname === '/api/health') {
+          sendJson(res, 200, {
+            code: 200,
+            data: { status: 'setup_required', service: 'admin2-app-server' },
+            message: 'ok',
+          });
+          return;
+        }
+        if (req.method === 'GET' && pathname === '/api/setup/status') {
+          sendJson(res, 200, { code: 200, data: { setupCompleted: false }, message: 'ok' });
+          return;
+        }
+        if (req.method === 'GET' && pathname === '/api/setup/db-status') {
+          const data = await setupSvc.getDbStatus();
+          sendJson(res, 200, { code: 200, data, message: 'ok' });
+          return;
+        }
+        if (req.method === 'POST' && pathname === '/api/setup/test-db') {
+          const body = await readJsonBody(req);
+          const data = await setupSvc.testDbConnection(body);
+          sendJson(res, 200, { code: 200, data, message: 'ok' });
+          return;
+        }
+        if (req.method === 'POST' && pathname === '/api/setup/init-db') {
+          const body = await readJsonBody(req);
+          const data = await setupSvc.initDbTables(body);
+          sendJson(res, 200, { code: 200, data, message: 'ok' });
+          if (data?.ok) {
+            setImmediate(() => {
+              server?.close(async () => {
+                try {
+                  console.log('\x1b[32m[Admin 2.0 Server] 数据库初始化完成，正在热切换至完整业务服务...\x1b[0m');
+                  await bootstrap(options);
+                } catch (bootErr) {
+                  console.error('[Admin 2.0 Server] 热切换启动失败:', bootErr);
+                }
+              });
+            });
+          }
+          return;
+        }
+        sendJson(res, 404, { code: 404, message: '系统尚未初始化，请先完成安装向导' });
+      } catch (err: any) {
+        const status = resolveErrStatus(err);
+        const message = err?.message || 'Internal Server Error';
+        sendJson(res, status, { code: status, message, error: message });
+      }
+    })();
+  });
+
+  const listenPort = typeof options.listen === 'number' ? options.listen : PORT;
+  await new Promise<void>((resolve) => {
+    server.listen(listenPort, SERVER_HOST, () => {
+      console.log(`🚀 Admin 2.0 Setup-Only Fallback listening on http://${SERVER_HOST}:${listenPort}/api`);
+      resolve();
+    });
+  });
+  return { close: () => new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve())) };
+}
+
+export function checkAndRunMainCli(entryArg = process.argv[1], bootstrapFn = bootstrap, listenPort = PORT) {
+  if (entryArg && (entryArg.endsWith('server/main.ts') || entryArg.endsWith('server/main.js') || entryArg === fileURLToPath(import.meta.url))) {
+    return bootstrapFn({ listen: listenPort }).catch((err) => {
+      console.error('[Admin 2.0 Server] Fatal startup error:', err);
+      process.exit(1);
+    });
+  }
+  return null;
+}
+
+checkAndRunMainCli();

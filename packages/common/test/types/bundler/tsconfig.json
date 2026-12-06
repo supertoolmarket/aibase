@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "target": "ES2022",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": ["node"],
+    "paths": {
+      "@stm/admin-common": ["../../../dist/index.d.ts"],
+      "@stm/admin-common/*": ["../../../dist/*/index.d.ts"]
+    }
+  },
+  "include": ["test-negative.ts"]
+}
+

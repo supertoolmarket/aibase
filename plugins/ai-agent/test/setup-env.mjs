@@ -1,0 +1,35 @@
+import { GlobalWindow } from 'happy-dom';
+
+const window = new GlobalWindow({ url: 'http://localhost:8188', width: 1440, height: 900 });
+globalThis.window = window;
+globalThis.document = window.document;
+globalThis.localStorage = window.localStorage;
+globalThis.Event = window.Event;
+globalThis.CustomEvent = window.CustomEvent;
+globalThis.MouseEvent = window.MouseEvent;
+globalThis.KeyboardEvent = window.KeyboardEvent;
+globalThis.Node = window.Node;
+globalThis.NodeFilter = window.NodeFilter;
+globalThis.HTMLInputElement = window.HTMLInputElement;
+globalThis.HTMLElement = window.HTMLElement;
+globalThis.customElements = window.customElements;
+globalThis.getComputedStyle = window.getComputedStyle.bind(window);
+globalThis.MutationObserver = window.MutationObserver;
+globalThis.requestAnimationFrame = (cb) => setTimeout(cb, 0);
+globalThis.cancelAnimationFrame = (id) => clearTimeout(id);
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+import i18n from '../../../packages/ui/node_modules/i18next/index.js';
+import { initReactI18next } from 'react-i18next';
+
+if (!i18n.isInitialized) {
+  await i18n.use(initReactI18next).init({
+    lng: 'zh-CN',
+    fallbackLng: 'zh-CN',
+    resources: {
+      'zh-CN': {},
+      en: {},
+    },
+    interpolation: { escapeValue: false },
+  });
+}

@@ -1,0 +1,193 @@
+{
+  "name": "@stm/admin-common",
+  "version": "0.1.0",
+  "description": "Admin 2.0 公共类型定义、SPI扩展点与统一契约",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./locales/*": "./locales/*",
+    "./plugin": {
+      "import": {
+        "types": "./dist/plugin/index.d.ts",
+        "default": "./dist/plugin/index.js"
+      },
+      "require": {
+        "types": "./dist/plugin/index.d.cts",
+        "default": "./dist/plugin/index.cjs"
+      }
+    },
+    "./http": {
+      "import": {
+        "types": "./dist/http/index.d.ts",
+        "default": "./dist/http/index.js"
+      },
+      "require": {
+        "types": "./dist/http/index.d.cts",
+        "default": "./dist/http/index.cjs"
+      }
+    },
+    "./spi": {
+      "import": {
+        "types": "./dist/spi/index.d.ts",
+        "default": "./dist/spi/index.js"
+      },
+      "require": {
+        "types": "./dist/spi/index.d.cts",
+        "default": "./dist/spi/index.cjs"
+      }
+    },
+    "./manifest": {
+      "import": {
+        "types": "./dist/manifest/index.d.ts",
+        "default": "./dist/manifest/index.js"
+      },
+      "require": {
+        "types": "./dist/manifest/index.d.cts",
+        "default": "./dist/manifest/index.cjs"
+      }
+    },
+    "./events": {
+      "import": {
+        "types": "./dist/events/index.d.ts",
+        "default": "./dist/events/index.js"
+      },
+      "require": {
+        "types": "./dist/events/index.d.cts",
+        "default": "./dist/events/index.cjs"
+      }
+    },
+    "./exceptions": {
+      "import": {
+        "types": "./dist/exceptions/index.d.ts",
+        "default": "./dist/exceptions/index.js"
+      },
+      "require": {
+        "types": "./dist/exceptions/index.d.cts",
+        "default": "./dist/exceptions/index.cjs"
+      }
+    },
+    "./dashboard": {
+      "import": {
+        "types": "./dist/dashboard/index.d.ts",
+        "default": "./dist/dashboard/index.js"
+      },
+      "require": {
+        "types": "./dist/dashboard/index.d.cts",
+        "default": "./dist/dashboard/index.cjs"
+      }
+    },
+    "./custom-fields": {
+      "import": {
+        "types": "./dist/custom-fields/index.d.ts",
+        "default": "./dist/custom-fields/index.js"
+      },
+      "require": {
+        "types": "./dist/custom-fields/index.d.cts",
+        "default": "./dist/custom-fields/index.cjs"
+      }
+    },
+    "./compliance": {
+      "import": {
+        "types": "./dist/compliance/index.d.ts",
+        "default": "./dist/compliance/index.js"
+      },
+      "require": {
+        "types": "./dist/compliance/index.d.cts",
+        "default": "./dist/compliance/index.cjs"
+      }
+    }
+  },
+  "typesVersions": {
+    "*": {
+      "plugin": [
+        "./dist/plugin/index.d.ts"
+      ],
+      "http": [
+        "./dist/http/index.d.ts"
+      ],
+      "spi": [
+        "./dist/spi/index.d.ts"
+      ],
+      "manifest": [
+        "./dist/manifest/index.d.ts"
+      ],
+      "events": [
+        "./dist/events/index.d.ts"
+      ],
+      "exceptions": [
+        "./dist/exceptions/index.d.ts"
+      ],
+      "dashboard": [
+        "./dist/dashboard/index.d.ts"
+      ],
+      "custom-fields": [
+        "./dist/custom-fields/index.d.ts"
+      ],
+      "compliance": [
+        "./dist/compliance/index.d.ts"
+      ],
+      "*": [
+        "./dist/*/index.d.ts"
+      ]
+    }
+  },
+  "files": [
+    "dist",
+    "locales",
+    "README.md"
+  ],
+  "scripts": {
+    "clean": "node -e \"fs.rmSync('dist', { recursive: true, force: true });\"",
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test:build": "node scripts/build.mjs && node test/build/packaging.spec.mjs",
+    "test:types": "node scripts/build.mjs && tsc -p test/types/node16/tsconfig.json && tsc -p test/types/bundler/tsconfig.json",
+    "test:unit": "node test/unit/index.mjs",
+    "test:integration": "node scripts/build.mjs && node test/integration/packaging-integration.spec.mjs",
+    "test:pack": "node scripts/test-pack-cleanroom.mjs",
+    "test:all": "npm run clean && npm run build && npm run typecheck && npm run test:build && npm run test:types && npm run test:unit && npm run test:integration && npm run test:pack"
+  },
+  "peerDependencies": {
+    "@nestjs/common": "^11.0.0",
+    "@stm/pg-scheduler": "workspace:*",
+    "@stm/pg-scheduler-nestjs": "workspace:*",
+    "react": "^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@nestjs/common": {
+      "optional": true
+    },
+    "@stm/pg-scheduler": {
+      "optional": true
+    },
+    "@stm/pg-scheduler-nestjs": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@nestjs/common": "^11.0.0",
+    "@stm/pg-scheduler": "workspace:*",
+    "@stm/pg-scheduler-nestjs": "workspace:*",
+    "@types/node": "^22.13.0",
+    "@types/react": "^19.0.0",
+    "react": "^19.0.0",
+    "typescript": "~6.0.2"
+  },
+  "license": "Apache-2.0"
+}

@@ -1,0 +1,42 @@
+{
+  "error": {
+    "auth_required": "ログインしてください",
+    "auth_token_expired": "ログインの有効期限が切れました。再ログインしてください。",
+    "auth_token_invalid": "無効なログイン情報です",
+    "auth_credentials_invalid": "ユーザー名またはパスワードが無効です",
+    "auth_register_disabled": "現在セルフ登録は無効です。管理者にアカウント作成をご依頼ください。",
+    "mfa_code_invalid": "認証コードが無効または期限切れです",
+    "password_reset_required": "初回ログイン時に初期パスワードを変更する必要があります",
+    "too_many_requests": "リクエスト回数が上限を超えました。しばらく待ってから再試行してください。",
+    "unauthorized": "認証に失敗したか、無効な資格情報です",
+    "forbidden": "アクセスが拒否されたか、アカウントが無効です",
+    "bad_request": "無効なリクエストパラメータです",
+    "perm_denied": "この操作を実行する権限がありません",
+    "perm_insufficient_role": "ロール権限が不足しています",
+    "perm_tenant_mismatch": "先にテナントを選択してください",
+    "perm_rls_denied": "{{resourceType}} へのアクセス権限がありません",
+    "perm_sudo_required": "プラットフォーム運営は操作前に sudo 昇格が必要です",
+    "resource_not_found": "{{resourceType}} {{id}} が見つかりません",
+    "tenant_not_found": "テナントが見つかりません",
+    "user_not_found": "アカウントが見つかりません",
+    "validation_error": "入力検証に失敗しました",
+    "invalid_input": "入力が無効です",
+    "invalid_state": "状態が無効です",
+    "resource_already_exists": "リソースが既に存在します",
+    "concurrent_modification": "リソースが他者によって変更されました。更新してから再試行してください。",
+    "rate_limited": "操作が多すぎます。しばらく待ってから再試行してください。",
+    "internal_server_error": "サーバー内部エラー",
+    "service_unavailable": "サービスは一時的に利用できません",
+    "db_error": "データベースエラー",
+    "perm": {
+      "denied": "この操作を実行する権限がありません",
+      "tenant_required": "先にテナントを選択してください",
+      "rls_denied": "{{resourceType}} へのアクセス権限がありません",
+      "sudo_required": "プラットフォーム運営は操作前に sudo 昇格が必要です",
+      "platform_operator_only": "プラットフォーム運営のみ操作可能です"
+    },
+    "resource": {
+      "not_found": "{{resourceType}} {{id}} が見つかりません"
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "aibase-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AIBase — Modular multi-tenant admin microkernel & plugin ecosystem (Built so you can build.)",
+  "license": "Apache-2.0",
+  "packageManager": "pnpm@10.34.4",
+  "scripts": {
+    "dev": "cd packages/app && node scripts/dev.mjs",
+    "build": "pnpm -r --workspace-concurrency=1 run build",
+    "test:unit": "node packages/core/test/tenant-context.spec.mjs && node plugins/sample/test/sample-plugin.spec.mjs"
+  }
+}
