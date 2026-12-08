@@ -75,6 +75,16 @@ export interface QuickSeedResult {
   seederWarnings: string[];
 }
 
+type SeedDeptKey =
+  | 'hq'
+  | 'rd'
+  | 'rd_product'
+  | 'rd_platform'
+  | 'finance'
+  | 'finance_expense'
+  | 'finance_treasury'
+  | 'hr';
+
 interface SamplePersonSpec {
   key: 'admin' | 'member' | 'finance';
   displayName: string;
@@ -85,7 +95,7 @@ interface SamplePersonSpec {
   email: string;
   roleCode: 'admin' | 'member';
   roleLabel: string;
-  deptKey: 'rd' | 'finance';
+  deptKey: SeedDeptKey;
   deptLabel: string;
   position: string;
 }
@@ -115,8 +125,8 @@ const PRIMARY_TENANT_PEOPLE: SamplePersonSpec[] = [
     email: 'xiaowang@demo.local',
     roleCode: 'member',
     roleLabel: '普通成员（发起人）',
-    deptKey: 'rd',
-    deptLabel: '研发部',
+    deptKey: 'rd_product',
+    deptLabel: '研发部 / 产品研发组',
     position: '研发工程师',
   },
   {
@@ -129,9 +139,9 @@ const PRIMARY_TENANT_PEOPLE: SamplePersonSpec[] = [
     email: 'zhaomin@demo.local',
     roleCode: 'member',
     roleLabel: '普通成员（财务/人事复核）',
-    deptKey: 'finance',
-    deptLabel: '财务部',
-    position: '财务出纳专员',
+    deptKey: 'finance_expense',
+    deptLabel: '财务部 / 费用核算组',
+    position: '费用核算专员',
   },
 ];
 
@@ -475,20 +485,21 @@ async function seedTenantDepartments(
   db: NodePgDatabase<typeof schema>,
   tenantId: string,
   deptHeads: Partial<Record<'rd' | 'finance', string>>,
-  memberBindings: Array<{ memberId: string; deptKey: 'rd' | 'finance'; position: string }>,
+  memberBindings: Array<{ memberId: string; deptKey: SeedDeptKey; position: string }>,
 ): Promise<Record<string, string>> {
   if (!(await hasOrgDepartmentTables(db))) {
     return {};
   }
 
+  // Top-level departments run independently in parallel under the company tenant
   const hq = await ensureDepartment(db, {
     tenantId,
     code: 'hq',
     name: '总经办',
-    i18nName: { zh_cn: '总经办', en_us: 'Headquarters', ja_jp: '経営企画室' },
+    i18nName: { zh_cn: '总经办', en_us: 'Executive Office', ja_jp: '経営企画室' },
     parentId: null,
     parentPath: '/',
-    sortOrder: 0,
+    sortOrder: 10,
   });
 
   const rd = await ensureDepartment(db, {
@@ -496,9 +507,29 @@ async function seedTenantDepartments(
     code: 'rd',
     name: '研发部',
     i18nName: { zh_cn: '研发部', en_us: 'R&D Department', ja_jp: '研究開発部' },
-    parentId: hq.id,
-    parentPath: hq.path,
-    sortOrder: 10,
+    parentId: null,
+    parentPath: '/',
+    sortOrder: 20,
+  });
+
+  const rdProduct = await ensureDepartment(db, {
+    tenantId,
+    code: 'rd_product',
+    name: '产品研发组',
+    i18nName: { zh_cn: '产品研发组', en_us: 'Product R&D Team', ja_jp: 'プロダクト開発グループ' },
+    parentId: rd.id,
+    parentPath: rd.path,
+    sortOrder: 21,
+  });
+
+  const rdPlatform = await ensureDepartment(db, {
+    tenantId,
+    code: 'rd_platform',
+    name: '平台架构组',
+    i18nName: { zh_cn: '平台架构组', en_us: 'Platform Architecture Team', ja_jp: 'プラットフォーム基盤グループ' },
+    parentId: rd.id,
+    parentPath: rd.path,
+    sortOrder: 22,
   });
 
   const finance = await ensureDepartment(db, {
@@ -506,9 +537,29 @@ async function seedTenantDepartments(
     code: 'finance',
     name: '财务部',
     i18nName: { zh_cn: '财务部', en_us: 'Finance Department', ja_jp: '財務部' },
-    parentId: hq.id,
-    parentPath: hq.path,
-    sortOrder: 20,
+    parentId: null,
+    parentPath: '/',
+    sortOrder: 30,
+  });
+
+  const financeExpense = await ensureDepartment(db, {
+    tenantId,
+    code: 'finance_expense',
+    name: '费用核算组',
+    i18nName: { zh_cn: '费用核算组', en_us: 'Expense Accounting Team', ja_jp: '経費精算グループ' },
+    parentId: finance.id,
+    parentPath: finance.path,
+    sortOrder: 31,
+  });
+
+  const financeTreasury = await ensureDepartment(db, {
+    tenantId,
+    code: 'finance_treasury',
+    name: '资金结算组',
+    i18nName: { zh_cn: '资金结算组', en_us: 'Treasury & Settlement Team', ja_jp: '資金決済グループ' },
+    parentId: finance.id,
+    parentPath: finance.path,
+    sortOrder: 32,
   });
 
   const hr = await ensureDepartment(db, {
@@ -516,15 +567,19 @@ async function seedTenantDepartments(
     code: 'hr',
     name: '人事部',
     i18nName: { zh_cn: '人事部', en_us: 'HR Department', ja_jp: '人事部' },
-    parentId: hq.id,
-    parentPath: hq.path,
-    sortOrder: 30,
+    parentId: null,
+    parentPath: '/',
+    sortOrder: 40,
   });
 
   const deptMap: Record<string, string> = {
     hq: hq.id,
     rd: rd.id,
+    rd_product: rdProduct.id,
+    rd_platform: rdPlatform.id,
     finance: finance.id,
+    finance_expense: financeExpense.id,
+    finance_treasury: financeTreasury.id,
     hr: hr.id,
   };
 
@@ -570,7 +625,7 @@ async function seedTenantDepartments(
  * Seeds a standard business tenant dataset:
  * - Roles (`admin`, `member`)
  * - 3 sample personas (`lixiao`, `xiaowang`, `zhaomin`) with phone + username + email identities (or secondary tenant admin)
- * - 4 departments (`hq`, `rd`, `finance`, `hr`) when the org plugin tables exist
+ * - Independent top-level departments (`hq`, `rd`, `finance`, `hr`) plus R&D and Finance functional sub-teams when org tables exist
  */
 export async function seedBizTenantSampleDataset(
   db: NodePgDatabase<typeof schema>,
@@ -606,7 +661,7 @@ export async function seedBizTenantSampleDataset(
   const specs = preset === 'secondary' ? [SECONDARY_TENANT_ADMIN] : PRIMARY_TENANT_PEOPLE;
   const memberIds: Partial<Record<'admin' | 'member' | 'finance', string>> = {};
   const credentials: QuickSetupCredentialItem[] = [];
-  const deptBindings: Array<{ memberId: string; deptKey: 'rd' | 'finance'; position: string }> = [];
+  const deptBindings: Array<{ memberId: string; deptKey: SeedDeptKey; position: string }> = [];
 
   for (const person of specs) {
     const { accountId } = await ensureUserWithIdentities(db, {

@@ -73,6 +73,7 @@ export default function BpmnEmbed<T extends BpmnWcTagName = BpmnWcTagName>({
   const effectiveDark = dark ?? hostIsDark;
   const effectiveTheme = theme ?? (hostColorTheme === 'zinc' ? undefined : hostColorTheme);
   const currentUserId = useAuthStore((s) => s.member?.id || s.account?.id || '');
+  const currentDeptId = useAuthStore((s) => s.member?.primaryDeptId || '');
   const [wcReady, setWcReady] = React.useState(false);
   const [loadError, setLoadError] = React.useState<string | null>(null);
 
@@ -134,6 +135,13 @@ export default function BpmnEmbed<T extends BpmnWcTagName = BpmnWcTagName>({
       el.setAttribute('user-id', effectiveUserId);
     } else {
       el.removeAttribute('user-id');
+    }
+
+    const effectiveDeptId = attributes?.['dept-id'] || currentDeptId;
+    if (effectiveDeptId) {
+      el.setAttribute('dept-id', effectiveDeptId);
+    } else {
+      el.removeAttribute('dept-id');
     }
 
     (el as any).customRequest = createHostWcRequestAdapter({

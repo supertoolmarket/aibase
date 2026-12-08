@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { createRoot } from 'react-dom/client';
-import { apiGet, MemberSelect } from '@stm/admin-ui';
+import { apiGet, MemberSelect, DepartmentSelect, useAuthStore } from '@stm/admin-ui';
 
 interface HostFormFieldProps {
   value: unknown;
@@ -39,8 +39,49 @@ export function flattenDepts(depts: DeptNode[]): Array<{ id: string; label: stri
   return out;
 }
 
+const CURRENT_USER_TOKENS = new Set(['${currentUser}', '${currentUserId}', '${starter}']);
+const CURRENT_DEPT_TOKENS = new Set(['${currentDept}', '${currentDeptId}']);
+
+function readAuthMemberSnapshot() {
+  return (
+    useAuthStore as unknown as {
+      getState?: () => {
+        member?: {
+          id?: string;
+          name?: string | null;
+          username?: string | null;
+          identifier?: string | null;
+          primaryDeptId?: string | null;
+        } | null;
+        account?: { id?: string; displayName?: string | null; username?: string | null } | null;
+      };
+    }
+  )?.getState?.();
+}
+
 export function HostMemberSelectField({ value, onChange, readonly, disabled, field }: HostFormFieldProps) {
   const isMultiple = Boolean(field?.multiple);
+  const authState = readAuthMemberSnapshot();
+  // Seed current member metadata so defaultValue='${currentUser}' displays a human name immediately
+  const initialOptions = authState?.member?.id
+    ? [
+        {
+          id: authState.member.id,
+          name:
+            authState.member.name ||
+            authState.account?.displayName ||
+            authState.account?.username ||
+            authState.member.username ||
+            authState.member.id,
+          username: authState.member.username ?? authState.account?.username ?? undefined,
+          identifier: authState.member.identifier ?? undefined,
+        },
+      ]
+    : undefined;
+  const resolvedValue =
+    typeof value === 'string' && CURRENT_USER_TOKENS.has(value.trim())
+      ? authState?.member?.id || ''
+      : value;
 
   const handleChange = (val: unknown) => {
     if (isMultiple) {
@@ -54,11 +95,12 @@ export function HostMemberSelectField({ value, onChange, readonly, disabled, fie
   return (
     <div className="w-full">
       <MemberSelect
-        value={(value as any) ?? (isMultiple ? [] : '')}
+        value={(resolvedValue as any) ?? (isMultiple ? [] : '')}
         onChange={handleChange}
         multiple={isMultiple}
         readOnly={readonly}
         disabled={disabled}
+        initialOptions={initialOptions}
         placeholder={(field?.description as string) || (isMultiple ? '请选择人员（支持多选）' : '请选择人员')}
       />
     </div>
@@ -67,87 +109,32 @@ export function HostMemberSelectField({ value, onChange, readonly, disabled, fie
 
 export function HostDepartmentSelectField({ value, onChange, readonly, disabled, field }: HostFormFieldProps) {
   const isMultiple = Boolean(field?.multiple);
-  const [options, setOptions] = React.useState<Array<{ id: string; label: string }>>([]);
+  const authState = readAuthMemberSnapshot();
+  const resolvedValue =
+    typeof value === 'string' && CURRENT_DEPT_TOKENS.has(value.trim())
+      ? authState?.member?.primaryDeptId || ''
+      : value;
 
-  React.useEffect(() => {
-    let active = true;
-    apiGet<any>('/org/departments')
-      .then((res) => {
-        if (!active) return;
-        const rows = Array.isArray(res) ? res : res?.items || [];
-        setOptions(flattenDepts(rows));
-      })
-      .catch(() => {
-        setOptions([]);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const selectedList = React.useMemo(() => {
-    if (Array.isArray(value)) return value.map(String);
-    if (typeof value === 'string' && value) return [value];
-    return [];
-  }, [value]);
-
-  const deptNameMap = React.useMemo(() => {
-    const m = new Map<string, string>();
-    for (const o of options) m.set(o.id, o.label);
-    return m;
-  }, [options]);
-
-  if (readonly) {
-    const text = selectedList.length > 0 ? selectedList.map((id) => deptNameMap.get(id) || id).join('、') : '—';
-    return (
-      <div className="w-full rounded-md border border-border bg-muted/40 px-3 py-2 text-sm text-foreground">
-        {text}
-      </div>
-    );
-  }
-
-  if (isMultiple) {
-    return (
-      <div className="w-full space-y-1.5">
-        <select
-          multiple
-          disabled={disabled}
-          value={selectedList}
-          onChange={(e) => {
-            const vals = Array.from(e.target.selectedOptions).map((o) => o.value);
-            onChange(vals);
-          }}
-          className="w-full min-h-[88px] rounded-md border border-input bg-background px-2.5 py-1.5 text-sm text-foreground"
-        >
-          {options.map((opt) => (
-            <option key={opt.id} value={opt.id}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-        {selectedList.length > 0 && (
-          <div className="text-xs text-muted-foreground">
-            已选：{selectedList.map((id) => deptNameMap.get(id) || id).join('、')}
-          </div>
-        )}
-      </div>
-    );
-  }
+  const handleChange = (val: unknown) => {
+    if (isMultiple) {
+      onChange(Array.isArray(val) ? val : [val].filter(Boolean));
+    } else {
+      const single = Array.isArray(val) ? val[0] : val;
+      onChange(single || null);
+    }
+  };
 
   return (
-    <select
-      disabled={disabled}
-      value={selectedList[0] || ''}
-      onChange={(e) => onChange(e.target.value || null)}
-      className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground"
-    >
-      <option value="">{(field?.description as string) || '请选择部门'}</option>
-      {options.map((opt) => (
-        <option key={opt.id} value={opt.id}>
-          {opt.label}
-        </option>
-      ))}
-    </select>
+    <div className="w-full">
+      <DepartmentSelect
+        value={(resolvedValue as any) ?? (isMultiple ? [] : '')}
+        onChange={handleChange}
+        multiple={isMultiple}
+        readOnly={readonly}
+        disabled={disabled}
+        placeholder={(field?.description as string) || (isMultiple ? '请选择部门（支持多选）' : '请选择部门')}
+      />
+    </div>
   );
 }
 
@@ -178,7 +165,7 @@ export function registerAdminCustomFields(): void {
     label: '人员选择',
     group: 'selection',
     keyed: true,
-    propertiesPanelEntries: COMMON_PROPERTIES_PANEL_ENTRIES,
+    propertiesPanelEntries: [...COMMON_PROPERTIES_PANEL_ENTRIES, 'defaultCurrentUser'],
     mount: (container: HTMLElement, initialProps: HostFormFieldProps) => {
       const root = createRoot(container);
       const render = (props: HostFormFieldProps) => {
@@ -197,7 +184,7 @@ export function registerAdminCustomFields(): void {
     label: '部门选择',
     group: 'selection',
     keyed: true,
-    propertiesPanelEntries: COMMON_PROPERTIES_PANEL_ENTRIES,
+    propertiesPanelEntries: [...COMMON_PROPERTIES_PANEL_ENTRIES, 'defaultCurrentDept'],
     mount: (container: HTMLElement, initialProps: HostFormFieldProps) => {
       const root = createRoot(container);
       const render = (props: HostFormFieldProps) => {

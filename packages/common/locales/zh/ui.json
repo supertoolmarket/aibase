@@ -1374,7 +1374,7 @@
     "quickScopeSingleDesc": "一家公司独立使用，界面干净专注，适合体验日常审批、部门管理与 AI 助手。",
     "quickScopeMultiTitle": "集团 / 多公司模式（多租户）",
     "quickScopeMultiDesc": "额外包含平台管理后台与第二家示例公司，适合体验多公司统一管理与数据隔离。",
-    "quickFeatureDept": "预设 4 个常用部门（总经办 / 研发 / 财务 / 人事）",
+    "quickFeatureDept": "预设企业组织树（总经办、研发部、财务部、人事部及研发/财务二级分工组）",
     "quickFeatureUsers": "配齐 3 位演示角色（部门主管 李肖、员工 小王、财务 赵敏）",
     "quickFeatureFlows": "自带 2 条真实审批流程（差旅费用报销、员工请假申请）",
     "quickPasswordLabel": "为演示账号统一设置一个登录密码（至少 8 位，含字母和数字）*",

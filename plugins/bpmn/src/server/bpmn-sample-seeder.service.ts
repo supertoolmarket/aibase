@@ -33,10 +33,12 @@ const EXPENSE_APPLY_FORM_SCHEMA = {
       text: '### 差旅与费用报销申请\n请如实填写费用明细与天数，单笔金额超过 **5000 元** 将自动流转财务总监特批。',
     },
     {
-      type: 'textfield',
-      id: 'Field_applicantName',
-      key: 'applicantName',
-      label: '报销人姓名',
+      type: 'userSelect',
+      id: 'Field_applicantId',
+      key: 'applicantId',
+      label: '发起人',
+      description: '默认当前登录人员，可手动修改',
+      defaultValue: '${currentUser}',
       validate: { required: true },
     },
     {
@@ -44,7 +46,8 @@ const EXPENSE_APPLY_FORM_SCHEMA = {
       id: 'Field_costDept',
       key: 'costDeptId',
       label: '费用归属部门',
-      description: '请选择费用承担部门',
+      description: '默认当前登录人部门，可手动修改',
+      defaultValue: '${currentDept}',
       validate: { required: true },
     },
     {

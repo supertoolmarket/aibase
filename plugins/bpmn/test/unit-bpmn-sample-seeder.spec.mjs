@@ -131,6 +131,21 @@ describe('BpmnSampleSeederService', () => {
     assert.equal(published[0].code, 'expense_reimbursement_approval');
     assert.equal(published[0].forms[0].code, 'expense_apply');
     assert.equal(published[0].forms[0].type, 'default');
+    const expenseSchema = typeof published[0].forms[0].schema === 'string'
+      ? JSON.parse(published[0].forms[0].schema)
+      : published[0].forms[0].schema;
+    const starterField = expenseSchema.components.find((c) => c.key === 'applicantId');
+    assert.ok(starterField);
+    assert.equal(starterField.type, 'userSelect');
+    assert.equal(starterField.label, '发起人');
+    assert.equal(starterField.defaultValue, '${currentUser}');
+    const costDeptField = expenseSchema.components.find((c) => c.key === 'costDeptId');
+    assert.ok(costDeptField);
+    assert.equal(costDeptField.type, 'deptSelect');
+    assert.equal(costDeptField.defaultValue, '${currentDept}');
+    const directMgrField = expenseSchema.components.find((c) => c.key === 'directManagerId');
+    assert.ok(directMgrField);
+    assert.equal(directMgrField.defaultValue, undefined);
     assert.equal(published[1].code, 'leave_multi_form_demo');
     assert.deepEqual(
       published[1].forms.map((f) => `${f.type}:${f.code}`),

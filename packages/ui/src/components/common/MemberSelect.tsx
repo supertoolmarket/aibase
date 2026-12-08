@@ -89,6 +89,9 @@ export function MemberSelect({
 
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const resolvedIdsRef = useRef<Set<string>>(new Set());
+  const selectedMapRef = useRef(selectedMap);
+  selectedMapRef.current = selectedMap;
   const isInteracting = disabled || readOnly;
 
   const normalizedValue = useMemo(() => {
@@ -100,6 +103,53 @@ export function MemberSelect({
     }
     return [];
   }, [value]);
+
+  // Resolve preset member IDs to display names before the dropdown is opened
+  useEffect(() => {
+    if (normalizedValue.length === 0) return;
+
+    if (staticMembers) {
+      const matched = staticMembers.filter(
+        (m) => m?.id && normalizedValue.includes(m.id) && !selectedMapRef.current.has(m.id),
+      );
+      if (matched.length > 0) {
+        setSelectedMap((prev) => {
+          const next = new Map(prev);
+          matched.forEach((m) => next.set(m.id, m));
+          return next;
+        });
+      }
+      return;
+    }
+
+    const missingIds = normalizedValue.filter(
+      (id) => !selectedMapRef.current.has(id) && !resolvedIdsRef.current.has(id),
+    );
+    if (missingIds.length === 0) return;
+
+    missingIds.forEach((id) => resolvedIdsRef.current.add(id));
+    let cancelled = false;
+    void apiGet<{ items: MemberOption[]; total: number }>('/members?page=1&pageSize=100')
+      .then((resp) => {
+        if (cancelled) return;
+        const items = resp?.items || [];
+        if (items.length === 0) return;
+        setSelectedMap((prev) => {
+          const next = new Map(prev);
+          items.forEach((item) => {
+            if (item?.id) next.set(item.id, item);
+          });
+          return next;
+        });
+      })
+      .catch(() => {
+        // Keep ID fallback label if member lookup fails or runs under error-mocked tests
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [normalizedValue, staticMembers]);
 
   const fetchMembers = useCallback(
     async (searchKey: string, pageNum: number, append: boolean) => {

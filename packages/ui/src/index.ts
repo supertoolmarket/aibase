@@ -88,6 +88,7 @@ export * from './router/spaNavigate.js';
 
 export * from './components/common/ModalAlert.js';
 export * from './components/common/MemberSelect.js';
+export * from './components/common/DepartmentSelect.js';
 export * from './components/common/MemberTreeSelectModal.js';
 export * from './components/common/OrgDeptTree.js';
 export * from './components/common/MultiLangInput.js';

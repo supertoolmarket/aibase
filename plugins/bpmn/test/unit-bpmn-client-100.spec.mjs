@@ -1045,7 +1045,7 @@ async function runClientTests() {
     });
     deptReadonly.unmount();
 
-    // HostDepartmentSelectField single select
+    // HostDepartmentSelectField single select (DepartmentSelect)
     const deptSingle = render(
       h(HostDepartmentSelectField, {
         value: 'dept_tech',
@@ -1055,17 +1055,17 @@ async function runClientTests() {
     await act(async () => {
       await new Promise((r) => setTimeout(r, 20));
     });
-    const dSel = deptSingle.container.querySelector('select');
-    if (dSel) {
-      act(() => {
-        dSel.value = 'dept_dev';
-        dSel.dispatchEvent(new Event('change', { bubbles: true }));
-      });
-      assert.equal(deptVal, 'dept_dev');
+    const dTrigger = deptSingle.container.querySelector('div[class*="cursor-pointer"]');
+    if (dTrigger) {
+      act(() => { dTrigger.click(); });
+      const devOption = Array.from(deptSingle.container.querySelectorAll('div[class*="cursor-pointer"]')).find((el) =>
+        el.textContent?.includes('开发') || el.textContent?.includes('技术'),
+      );
+      if (devOption) act(() => { devOption.click(); });
     }
     deptSingle.unmount();
 
-    // HostDepartmentSelectField multiple select
+    // HostDepartmentSelectField multiple select (DepartmentSelect)
     const deptMulti = render(
       h(HostDepartmentSelectField, {
         value: ['dept_tech'],
@@ -1076,11 +1076,9 @@ async function runClientTests() {
     await act(async () => {
       await new Promise((r) => setTimeout(r, 20));
     });
-    const dMultiSel = deptMulti.container.querySelector('select');
-    if (dMultiSel) {
-      act(() => {
-        dMultiSel.dispatchEvent(new Event('change', { bubbles: true }));
-      });
+    const dClearBtn = deptMulti.container.querySelector('button[title]');
+    if (dClearBtn) {
+      act(() => { dClearBtn.click(); });
     }
     deptMulti.unmount();
 
@@ -4362,6 +4360,22 @@ async function runClientTests() {
     msSingleProps.onChange(null);
     assert.equal(singleResult, null);
 
+    // HostMemberSelectField seeds current logged-in member into initialOptions
+    const prevAuthState = useAuthStore.getState();
+    useAuthStore.setState({
+      member: { id: 'mem_cur_1', name: '李肖', username: 'lixiao', identifier: '13800000001' },
+      account: { id: 'acc_cur_1', displayName: '李肖', username: 'lixiao' },
+    });
+    const vnodeWithAuth = HostMemberSelectField({
+      value: 'mem_cur_1',
+      onChange: () => {},
+      field: { multiple: false },
+    });
+    assert.deepEqual(vnodeWithAuth.props.children.props.initialOptions, [
+      { id: 'mem_cur_1', name: '李肖', username: 'lixiao', identifier: '13800000001' },
+    ]);
+    useAuthStore.setState(prevAuthState);
+
     // HostDepartmentSelectField error branch
     apiClient.get = async (url) => {
       if (url.includes('/departments')) throw new Error('Dept network fail');
@@ -4379,7 +4393,7 @@ async function runClientTests() {
     assert.ok(fDeptErr.container.textContent?.includes('non_existing_dept_id'));
     fDeptErr.unmount();
 
-    // Department select edit onChange
+    // Department select edit onChange (DepartmentSelect)
     apiClient.get = async (url) => {
       if (url.includes('/departments')) return [{ id: 'dept_a', name: '行政部' }];
       return [];
@@ -4394,15 +4408,34 @@ async function runClientTests() {
       })
     );
     await act(async () => { await new Promise((r) => setTimeout(r, 40)); });
-    const deptSelectEl = fDeptEdit.container.querySelector('select');
-    if (deptSelectEl) {
-      act(() => {
-        deptSelectEl.value = 'dept_a';
-        deptSelectEl.dispatchEvent(new Event('change', { bubbles: true }));
-      });
-      assert.equal(deptSelected, 'dept_a');
-    }
+    const deptTrigger = fDeptEdit.container.querySelector('div[class*="cursor-pointer"]');
+    assert.ok(deptTrigger);
+    act(() => { deptTrigger.click(); });
+    const deptItem = Array.from(fDeptEdit.container.querySelectorAll('div[class*="cursor-pointer"]')).find((el) =>
+      el !== deptTrigger && el.textContent?.includes('行政部'),
+    );
+    assert.ok(deptItem);
+    act(() => { deptItem.click(); });
+    assert.equal(deptSelected, 'dept_a');
     fDeptEdit.unmount();
+
+    // HostDepartmentSelectField resolves ${currentDept} fallback from auth store primaryDeptId
+    const prevAuthDeptState = useAuthStore.getState();
+    useAuthStore.setState({
+      member: { id: 'mem_cur_2', name: '李肖', status: 'active', nickname: '研发主管', primaryDeptId: 'dept_a' },
+    });
+    const fDeptCur = render(
+      h(HostDepartmentSelectField, {
+        value: '${currentDept}',
+        readonly: false,
+        onChange: () => {},
+        field: { multiple: false },
+      })
+    );
+    await act(async () => { await new Promise((r) => setTimeout(r, 40)); });
+    assert.ok(fDeptCur.container.textContent?.includes('行政部'));
+    fDeptCur.unmount();
+    useAuthStore.setState(prevAuthDeptState);
 
     // HostDepartmentSelectField object response { items: [...] } and empty response
     apiClient.get = async (url) => {
@@ -4411,19 +4444,18 @@ async function runClientTests() {
     };
     const fDeptObj = render(
       h(HostDepartmentSelectField, {
-        value: '',
+        value: 'dept_obj_1',
         readonly: false,
-        onChange: () => {},
+        onChange: (v) => { deptSelected = v; },
         field: { multiple: false },
       })
     );
     await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
-    const selEl = fDeptObj.container.querySelector('select');
-    if (selEl) {
-      act(() => {
-        selEl.value = '';
-        selEl.dispatchEvent(new Event('change', { bubbles: true }));
-      });
+    assert.ok(fDeptObj.container.textContent?.includes('研发一部'));
+    const clearObjBtn = fDeptObj.container.querySelector('button');
+    if (clearObjBtn) {
+      act(() => { clearObjBtn.click(); });
+      assert.equal(deptSelected, null);
     }
     fDeptObj.unmount();
 

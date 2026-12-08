@@ -1369,7 +1369,7 @@
     "quickScopeSingleDesc": "1 社向けのすっきりした環境で、承認フローや組織管理・AI 機能をすぐ試せます。",
     "quickScopeMultiTitle": "グループ・複数社モード（マルチテナント）",
     "quickScopeMultiDesc": "プラットフォーム管理画面と 2 社目の検証企業を含み、マルチテナント分離を確認できます。",
-    "quickFeatureDept": "4 つの基本部署（経営企画・開発・財務・人事）",
+    "quickFeatureDept": "企業組織ツリー（経営企画・開発・財務・人事および各配下グループ）",
     "quickFeatureUsers": "3 名のテスト担当者（上長・申請者・財務）",
     "quickFeatureFlows": "2 つの実用承認フロー（経費精算・休暇申請）",
     "quickGuideStep1": "1.「小王」でログインして経費精算または休暇申請を起票します。",

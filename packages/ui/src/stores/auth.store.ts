@@ -57,6 +57,7 @@ export interface MemberBrief {
   i18n_name?: Record<string, string> | null;
   nickname: string | null;
   status: string;
+  primaryDeptId?: string | null;
   username?: string | null;
 }
 
