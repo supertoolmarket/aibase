@@ -385,6 +385,7 @@ export async function bootstrap(options: { listen?: boolean | number; initOnly?:
 
   try {
     await PluginBootstrapper.installPluginsSchema(adminPool, backendPlugins, frontendPlugins, {
+      ownerRole: validatedAdminDb.user,
       runtimeRole,
       schedulerRole: schedulerUser,
     });

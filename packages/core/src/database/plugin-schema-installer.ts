@@ -203,7 +203,12 @@ export class PluginSchemaInstaller {
       schedulerRole?: string;
     } = {},
   ): Promise<{ installedTables: string[] }> {
-    const ownerRole = options.ownerRole || process.env.DB_OWNER_USER || 'admin_owner';
+    const ownerRole =
+      options.ownerRole ||
+      process.env.DB_OWNER_USER ||
+      process.env.DB_ADMIN_USER ||
+      process.env.DB_USER ||
+      'admin_owner';
     const runtimeRole = options.runtimeRole || process.env.DB_APP_USER || process.env.DB_RUNTIME_USER || 'admin2_app_user';
     const schedulerRole = options.schedulerRole || process.env.DB_SCHEDULER_USER || 'admin2_scheduler_worker';
     const targetSchema = def.targetSchema || 'public';

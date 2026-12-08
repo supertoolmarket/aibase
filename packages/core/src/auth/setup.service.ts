@@ -345,8 +345,15 @@ export class SetupService {
       await this.applyRestrictedRoleCredentials(pool, roleCredentials);
 
       if (Array.isArray(this.pluginSchemas) && this.pluginSchemas.length > 0) {
+        const adminOwnerUser =
+          decodeURIComponent(new URL(connStr).username || '') ||
+          process.env.DB_ADMIN_USER ||
+          process.env.DB_OWNER_USER ||
+          process.env.DB_USER ||
+          'postgres';
         for (const def of this.pluginSchemas) {
           await PluginSchemaInstaller.installPluginSchema(pool, def, {
+            ownerRole: adminOwnerUser,
             runtimeRole: roleCredentials.appUser,
             schedulerRole: roleCredentials.schedulerUser,
           });
