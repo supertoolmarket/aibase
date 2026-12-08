@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Card, CardHeader, CardContent, Badge, apiGet, cn } from '@stm/admin-ui';
+import { Card, CardHeader, CardContent, Badge, apiGet, cn } from '@supertoolmarket/admin-ui';
 import { Building2, Briefcase, Loader2 } from 'lucide-react';
 
 interface AffiliationItem {

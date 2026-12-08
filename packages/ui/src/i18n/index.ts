@@ -2,18 +2,18 @@ import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import LanguageDetector from 'i18next-browser-languagedetector';
 
-import zhCommon from '@stm/admin-common/locales/zh/common.json' with { type: 'json' };
-import zhUi from '@stm/admin-common/locales/zh/ui.json' with { type: 'json' };
-import zhValidation from '@stm/admin-common/locales/zh/validation.json' with { type: 'json' };
-import zhErrors from '@stm/admin-common/locales/zh/errors.json' with { type: 'json' };
-import enCommon from '@stm/admin-common/locales/en/common.json' with { type: 'json' };
-import enUi from '@stm/admin-common/locales/en/ui.json' with { type: 'json' };
-import enValidation from '@stm/admin-common/locales/en/validation.json' with { type: 'json' };
-import enErrors from '@stm/admin-common/locales/en/errors.json' with { type: 'json' };
-import jaCommon from '@stm/admin-common/locales/ja/common.json' with { type: 'json' };
-import jaUi from '@stm/admin-common/locales/ja/ui.json' with { type: 'json' };
-import jaValidation from '@stm/admin-common/locales/ja/validation.json' with { type: 'json' };
-import jaErrors from '@stm/admin-common/locales/ja/errors.json' with { type: 'json' };
+import zhCommon from '@supertoolmarket/admin-common/locales/zh/common.json' with { type: 'json' };
+import zhUi from '@supertoolmarket/admin-common/locales/zh/ui.json' with { type: 'json' };
+import zhValidation from '@supertoolmarket/admin-common/locales/zh/validation.json' with { type: 'json' };
+import zhErrors from '@supertoolmarket/admin-common/locales/zh/errors.json' with { type: 'json' };
+import enCommon from '@supertoolmarket/admin-common/locales/en/common.json' with { type: 'json' };
+import enUi from '@supertoolmarket/admin-common/locales/en/ui.json' with { type: 'json' };
+import enValidation from '@supertoolmarket/admin-common/locales/en/validation.json' with { type: 'json' };
+import enErrors from '@supertoolmarket/admin-common/locales/en/errors.json' with { type: 'json' };
+import jaCommon from '@supertoolmarket/admin-common/locales/ja/common.json' with { type: 'json' };
+import jaUi from '@supertoolmarket/admin-common/locales/ja/ui.json' with { type: 'json' };
+import jaValidation from '@supertoolmarket/admin-common/locales/ja/validation.json' with { type: 'json' };
+import jaErrors from '@supertoolmarket/admin-common/locales/ja/errors.json' with { type: 'json' };
 
 import { apiClient } from '../http/client.js';
 

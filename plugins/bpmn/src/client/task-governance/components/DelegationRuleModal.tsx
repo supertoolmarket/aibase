@@ -14,7 +14,7 @@ import {
   MemberSelect,
   toast,
   useTranslation,
-} from '@stm/admin-ui';
+} from '@supertoolmarket/admin-ui';
 import { UserCheck, AlertCircle, ShieldAlert, Loader2, Edit3 } from 'lucide-react';
 import { Checkbox, Textarea } from '../ui.js';
 import {

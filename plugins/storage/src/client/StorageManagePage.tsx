@@ -17,7 +17,7 @@ import {
   apiClient,
   useAuthStore,
   useTranslation,
-} from '@stm/admin-ui';
+} from '@supertoolmarket/admin-ui';
 import { UploadCloud, Trash2, Download, Eye, Sparkles } from 'lucide-react';
 import type { StorageObjectMeta, StorageStats } from '../server/storage.service.js';
 import { STORAGE_BUCKETS } from '../server/storage.constants.js';

@@ -1,7 +1,7 @@
 import { Injectable, Logger, Optional, Inject } from '@nestjs/common';
-import { DatabaseService } from '@stm/bpmn-engine';
-import { BusinessException, NoopStorageProvider, STORAGE_PROVIDER_SPI, type StorageProviderSPI } from '@stm/admin-common';
-import { TenantContextService, KernelSpiRegistry } from '@stm/admin-core';
+import { DatabaseService } from '@supertoolmarket/bpmn-engine';
+import { BusinessException, NoopStorageProvider, STORAGE_PROVIDER_SPI, type StorageProviderSPI } from '@supertoolmarket/admin-common';
+import { TenantContextService, KernelSpiRegistry } from '@supertoolmarket/admin-core';
 
 export interface SubmitApprovalOptions {
   tenantId: string;

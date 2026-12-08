@@ -11,7 +11,7 @@ import {
   BusinessException,
   settingsToOverrides,
   type AuditSinkSPI,
-} from '@stm/admin-common';
+} from '@supertoolmarket/admin-common';
 import { KERNEL_DRIZZLE } from '../database/kernel-tokens.js';
 import { TenantContextService } from '../database/tenant-context.service.js';
 import * as schema from '../database/schema.js';
@@ -50,7 +50,7 @@ const {
   rolePermissions,
 } = schema;
 
-export const SETUP_PLUGIN_SCHEMAS = Symbol.for('@stm/admin:SETUP_PLUGIN_SCHEMAS');
+export const SETUP_PLUGIN_SCHEMAS = Symbol.for('@supertoolmarket/admin:SETUP_PLUGIN_SCHEMAS');
 
 @Injectable()
 export class SetupService {

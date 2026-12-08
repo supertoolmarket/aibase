@@ -11,9 +11,9 @@ import {
   SudoService,
   DataScopeService,
   HandlerRegistry,
-} from '@stm/admin-core';
-import { isBusinessException } from '@stm/admin-common';
-import { TaskCenterController } from '@stm/admin-plugin-system-tools';
+} from '@supertoolmarket/admin-core';
+import { isBusinessException } from '@supertoolmarket/admin-common';
+import { TaskCenterController } from '@supertoolmarket/admin-plugin-system-tools';
 
 console.log('================================================================');
 console.log('=== [M4-07 终验] Admin 2.0 三态裁剪矩阵 (All-On / All-Off / Partial-On) ===');
@@ -27,15 +27,15 @@ async function runTriStateMatrixVerification() {
   console.log('─── 状态 1 · 全量企业态 (All-On: 9 插件全量装配) ───');
   const allOnConfig = {
     plugins: [
-      '@stm/admin-plugin-audit',
-      '@stm/admin-plugin-dict',
-      '@stm/admin-plugin-org',
-      '@stm/admin-plugin-storage',
-      '@stm/admin-plugin-api-key',
-      '@stm/admin-plugin-message',
-      '@stm/admin-plugin-bpmn',
-      '@stm/admin-plugin-ai-agent',
-      '@stm/admin-plugin-system-tools',
+      '@supertoolmarket/admin-plugin-audit',
+      '@supertoolmarket/admin-plugin-dict',
+      '@supertoolmarket/admin-plugin-org',
+      '@supertoolmarket/admin-plugin-storage',
+      '@supertoolmarket/admin-plugin-api-key',
+      '@supertoolmarket/admin-plugin-message',
+      '@supertoolmarket/admin-plugin-bpmn',
+      '@supertoolmarket/admin-plugin-ai-agent',
+      '@supertoolmarket/admin-plugin-system-tools',
     ],
   };
 
@@ -150,9 +150,9 @@ async function runTriStateMatrixVerification() {
   console.log('\n─── 状态 3 · 部分启用组合态 (Partial-On: audit + org + system-tools) ───');
   const partialOnConfig = {
     plugins: [
-      '@stm/admin-plugin-audit',
-      '@stm/admin-plugin-org',
-      '@stm/admin-plugin-system-tools',
+      '@supertoolmarket/admin-plugin-audit',
+      '@supertoolmarket/admin-plugin-org',
+      '@supertoolmarket/admin-plugin-system-tools',
     ],
   };
 

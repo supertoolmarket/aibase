@@ -13,9 +13,9 @@ import {
   setCustomRefreshExecutor,
   setAccessToken,
   clearAccessToken,
-} from '@stm/admin-ui';
+} from '@supertoolmarket/admin-ui';
 import { realtimeClient } from '../../../packages/ui/dist/realtime/realtime-client.js';
-import { ORG_IDENTITY_PICKER_CAPABILITY } from '@stm/admin-common';
+import { ORG_IDENTITY_PICKER_CAPABILITY } from '@supertoolmarket/admin-common';
 import {
   ApprovalTimelineBlock,
 } from '../dist/client/ApprovalTimelineBlock.js';

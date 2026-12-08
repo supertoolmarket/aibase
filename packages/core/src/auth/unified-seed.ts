@@ -5,7 +5,7 @@ import type {
   PluginSampleSeedContext,
   PluginSampleSeederSPI,
   SampleSeedTenantInfo,
-} from '@stm/admin-common';
+} from '@supertoolmarket/admin-common';
 import * as schema from '../database/schema.js';
 import { generateId, ID_PREFIXES } from '../common/utils/id.js';
 import { hashPassword } from '../common/utils/password.js';

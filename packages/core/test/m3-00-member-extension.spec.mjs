@@ -14,7 +14,7 @@ import { PluginExtensionService } from '../dist/database/plugin-extension.servic
 import { PluginSchemaInstaller } from '../dist/database/plugin-schema-installer.js';
 import { MembersService } from '../dist/auth/members.service.js';
 import { PermissionService } from '../dist/auth/permission.service.js';
-import { BusinessException } from '@stm/admin-common';
+import { BusinessException } from '@supertoolmarket/admin-common';
 import {
   runWithSecurityContext,
   ensureInternalContextSecret,

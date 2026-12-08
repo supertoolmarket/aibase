@@ -3,7 +3,7 @@ import {
   defineAdminPlugin,
   type PermissionPointDef,
   type OutboxEventRecord,
-} from '@stm/admin-common';
+} from '@supertoolmarket/admin-common';
 
 // @ts-expect-error - Expected defaultTenantId in single-tenant mode
 defineAdminConfig({ db: { database: 'db' }, mode: 'single-tenant', plugins: [] });
@@ -102,13 +102,13 @@ defineAdminPlugin({
 });
 
 // @ts-expect-error - Expected defaultTenantId in single-tenant mode for PluginAdminConfig
-const invalidPluginConfig: import('@stm/admin-common').PluginAdminConfig = {
+const invalidPluginConfig: import('@supertoolmarket/admin-common').PluginAdminConfig = {
   db: { database: 'db' },
   mode: 'single-tenant',
   plugins: [],
 };
 
-const validPluginConfig: import('@stm/admin-common').PluginAdminConfig = {
+const validPluginConfig: import('@supertoolmarket/admin-common').PluginAdminConfig = {
   db: { database: 'db' },
   mode: 'single-tenant',
   defaultTenantId: 'tenant-1',

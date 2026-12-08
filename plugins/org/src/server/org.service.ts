@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import pg from 'pg';
-import { BusinessException } from '@stm/admin-common';
-import { TenantContextService, PermissionService, generateId } from '@stm/admin-core';
+import { BusinessException } from '@supertoolmarket/admin-common';
+import { TenantContextService, PermissionService, generateId } from '@supertoolmarket/admin-core';
 import { ORG_DATABASE_POOL } from './org.constants.js';
 
 export interface CreateDepartmentDto {

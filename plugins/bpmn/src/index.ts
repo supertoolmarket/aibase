@@ -1,6 +1,6 @@
-import type { AdminBackendPlugin, AdminFrontendPlugin } from '@stm/admin-common';
-import { schemaSql as schedulerSchemaSql } from '@stm/pg-scheduler';
-import { getEngineSchemaSql } from '@stm/bpmn-engine';
+import type { AdminBackendPlugin, AdminFrontendPlugin } from '@supertoolmarket/admin-common';
+import { schemaSql as schedulerSchemaSql } from '@supertoolmarket/pg-scheduler';
+import { getEngineSchemaSql } from '@supertoolmarket/bpmn-engine';
 import { AdminBpmnModule } from './server/bpmn.module.js';
 import { bpmnFrontendPlugin, bpmnDashboardExtension } from './client/bpmn.client.js';
 

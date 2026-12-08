@@ -17,7 +17,7 @@ import {
   NoopAuditSink,
   configToSettings,
   settingsToOverrides,
-} from '@stm/admin-common';
+} from '@supertoolmarket/admin-common';
 import { CurrentUser } from './current-user.decorator.js';
 import { RequirePermissions } from './require-permissions.decorator.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';

@@ -1,4 +1,4 @@
-# @stm/admin-plugin-ai-agent
+# @supertoolmarket/admin-plugin-ai-agent
 
 Full-stack AI Agent plugin for AIBase (multi-step persistent conversations, human-in-the-loop approval confirmation, exception takeover, tamper-evident audit, security boundaries, and enterprise RAG knowledge base).
 
@@ -37,7 +37,7 @@ AI_EMBEDDING_MODEL=BAAI/bge-m3
 
 ```bash
 # Build plugin
-pnpm --filter @stm/admin-plugin-ai-agent build
+pnpm --filter @supertoolmarket/admin-plugin-ai-agent build
 
 # Start AIBase (auto-installs/verifies schema.sql)
 pnpm dev

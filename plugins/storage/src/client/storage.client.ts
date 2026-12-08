@@ -1,5 +1,5 @@
 import React from 'react';
-import type { AdminDashboardExtensionConfig, AdminFrontendPlugin } from '@stm/admin-common';
+import type { AdminDashboardExtensionConfig, AdminFrontendPlugin } from '@supertoolmarket/admin-common';
 import { StorageManagePage } from './StorageManagePage.js';
 import { StoragePickerModal } from './components/StoragePickerModal.js';
 

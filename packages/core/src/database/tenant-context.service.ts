@@ -4,7 +4,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { BusinessException } from '@stm/admin-common';
+import { BusinessException } from '@supertoolmarket/admin-common';
 import { resolveRestrictedPoolConfig } from './db-pool-config.js';
 import * as schema from './schema.js';
 import { getCurrentSecurityContext, getInternalContextSecret, runWithSecurityContext, signContext } from './internal-security-context.js';

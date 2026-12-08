@@ -1,12 +1,12 @@
 import { Injectable, Inject, Optional } from '@nestjs/common';
 import pg from 'pg';
-import { TenantContextService } from '@stm/admin-core';
+import { TenantContextService } from '@supertoolmarket/admin-core';
 import {
   type OrgContextSPI,
   type MemberOrgHierarchy,
   type StarterDeptHeadsResult,
   type OrgContextQueryOptions,
-} from '@stm/admin-common';
+} from '@supertoolmarket/admin-common';
 import { ORG_DATABASE_POOL } from './org.constants.js';
 import { OrgRoleService } from './org-role.service.js';
 

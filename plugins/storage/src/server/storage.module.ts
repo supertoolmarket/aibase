@@ -4,7 +4,7 @@ import {
   KernelSpiRegistry,
   PluginExtensionService,
   resolveRestrictedPoolConfig,
-} from '@stm/admin-core';
+} from '@supertoolmarket/admin-core';
 import { StorageService } from './storage.service.js';
 import { StorageController } from './storage.controller.js';
 import { PgStorageAdapter } from './pg-storage.provider.js';

@@ -1,11 +1,11 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import pg from 'pg';
-import { PlatformJob } from '@stm/pg-scheduler-nestjs';
+import { PlatformJob } from '@supertoolmarket/pg-scheduler-nestjs';
 import type {
   AdminPluginJobHandler,
   AdminPluginJobExecutionContext,
   AdminPluginJobExecutionResult,
-} from '@stm/admin-common';
+} from '@supertoolmarket/admin-common';
 import { API_KEY_CLEANUP_JOB_CODE, API_KEY_SCHEDULER_DATABASE_POOL } from './api-key.constants.js';
 
 @PlatformJob({

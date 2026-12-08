@@ -6,8 +6,8 @@ import type {
   SudoApprovalProviderSPI,
   SudoApprovalTerminalHandler,
   PluginSampleSeederSPI,
-} from '@stm/admin-common';
-import { NoopStorageProvider, NoopOrgMembershipProvider, NoopMessageChannel, isNoopSpi } from '@stm/admin-common';
+} from '@supertoolmarket/admin-common';
+import { NoopStorageProvider, NoopOrgMembershipProvider, NoopMessageChannel, isNoopSpi } from '@supertoolmarket/admin-common';
 
 export interface OrgRoleResolverSPI {
   resolveAdditionalRoleIds(memberId: string, tenantId: string): Promise<string[]>;

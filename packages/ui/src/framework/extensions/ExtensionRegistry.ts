@@ -3,7 +3,7 @@ import type {
   AdminCustomProvider,
   DashboardComponent,
   ExtensionCapabilityDeclaration,
-} from '@stm/admin-common';
+} from '@supertoolmarket/admin-common';
 
 export interface ScopedState {
   sessionId: string | null;

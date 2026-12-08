@@ -1,7 +1,7 @@
 import { Injectable, Inject, Optional } from '@nestjs/common';
 import pg from 'pg';
-import { BusinessException, type PluginExtensionStore } from '@stm/admin-common';
-import { TenantContextService, PermissionService } from '@stm/admin-core';
+import { BusinessException, type PluginExtensionStore } from '@supertoolmarket/admin-common';
+import { TenantContextService, PermissionService } from '@supertoolmarket/admin-core';
 import { ORG_DATABASE_POOL } from './org.constants.js';
 
 export interface MemberOrgAffiliationItem {

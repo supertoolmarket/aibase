@@ -1,4 +1,4 @@
-import type { AdminBackendPlugin, AdminFrontendPlugin } from '@stm/admin-common';
+import type { AdminBackendPlugin, AdminFrontendPlugin } from '@supertoolmarket/admin-common';
 import { AuditModule } from './server/audit.module.js';
 import { AuditRetentionJobHandler } from './server/audit.job.js';
 import {

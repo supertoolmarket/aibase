@@ -1,4 +1,4 @@
-import type { AdminDashboardExtensionConfig, AdminFrontendPlugin } from '@stm/admin-common';
+import type { AdminDashboardExtensionConfig, AdminFrontendPlugin } from '@supertoolmarket/admin-common';
 import { TaskCenterPage } from './TaskCenterPage.js';
 import { ModuleGraphPage } from './ModuleGraphPage.js';
 

@@ -16,7 +16,7 @@ import {
   RequirePermissions,
   CurrentUser,
   type RequestContext,
-} from '@stm/admin-core';
+} from '@supertoolmarket/admin-core';
 import { PlatformOperatorGuard } from './dict-platform.guard.js';
 import { DictService } from './dict.service.js';
 

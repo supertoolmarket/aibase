@@ -1,7 +1,7 @@
 import { Controller, Get, Inject, Optional, UseGuards } from '@nestjs/common';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { ComplianceTier } from '@stm/admin-common';
+import { ComplianceTier } from '@supertoolmarket/admin-common';
 import { KERNEL_DRIZZLE } from '../database/kernel-tokens.js';
 import * as schema from '../database/schema.js';
 import { ComplianceService } from './compliance.service.js';

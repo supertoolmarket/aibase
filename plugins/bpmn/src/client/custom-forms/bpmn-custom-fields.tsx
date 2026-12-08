@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { createRoot } from 'react-dom/client';
-import { apiGet, MemberSelect, DepartmentSelect, useAuthStore } from '@stm/admin-ui';
+import { apiGet, MemberSelect, DepartmentSelect, useAuthStore } from '@supertoolmarket/admin-ui';
 
 interface HostFormFieldProps {
   value: unknown;

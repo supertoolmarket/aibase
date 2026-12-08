@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { apiGet, apiPost, apiPut, apiDelete, useTranslation } from '@stm/admin-ui';
+import { apiGet, apiPost, apiPut, apiDelete, useTranslation } from '@supertoolmarket/admin-ui';
 import type { DictType, DictItem, DictTemplateMeta } from '../server/dict.entities.js';
 
 const DICT_COLOR_OPTIONS = [

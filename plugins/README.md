@@ -1,6 +1,6 @@
 # AIBase Plugins Directory
 
-This directory contains all `@stm/admin-plugin-*` packages, managed automatically by `pnpm-workspace.yaml` (`plugins/*`).
+This directory contains all `@supertoolmarket/admin-plugin-*` packages, managed automatically by `pnpm-workspace.yaml` (`plugins/*`).
 
 ## Local Multi-Instance Port Configuration
 

@@ -1,4 +1,4 @@
-# @stm/admin-app
+# @supertoolmarket/admin-app
 
 Minimal reference host application for AIBase (Admin 2.0).
 
@@ -7,7 +7,7 @@ Minimal reference host application for AIBase (Admin 2.0).
 After installing dependencies at the repository root, build workspace dependencies before the first launch:
 
 ```bash
-pnpm --filter "@stm/admin-app^..." run build
+pnpm --filter "@supertoolmarket/admin-app^..." run build
 pnpm dev
 ```
 

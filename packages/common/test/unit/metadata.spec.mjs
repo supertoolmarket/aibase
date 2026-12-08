@@ -10,7 +10,7 @@ export async function runMetadataUnitTests() {
 
   {
     const validMeta = {
-      name: '@stm/admin-plugin-sample',
+      name: '@supertoolmarket/admin-plugin-sample',
       version: '1.0.0',
       displayName: '示例插件',
     };

@@ -12,7 +12,7 @@ import {
   foreignKey,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
-import type { ComplianceOverrides } from '@stm/admin-common';
+import type { ComplianceOverrides } from '@supertoolmarket/admin-common';
 import { ID_PREFIXES, generateId, type IdEntity } from '../common/utils/id.js';
 
 export const customTimestamptz = (name: string) =>

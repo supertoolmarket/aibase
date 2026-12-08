@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { lastValueFrom, of, throwError } from 'rxjs';
 import { Reflector } from '@nestjs/core';
-import { ComplianceTier } from '@stm/admin-common';
+import { ComplianceTier } from '@supertoolmarket/admin-common';
 import { computeSudoExpiry, isElevationActive } from '../dist/auth/sudo.logic.js';
 import { SudoService } from '../dist/auth/sudo.service.js';
 import { PermissionGuard } from '../dist/auth/permission.guard.js';

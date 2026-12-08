@@ -1,4 +1,4 @@
-import type { AdminFrontendPlugin } from '@stm/admin-common';
+import type { AdminFrontendPlugin } from '@supertoolmarket/admin-common';
 import { createBpmnWcPage } from './BpmnEmbed.js';
 import HeaderTodoBadge from './HeaderTodoBadge.js';
 import ApprovalTimelineBlock from './ApprovalTimelineBlock.js';

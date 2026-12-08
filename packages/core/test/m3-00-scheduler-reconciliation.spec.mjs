@@ -5,9 +5,9 @@ import {
   JobReconciliationService,
   AUTHORITATIVE_SCHEDULER_TABLES,
 } from '../dist/scheduler/job-reconciliation.service.js';
-import { BusinessException } from '@stm/admin-common';
-import { verifySchemaVersion, Scheduler, HandlerRegistry, PgStorage } from '@stm/pg-scheduler';
-import { platformComputeRepeat } from '@stm/pg-scheduler-nestjs';
+import { BusinessException } from '@supertoolmarket/admin-common';
+import { verifySchemaVersion, Scheduler, HandlerRegistry, PgStorage } from '@supertoolmarket/pg-scheduler';
+import { platformComputeRepeat } from '@supertoolmarket/pg-scheduler-nestjs';
 
 console.log('================================================================');
 console.log('=== [SUITE 4] JobReconciliationService 调度生命周期测试 (5 TC) ===');

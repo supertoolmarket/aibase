@@ -11,7 +11,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { BusinessException } from '@stm/admin-common';
+import { BusinessException } from '@supertoolmarket/admin-common';
 import { getCurrentSecurityContext, runWithSecurityContext } from '../database/internal-security-context.js';
 import { AuthService } from './auth.service.js';
 import { PermissionService } from './permission.service.js';

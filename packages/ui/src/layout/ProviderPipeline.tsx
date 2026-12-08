@@ -1,5 +1,5 @@
 import React from 'react';
-import type { AdminCustomProvider, ProviderLocation } from '@stm/admin-common';
+import type { AdminCustomProvider, ProviderLocation } from '@supertoolmarket/admin-common';
 
 export interface ProviderPipelineProps {
   providers?: AdminCustomProvider[];

@@ -1,4 +1,4 @@
-export const PLUGIN_SAMPLE_SEEDER_SPI = Symbol.for('@stm/admin:PLUGIN_SAMPLE_SEEDER_SPI');
+export const PLUGIN_SAMPLE_SEEDER_SPI = Symbol.for('@supertoolmarket/admin:PLUGIN_SAMPLE_SEEDER_SPI');
 
 export interface SampleSeedTenantUsers {
   adminMemberId: string;

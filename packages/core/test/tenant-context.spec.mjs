@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import test, { describe, it, beforeEach } from 'node:test';
 import pg from 'pg';
-import { BusinessException } from '@stm/admin-common';
+import { BusinessException } from '@supertoolmarket/admin-common';
 
 import {
   TenantContextService,

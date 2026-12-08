@@ -1,6 +1,6 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import type pg from 'pg';
-import { BusinessException } from '@stm/admin-common';
+import { BusinessException } from '@supertoolmarket/admin-common';
 import { KERNEL_PG_POOL } from '../database/kernel-tokens.js';
 import { TenantContextService } from '../database/tenant-context.service.js';
 import { getCurrentSecurityContext } from '../database/internal-security-context.js';

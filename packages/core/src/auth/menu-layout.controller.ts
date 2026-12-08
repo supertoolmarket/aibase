@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Put, UseGuards } from '@nestjs/common';
-import { BusinessException } from '@stm/admin-common';
+import { BusinessException } from '@supertoolmarket/admin-common';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
 import { RequirePermissions } from './require-permissions.decorator.js';
 import { CurrentUser } from './current-user.decorator.js';

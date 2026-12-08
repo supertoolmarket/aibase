@@ -4,13 +4,13 @@ import type {
   PluginSampleSeederSPI,
   PluginSampleSeedResult,
   SampleSeedTenantInfo,
-} from '@stm/admin-common';
-import { KernelSpiRegistry } from '@stm/admin-core';
+} from '@supertoolmarket/admin-common';
+import { KernelSpiRegistry } from '@supertoolmarket/admin-core';
 import {
   ApprovalDefsService,
   DatabaseService,
   IntegratedPublishService,
-} from '@stm/bpmn-engine';
+} from '@supertoolmarket/bpmn-engine';
 import { runInSystemEngineTenant } from './engine-tenant-context.js';
 
 const MEMBER_BPMN_PERMS = [

@@ -1,14 +1,14 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { z } from 'zod';
-import { definePageAction } from '@stm/ai-agent-core';
-import { useBusinessBridge, useRegisterPageActions } from '@stm/ai-agent-react';
+import { definePageAction } from '@supertoolmarket/ai-agent-core';
+import { useBusinessBridge, useRegisterPageActions } from '@supertoolmarket/ai-agent-react';
 import {
   Input,
   Button,
   Badge,
   MemberSelect,
   useTranslation,
-} from '@stm/admin-ui';
+} from '@supertoolmarket/admin-ui';
 import {
   Search,
   RotateCcw,

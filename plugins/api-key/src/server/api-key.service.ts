@@ -1,8 +1,8 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import pg from 'pg';
 import { createHash, randomBytes } from 'crypto';
-import { BusinessException } from '@stm/admin-common';
-import { TenantContextService } from '@stm/admin-core';
+import { BusinessException } from '@supertoolmarket/admin-common';
+import { TenantContextService } from '@supertoolmarket/admin-core';
 import {
   API_KEY_DATABASE_POOL,
   API_DEFAULT_RATE_LIMIT,

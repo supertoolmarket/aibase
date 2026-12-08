@@ -1,6 +1,6 @@
 import { IsBoolean, IsEnum, IsInt, IsOptional, Max, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
-import { ComplianceTier } from '@stm/admin-common';
+import { ComplianceTier } from '@supertoolmarket/admin-common';
 
 export class ComplianceSettingsDto {
   @IsBoolean()

@@ -9,8 +9,8 @@ import {
   Inject,
 } from '@nestjs/common';
 import pg from 'pg';
-import { KernelSpiRegistry, PluginExtensionService, resolveRestrictedPoolConfig } from '@stm/admin-core';
-import { MESSAGE_CHANNEL_SPI } from '@stm/admin-common';
+import { KernelSpiRegistry, PluginExtensionService, resolveRestrictedPoolConfig } from '@supertoolmarket/admin-core';
+import { MESSAGE_CHANNEL_SPI } from '@supertoolmarket/admin-common';
 import { MessageService } from './message.service.js';
 import { MessagePublisherService, MESSAGE_DATABASE_POOL } from './message-publisher.service.js';
 import { MessageChannelAdapter } from './message-channel.adapter.js';

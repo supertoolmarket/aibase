@@ -10,7 +10,7 @@ import {
 import { Observable } from 'rxjs';
 import { finalize, tap } from 'rxjs/operators';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { AUDIT_SINK_SPI, NoopAuditSink, type AuditSinkSPI } from '@stm/admin-common';
+import { AUDIT_SINK_SPI, NoopAuditSink, type AuditSinkSPI } from '@supertoolmarket/admin-common';
 import { KERNEL_DRIZZLE } from '../database/kernel-tokens.js';
 import * as schema from '../database/schema.js';
 import { sysErrorLog } from '../database/schema.js';

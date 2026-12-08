@@ -22,7 +22,7 @@ import {
   UserCheck,
   Users,
 } from 'lucide-react';
-import type { EditableComplianceSettings } from '@stm/admin-common';
+import type { EditableComplianceSettings } from '@supertoolmarket/admin-common';
 import { apiGet, apiPost } from '../../http/client.js';
 import { BoyunjiLogoBoxed } from '../../components/BoyunjiLogo.js';
 import { ThemeSwitcher } from '../../layout/ThemeSwitcher.js';

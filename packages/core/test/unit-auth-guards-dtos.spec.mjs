@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import { of, throwError, lastValueFrom } from 'rxjs';
 import { HttpException, HttpStatus, UnauthorizedException } from '@nestjs/common';
-import { BusinessException } from '@stm/admin-common';
+import { BusinessException } from '@supertoolmarket/admin-common';
 import { encryptSecret, decryptSecret } from '../dist/auth/crypto.js';
 import { JwtStrategy } from '../dist/auth/jwt.strategy.js';
 import { TokenService, computeCredentialVersion } from '../dist/auth/token.service.js';

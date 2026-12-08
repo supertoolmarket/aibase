@@ -1,5 +1,5 @@
 import { Injectable, Logger, Optional, Inject } from '@nestjs/common';
-import type { CcResolver, CcResolveContext, CcRuleConfig } from '@stm/bpmn-engine';
+import type { CcResolver, CcResolveContext, CcRuleConfig } from '@supertoolmarket/bpmn-engine';
 import { ApproverResolverService } from './approver-resolver.service.js';
 
 @Injectable()

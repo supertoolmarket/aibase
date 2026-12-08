@@ -20,10 +20,10 @@ export async function runSpiUnitTests() {
     assert.equal(typeof STORAGE_PROVIDER_SPI, 'symbol');
     assert.equal(typeof MESSAGE_CHANNEL_SPI, 'symbol');
 
-    assert.equal(Symbol.keyFor(AUDIT_SINK_SPI), '@stm/admin:AUDIT_SINK_SPI');
-    assert.equal(Symbol.keyFor(ORG_CONTEXT_SPI), '@stm/admin:ORG_CONTEXT_SPI');
-    assert.equal(Symbol.keyFor(STORAGE_PROVIDER_SPI), '@stm/admin:STORAGE_PROVIDER_SPI');
-    assert.equal(Symbol.keyFor(MESSAGE_CHANNEL_SPI), '@stm/admin:MESSAGE_CHANNEL_SPI');
+    assert.equal(Symbol.keyFor(AUDIT_SINK_SPI), '@supertoolmarket/admin:AUDIT_SINK_SPI');
+    assert.equal(Symbol.keyFor(ORG_CONTEXT_SPI), '@supertoolmarket/admin:ORG_CONTEXT_SPI');
+    assert.equal(Symbol.keyFor(STORAGE_PROVIDER_SPI), '@supertoolmarket/admin:STORAGE_PROVIDER_SPI');
+    assert.equal(Symbol.keyFor(MESSAGE_CHANNEL_SPI), '@supertoolmarket/admin:MESSAGE_CHANNEL_SPI');
 
     const tokens = [AUDIT_SINK_SPI, ORG_CONTEXT_SPI, STORAGE_PROVIDER_SPI, MESSAGE_CHANNEL_SPI];
     const uniqueTokens = new Set(tokens);
@@ -150,7 +150,7 @@ export async function runSpiUnitTests() {
     assert.equal(isNoopSpi(new NoopStorageProvider()), true);
 
     assert.equal(typeof SUDO_APPROVAL_SPI, 'symbol');
-    assert.equal(Symbol.keyFor(SUDO_APPROVAL_SPI), '@stm/admin:SUDO_APPROVAL_SPI');
+    assert.equal(Symbol.keyFor(SUDO_APPROVAL_SPI), '@supertoolmarket/admin:SUDO_APPROVAL_SPI');
 
     const provider = new NoopOrgMembershipProvider();
     assert.deepEqual(await provider.resolveRoleMembers('role-admin', 't-1'), []);

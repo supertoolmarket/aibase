@@ -1,6 +1,6 @@
 import { Module, Optional, Inject } from '@nestjs/common';
-import { JwtAuthGuard, PermissionService } from '@stm/admin-core';
-import { AiAgentModule, AiPostgresStorageModule } from '@stm/ai-agent-nestjs';
+import { JwtAuthGuard, PermissionService } from '@supertoolmarket/admin-core';
+import { AiAgentModule, AiPostgresStorageModule } from '@supertoolmarket/ai-agent-nestjs';
 import {
   Admin2AiHostBridgeModule,
   Admin2AiTenantContextGuard,

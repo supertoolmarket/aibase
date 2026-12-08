@@ -94,7 +94,7 @@ export function isPackageOutdatedOrIncomplete(
   if (fs.existsSync(rootPkgJson)) {
     try {
       const rootPkg = JSON.parse(fs.readFileSync(rootPkgJson, 'utf8'));
-      if (rootPkg.name === '@stm/pg-scheduler') {
+      if (rootPkg.name === '@supertoolmarket/pg-scheduler') {
         const distPkgJson = path.join(distDir, 'package.json');
         if (!fs.existsSync(distPkgJson)) return true;
         const parsedDistPkg = JSON.parse(fs.readFileSync(distPkgJson, 'utf8'));
@@ -211,6 +211,9 @@ export function findTscPath({
 } = {}) {
   let tscPath = path.resolve(pkgRoot, 'node_modules/.bin/tsc');
   if (!fs.existsSync(tscPath)) {
+    tscPath = path.resolve(pkgRoot, '../../node_modules/.bin/tsc');
+  }
+  if (!fs.existsSync(tscPath)) {
     tscPath = path.resolve(repo, 'node_modules/.bin/tsc');
   }
   if (!fs.existsSync(tscPath)) {
@@ -231,18 +234,20 @@ export function runBuild({
 
   const schedulerDir = path.resolve(repo, 'libs/pg-scheduler');
   const schedulerNestDir = path.resolve(repo, 'libs/pg-scheduler-nestjs');
+  const hasLocalScheduler = fs.existsSync(path.join(schedulerDir, 'package.json'));
+  const hasLocalSchedulerNest = fs.existsSync(path.join(schedulerNestDir, 'package.json'));
 
   let schedulerCoreRebuilt = false;
 
-  if (isPackageOutdatedOrIncomplete(schedulerDir, repo)) {
+  if (hasLocalScheduler && isPackageOutdatedOrIncomplete(schedulerDir, repo)) {
     console.log('[build] Upstream pg-scheduler declaration/runtime artifacts missing, incomplete or outdated, rebuilding...');
-    rebuildDependency(schedulerDir, '@stm/pg-scheduler', runner, repo);
+    rebuildDependency(schedulerDir, '@supertoolmarket/pg-scheduler', runner, repo);
     schedulerCoreRebuilt = true;
   }
 
-  if (schedulerCoreRebuilt || isPackageOutdatedOrIncomplete(schedulerNestDir, repo)) {
+  if (hasLocalSchedulerNest && (schedulerCoreRebuilt || isPackageOutdatedOrIncomplete(schedulerNestDir, repo))) {
     console.log('[build] Upstream pg-scheduler-nestjs declaration artifacts missing, incomplete, outdated or upstream core rebuilt, rebuilding...');
-    rebuildDependency(schedulerNestDir, '@stm/pg-scheduler-nestjs', runner, repo);
+    rebuildDependency(schedulerNestDir, '@supertoolmarket/pg-scheduler-nestjs', runner, repo);
   }
 
   if (fs.existsSync(outDir)) {

@@ -12,8 +12,8 @@ import {
   PluginExtensionService,
   PermissionRegistry,
   JobReconciliationService,
-} from '@stm/admin-core';
-import type { AdminBackendPlugin, AdminFrontendPlugin } from '@stm/admin-common';
+} from '@supertoolmarket/admin-core';
+import type { AdminBackendPlugin, AdminFrontendPlugin } from '@supertoolmarket/admin-common';
 
 export class PluginDependencyError extends Error {
   constructor(message: string) {

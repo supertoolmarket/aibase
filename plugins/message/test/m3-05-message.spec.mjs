@@ -11,8 +11,8 @@ import {
   runWithSecurityContext,
 } from '../../../packages/core/dist/database/internal-security-context.js';
 import { TenantContextService } from '../../../packages/core/dist/database/tenant-context.service.js';
-import { BusinessException } from '@stm/admin-common';
-import { useAuthStore } from '@stm/admin-ui';
+import { BusinessException } from '@supertoolmarket/admin-common';
+import { useAuthStore } from '@supertoolmarket/admin-ui';
 import {
   MESSAGE_SCHEMA_SQL,
   MESSAGE_FUNCTION_GRANTS,
@@ -114,7 +114,7 @@ try {
   await PluginSchemaInstaller.installPluginSchema(
     adminPool,
     {
-      pluginName: '@stm/admin-plugin-message',
+      pluginName: '@supertoolmarket/admin-plugin-message',
       schemaSql: MESSAGE_SCHEMA_SQL,
       functionGrants: MESSAGE_FUNCTION_GRANTS,
       targetSchema: 'public',

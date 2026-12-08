@@ -1,5 +1,5 @@
 import pg from 'pg';
-import { BusinessException, type PluginExtensionStore } from '@stm/admin-common';
+import { BusinessException, type PluginExtensionStore } from '@supertoolmarket/admin-common';
 import { PluginSchemaInstaller } from './plugin-schema-installer.js';
 
 export class SecurityViolationException extends BusinessException {

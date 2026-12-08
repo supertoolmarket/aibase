@@ -23,7 +23,7 @@ import clientDefaultExtension, {
 } from '../dist/client/index.js';
 
 console.log('================================================================');
-console.log('=== [M0-SAMPLE] 样板演示插件 (@stm/admin-plugin-sample) 全量单测 ===');
+console.log('=== [M0-SAMPLE] 样板演示插件 (@supertoolmarket/admin-plugin-sample) 全量单测 ===');
 console.log('================================================================\n');
 
 const window = new GlobalWindow({ url: 'http://localhost:8088' });

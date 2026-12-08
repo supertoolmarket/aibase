@@ -24,8 +24,8 @@ import {
   PermissionGuard,
   ComplianceService,
   type RequestContext,
-} from '@stm/admin-core';
-import { AUDIT_SINK_SPI, type AuditSinkSPI, BusinessException } from '@stm/admin-common';
+} from '@supertoolmarket/admin-core';
+import { AUDIT_SINK_SPI, type AuditSinkSPI, BusinessException } from '@supertoolmarket/admin-common';
 import { StorageService } from './storage.service.js';
 import { HARD_CAP } from './storage.constants.js';
 

@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import pg from 'pg';
-import { BusinessException, type AdminBackendPlugin } from '@stm/admin-common';
+import { BusinessException, type AdminBackendPlugin } from '@supertoolmarket/admin-common';
 import {
   schemaSql,
   createSchemaIfNeeded,
@@ -16,8 +16,8 @@ import {
   Scheduler,
   HandlerRegistry,
   PgTaskDefStore,
-} from '@stm/pg-scheduler';
-import { getPlatformJobMeta, platformComputeRepeat } from '@stm/pg-scheduler-nestjs';
+} from '@supertoolmarket/pg-scheduler';
+import { getPlatformJobMeta, platformComputeRepeat } from '@supertoolmarket/pg-scheduler-nestjs';
 export const SCHEDULER_RESTRICTED_POOL = Symbol('SCHEDULER_RESTRICTED_POOL');
 export const IS_INTERNAL_SCHEDULER_POOL = Symbol('IS_INTERNAL_SCHEDULER_POOL');
 import { resolveRestrictedPoolConfig } from '../database/db-pool-config.js';

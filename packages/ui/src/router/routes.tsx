@@ -21,7 +21,7 @@ import { PlatformTenantsPage } from '../pages/platform/PlatformTenantsPage.js';
 import { PlatformAccountsPage } from '../pages/platform/PlatformAccountsPage.js';
 import { PlatformSettingsPage } from '../pages/platform/PlatformSettingsPage.js';
 import { useAuthStore } from '../stores/auth.store.js';
-import type { DashboardComponent, AdminDashboardExtensionConfig } from '@stm/admin-common';
+import type { DashboardComponent, AdminDashboardExtensionConfig } from '@supertoolmarket/admin-common';
 
 export interface StaticRouteConfig {
   path: string;

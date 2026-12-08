@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger, Optional, type OnModuleInit } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
-import type { ServerToolManifest } from '@stm/ai-agent-core';
-import { ServerToolRegistry } from '@stm/ai-agent-nestjs';
+import type { ServerToolManifest } from '@supertoolmarket/ai-agent-core';
+import { ServerToolRegistry } from '@supertoolmarket/ai-agent-nestjs';
 import { ApprovalCancellableQueryFacade } from './approval-cancellable-query-facade.js';
 import { ApprovalDetailToolProvider } from './approval-detail.tool.js';
 import { ApprovalForceTerminateToolProvider } from './approval-force-terminate.tool.js';
@@ -45,7 +45,7 @@ export class BpmnToolsRegistrarService implements OnModuleInit {
   async onModuleInit(): Promise<void> {
     let enginePkg: any = null;
     try {
-      enginePkg = await import('@stm/bpmn-engine');
+      enginePkg = await import('@supertoolmarket/bpmn-engine');
     } catch {
       enginePkg = null;
     }

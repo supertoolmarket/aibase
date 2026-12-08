@@ -2,8 +2,8 @@
 import { Injectable, Inject, Optional, type OnModuleDestroy } from '@nestjs/common';
 import { EventEmitter } from 'node:events';
 import pg from 'pg';
-import { BusinessException } from '@stm/admin-common';
-import { TenantContextService, getCurrentSecurityContext } from '@stm/admin-core';
+import { BusinessException } from '@supertoolmarket/admin-common';
+import { TenantContextService, getCurrentSecurityContext } from '@supertoolmarket/admin-core';
 import type {
   DictType,
   DictItem,

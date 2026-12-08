@@ -6,8 +6,8 @@ import {
   type AiChatMessage,
   type AiInputPlusMenuItem,
   type AiModelReasoningConfig,
-} from '@stm/ai-agent-ui';
-import { spaNavigate } from '@stm/admin-ui';
+} from '@supertoolmarket/ai-agent-ui';
+import { spaNavigate } from '@supertoolmarket/admin-ui';
 import type {
   AgentDisplayMode,
   AiArtifactItem,
@@ -22,8 +22,8 @@ import type {
   ApplyBusinessPatchResult,
   McpElicitationResponse,
   ViewportContextPayload,
-} from '@stm/ai-agent-core';
-import { useAiI18n } from '@stm/ai-agent-react';
+} from '@supertoolmarket/ai-agent-core';
+import { useAiI18n } from '@supertoolmarket/ai-agent-react';
 import { admin2AiAdminApi } from '../context/Admin2AiHostAdapter.js';
 
 export interface AiAssistantChatProps {

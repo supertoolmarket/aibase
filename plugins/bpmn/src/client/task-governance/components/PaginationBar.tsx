@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button, useTranslation } from '@stm/admin-ui';
+import { Button, useTranslation } from '@supertoolmarket/admin-ui';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   Select,

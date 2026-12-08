@@ -1,6 +1,6 @@
 import React from 'react';
 import { Sparkles } from 'lucide-react';
-import { Button, cn, useAuthStore } from '@stm/admin-ui';
+import { Button, cn, useAuthStore } from '@supertoolmarket/admin-ui';
 import { useOptionalAiAssistant } from '../context/AiAssistantProvider.js';
 
 export function HeaderAiAssistantButton() {

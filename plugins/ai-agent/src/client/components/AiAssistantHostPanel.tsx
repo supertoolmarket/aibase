@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { spaNavigate, useAuthStore } from '@stm/admin-ui';
+import { spaNavigate, useAuthStore } from '@supertoolmarket/admin-ui';
 import {
   AI_PERMISSIONS,
   type AiMemorySettings,
@@ -7,8 +7,8 @@ import {
   type AiSlashCommandCandidate,
   type AiUserMemoryItem,
   type ResolvedSkillView,
-} from '@stm/ai-agent-core';
-import { AiAssistantWorkspace } from '@stm/ai-agent-ui';
+} from '@supertoolmarket/ai-agent-core';
+import { AiAssistantWorkspace } from '@supertoolmarket/ai-agent-ui';
 import { admin2SilentAiAdminApi } from '../context/Admin2AiHostAdapter.js';
 import { useAiAssistant, useOptionalAiAssistant } from '../context/AiAssistantProvider.js';
 import { AiAssistantChat } from './AiAssistantChat.js';

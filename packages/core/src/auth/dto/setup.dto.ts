@@ -10,7 +10,7 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
-import type { EditableComplianceSettings } from '@stm/admin-common';
+import type { EditableComplianceSettings } from '@supertoolmarket/admin-common';
 import type { LoginMethods } from '../platform-settings.util.js';
 
 export class DbConfigDto {

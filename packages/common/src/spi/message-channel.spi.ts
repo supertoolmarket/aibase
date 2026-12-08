@@ -1,6 +1,6 @@
 import { NOOP_SPI_BRAND } from './org-context.spi.js';
 
-export const MESSAGE_CHANNEL_SPI = Symbol.for('@stm/admin:MESSAGE_CHANNEL_SPI');
+export const MESSAGE_CHANNEL_SPI = Symbol.for('@supertoolmarket/admin:MESSAGE_CHANNEL_SPI');
 
 export interface MessageRecipient {
   userId?: string;
@@ -38,7 +38,7 @@ export class NoopMessageChannel implements MessageChannelSPI {
     return {
       messageId: `noop-${Date.now()}`,
       status: 'FAILED',
-      errorMessage: '系统未装配可用消息渠道插件 (@stm/admin-plugin-message)，通知未发送',
+      errorMessage: '系统未装配可用消息渠道插件 (@supertoolmarket/admin-plugin-message)，通知未发送',
       deliveredCount: 0,
     };
   }

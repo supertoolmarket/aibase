@@ -3,8 +3,8 @@ import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BusinessException } from '@stm/admin-common';
-import { apiClient, useAuthStore } from '@stm/admin-ui';
+import { BusinessException } from '@supertoolmarket/admin-common';
+import { apiClient, useAuthStore } from '@supertoolmarket/admin-ui';
 import {
   HARD_CAP,
   IS_INTERNAL_STORAGE_POOL,

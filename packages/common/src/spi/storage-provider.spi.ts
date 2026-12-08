@@ -3,7 +3,7 @@ import { NOOP_SPI_BRAND } from './org-context.spi.js';
 
 export { StorageNotConfiguredException };
 
-export const STORAGE_PROVIDER_SPI = Symbol.for('@stm/admin:STORAGE_PROVIDER_SPI');
+export const STORAGE_PROVIDER_SPI = Symbol.for('@supertoolmarket/admin:STORAGE_PROVIDER_SPI');
 
 export interface StorageUploadContext {
   tenantId: string;

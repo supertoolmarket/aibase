@@ -9,7 +9,7 @@ import {
   WorkflowEngineService,
   createUniversalHttpTool,
   createWebSearchTool,
-} from '@stm/ai-agent-nestjs';
+} from '@supertoolmarket/ai-agent-nestjs';
 
 @Injectable()
 export class M28BuiltinToolsRegistrarService implements OnModuleInit {

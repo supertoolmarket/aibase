@@ -1,4 +1,4 @@
-import { apiGet, apiPost, apiPut, apiDelete } from '@stm/admin-ui';
+import { apiGet, apiPost, apiPut, apiDelete } from '@supertoolmarket/admin-ui';
 
 export interface ApprovalDef {
   id: string;

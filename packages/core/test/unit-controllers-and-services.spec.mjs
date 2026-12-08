@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { plainToInstance } from 'class-transformer';
 import { HttpException } from '@nestjs/common';
-import { BusinessException } from '@stm/admin-common';
+import { BusinessException } from '@supertoolmarket/admin-common';
 
 // 1. DTO imports
 import { SetComplianceDto, ComplianceSettingsDto } from '../dist/auth/dto/compliance.dto.js';

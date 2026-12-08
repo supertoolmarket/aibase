@@ -21,7 +21,7 @@ import {
   MemberSelect,
   OrgDeptTree,
   useTranslation,
-} from '@stm/admin-ui';
+} from '@supertoolmarket/admin-ui';
 import {
   FolderTree,
   Plus,

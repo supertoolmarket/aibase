@@ -5,8 +5,8 @@ import {
   KernelSpiRegistry,
   PluginExtensionService,
   resolveRestrictedPoolConfig,
-} from '@stm/admin-core';
-import { type ExtensionSaveContext, type ExtensionLoadContext, ORG_CONTEXT_SPI } from '@stm/admin-common';
+} from '@supertoolmarket/admin-core';
+import { type ExtensionSaveContext, type ExtensionLoadContext, ORG_CONTEXT_SPI } from '@supertoolmarket/admin-common';
 import { DepartmentService, UserGroupService } from './org.service.js';
 import { OrgRoleService } from './org-role.service.js';
 import { RoleMembershipResolver } from './role-membership-resolver.service.js';

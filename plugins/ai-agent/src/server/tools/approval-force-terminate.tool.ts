@@ -6,7 +6,7 @@ import {
   ErrorCode,
   ExecutionMode,
   type ServerToolManifest,
-} from '@stm/ai-agent-core';
+} from '@supertoolmarket/ai-agent-core';
 
 export const ApprovalForceTerminateInputSchema = z.object({
   processInstanceId: z.string().min(1).describe('需要强制终止的流程实例 ID'),

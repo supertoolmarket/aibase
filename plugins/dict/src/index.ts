@@ -1,5 +1,5 @@
 
-import type { AdminBackendPlugin, AdminFrontendPlugin } from '@stm/admin-common';
+import type { AdminBackendPlugin, AdminFrontendPlugin } from '@supertoolmarket/admin-common';
 import { DictModule } from './server/dict.module.js';
 import { DICT_SCHEMA_SQL, DICT_FUNCTION_GRANTS, getDictPostInstallSql } from './server/dict.schema.js';
 import { dictDashboardExtension, dictFrontendPlugin } from './client/dict.client.js';

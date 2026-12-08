@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import type { AdminDashboardExtensionConfig } from '@stm/admin-common';
+import type { AdminDashboardExtensionConfig } from '@supertoolmarket/admin-common';
 import { Tag } from 'lucide-react';
 
 export function SampleHeaderBadge({
@@ -61,7 +61,7 @@ export function SamplePageView() {
   return (
     <div className="p-6 space-y-4" data-testid="sample-page-view">
       <h1 className="text-xl font-bold">样板演示页面</h1>
-      <p className="text-sm text-muted-foreground">此页面由 @stm/admin-plugin-sample 全栈插件动态挂载。</p>
+      <p className="text-sm text-muted-foreground">此页面由 @supertoolmarket/admin-plugin-sample 全栈插件动态挂载。</p>
     </div>
   );
 }

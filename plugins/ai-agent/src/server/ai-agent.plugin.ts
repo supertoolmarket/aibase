@@ -1,5 +1,5 @@
-import type { AdminBackendPlugin } from '@stm/admin-common';
-import { AI_PERMISSION_CATALOG } from '@stm/ai-agent-core';
+import type { AdminBackendPlugin } from '@supertoolmarket/admin-common';
+import { AI_PERMISSION_CATALOG } from '@supertoolmarket/ai-agent-core';
 import { AiAgentPluginModule } from './ai-agent.module.js';
 import { AiAuditRetentionJobHandler } from './jobs/ai-audit-retention.job.js';
 import { AiSessionRetentionJobHandler } from './jobs/ai-session-retention.job.js';
@@ -9,7 +9,7 @@ import {
   AI_AGENT_SCHEMA_SQL,
   AI_AGENT_TABLE_PRIVILEGES,
   getAiAgentPostInstallSql,
-} from '@stm/ai-agent-nestjs';
+} from '@supertoolmarket/ai-agent-nestjs';
 
 export const aiAgentBackendPlugin: AdminBackendPlugin = {
   name: 'ai-agent',

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Button, Input, Badge, ModalAlert, apiGet, useTranslation } from '@stm/admin-ui';
+import { Button, Input, Badge, ModalAlert, apiGet, useTranslation } from '@supertoolmarket/admin-ui';
 import { Plus, Trash2, RefreshCw } from 'lucide-react';
 
 export interface MemberAffiliationItem {

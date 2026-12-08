@@ -12,7 +12,7 @@ import {
   apiGet,
   apiClient,
   useTranslation,
-} from '@stm/admin-ui';
+} from '@supertoolmarket/admin-ui';
 import { UploadCloud, Check, File, Image as ImageIcon } from 'lucide-react';
 import type { StorageObjectMeta } from '../../server/storage.service.js';
 

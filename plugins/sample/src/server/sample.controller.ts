@@ -1,5 +1,5 @@
 import { Controller, Get } from '@nestjs/common';
-import { Public } from '@stm/admin-core';
+import { Public } from '@supertoolmarket/admin-core';
 import { SampleService, SampleRecord } from './sample.service.js';
 
 @Controller('sample')

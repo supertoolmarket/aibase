@@ -3,7 +3,7 @@ import {
   type MessageChannelSPI,
   type MessagePayload,
   type MessageSendResult,
-} from '@stm/admin-common';
+} from '@supertoolmarket/admin-common';
 import { MessagePublisherService } from './message-publisher.service.js';
 
 @Injectable()

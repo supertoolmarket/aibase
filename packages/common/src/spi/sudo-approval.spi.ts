@@ -1,4 +1,4 @@
-export const SUDO_APPROVAL_SPI = Symbol.for('@stm/admin:SUDO_APPROVAL_SPI');
+export const SUDO_APPROVAL_SPI = Symbol.for('@supertoolmarket/admin:SUDO_APPROVAL_SPI');
 
 export interface SudoApprovalLaunchInput {
   platformTenantId: string;

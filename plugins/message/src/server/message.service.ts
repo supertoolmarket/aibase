@@ -1,7 +1,7 @@
 import { Injectable, Inject, Optional, Logger } from '@nestjs/common';
 import pg from 'pg';
-import { BusinessException } from '@stm/admin-common';
-import { TenantContextService, REALTIME_EVENT_BUS, type IRealtimeEventBus, type RealtimeEvent } from '@stm/admin-core';
+import { BusinessException } from '@supertoolmarket/admin-common';
+import { TenantContextService, REALTIME_EVENT_BUS, type IRealtimeEventBus, type RealtimeEvent } from '@supertoolmarket/admin-core';
 import { MESSAGE_DATABASE_POOL } from './message-publisher.service.js';
 import type { MessageMeta } from './types.js';
 import type { QueryMyMessagesDto, QueryArchivesDto } from './dto/message.dto.js';

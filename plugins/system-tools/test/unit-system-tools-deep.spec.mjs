@@ -3,7 +3,7 @@ import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { apiClient, useAuthStore, i18n } from '@stm/admin-ui';
+import { apiClient, useAuthStore, i18n } from '@supertoolmarket/admin-ui';
 import { TaskCenterController } from '../dist/server/task-center.controller.js';
 import {
   TaskCenterPage,

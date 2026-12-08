@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { createRoot } from 'react-dom/client';
-import { DepartmentSelect, MemberSelect, useAuthStore } from '@stm/admin-ui';
+import { DepartmentSelect, MemberSelect, useAuthStore } from '@supertoolmarket/admin-ui';
 import { ensureWcAssets } from '../bpmn-wc-loader.js';
 import { registerAdminCustomFields } from './bpmn-custom-fields.js';
 

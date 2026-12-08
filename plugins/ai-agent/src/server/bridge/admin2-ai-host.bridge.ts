@@ -16,12 +16,12 @@ import {
   type AiExternalNotificationChannel,
   type AiSecurityContext,
   type AiSecurityContextResolver,
-} from '@stm/ai-agent-core';
+} from '@supertoolmarket/ai-agent-core';
 import {
   AI_TENANT_DB_EXECUTOR_TOKEN,
   type AiPgSafeClient,
   type AiTenantDatabaseExecutor,
-} from '@stm/ai-agent-nestjs';
+} from '@supertoolmarket/ai-agent-nestjs';
 import {
   AUDIT_SINK_SPI,
   BusinessException as AdminBusinessException,
@@ -30,13 +30,13 @@ import {
   MESSAGE_CHANNEL_SPI,
   type AuditSinkSPI,
   type MessageChannelSPI,
-} from '@stm/admin-common';
+} from '@supertoolmarket/admin-common';
 import {
   KernelSpiRegistry,
   PermissionService,
   TenantContextService,
   type RequestContext,
-} from '@stm/admin-core';
+} from '@supertoolmarket/admin-core';
 
 @Injectable()
 export class Admin2AiTenantDbExecutor implements AiTenantDatabaseExecutor {

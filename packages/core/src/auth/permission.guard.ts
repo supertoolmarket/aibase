@@ -2,7 +2,7 @@ import { Injectable, CanActivate, ExecutionContext, Inject, Optional } from '@ne
 import { Reflector } from '@nestjs/core';
 import { eq } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { AUDIT_SINK_SPI, BusinessException, type AuditSinkSPI } from '@stm/admin-common';
+import { AUDIT_SINK_SPI, BusinessException, type AuditSinkSPI } from '@supertoolmarket/admin-common';
 import { KERNEL_DRIZZLE } from '../database/kernel-tokens.js';
 import * as schema from '../database/schema.js';
 import { tenants } from '../database/schema.js';

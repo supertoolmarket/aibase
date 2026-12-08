@@ -45,7 +45,7 @@ import {
   frontendPlugin,
 } from '../dist/index.js';
 import { HttpException, HttpStatus } from '@nestjs/common';
-import { BusinessException } from '@stm/admin-common';
+import { BusinessException } from '@supertoolmarket/admin-common';
 
 function render(element) {
   const container = document.createElement('div');

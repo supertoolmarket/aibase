@@ -1,13 +1,13 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
-import { TenantContextService } from '@stm/admin-core';
+import { TenantContextService } from '@supertoolmarket/admin-core';
 import {
   BusinessException,
   ErrorCode,
   type ReconcileVerdict,
   type ToolExecutionContext,
-} from '@stm/ai-agent-core';
+} from '@supertoolmarket/ai-agent-core';
 import { runCancellablePgQuery, throwIfToolAborted } from './abort-aware-query.js';
 import type { TodoQueryInput, TodoQueryOutput } from './todo-query.tool.js';
 import type { TodoOverviewInput, TodoOverviewOutput } from './todo-overview.tool.js';

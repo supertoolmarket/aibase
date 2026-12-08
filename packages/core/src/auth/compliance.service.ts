@@ -6,7 +6,7 @@ import {
   COMPLIANCE_PRESETS,
   type ComplianceConfig,
   type ComplianceOverrides,
-} from '@stm/admin-common';
+} from '@supertoolmarket/admin-common';
 import { KERNEL_DRIZZLE } from '../database/kernel-tokens.js';
 import * as schema from '../database/schema.js';
 import { complianceConfigs } from '../database/schema.js';

@@ -42,7 +42,7 @@ import {
   TableRow,
   ForbiddenView,
   cn,
-} from '@stm/admin-ui';
+} from '@supertoolmarket/admin-ui';
 
 export interface ModuleGraphNode {
   id: string;

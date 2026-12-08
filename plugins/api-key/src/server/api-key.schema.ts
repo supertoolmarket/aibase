@@ -250,7 +250,7 @@ $$;
 
 -- 注册应用会话探活验证器至内核注册表 (解除硬依赖，支持动态装卸)
 INSERT INTO public.admin_internal_session_validators (plugin_name, validator_func)
-VALUES ('@stm/admin-plugin-api-key', 'public.fn_admin_plugin_is_app_session_active')
+VALUES ('@supertoolmarket/admin-plugin-api-key', 'public.fn_admin_plugin_is_app_session_active')
 ON CONFLICT (plugin_name) DO UPDATE SET validator_func = EXCLUDED.validator_func;
 
 -- 原子滑动窗口限流受控函数 (SECURITY DEFINER, 内部权威解析 Token 凭证与策略，杜绝跨租户篡改限额与时间窗口)

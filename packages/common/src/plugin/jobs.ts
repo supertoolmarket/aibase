@@ -1,6 +1,6 @@
 import type { Type } from '@nestjs/common';
-import type { IJobHandler } from '@stm/pg-scheduler';
-import type { PlatformJobMeta } from '@stm/pg-scheduler-nestjs';
+import type { IJobHandler } from '@supertoolmarket/pg-scheduler';
+import type { PlatformJobMeta } from '@supertoolmarket/pg-scheduler-nestjs';
 import type {
   AdminPluginJobDeclaration,
   AdminPluginJobHandler,

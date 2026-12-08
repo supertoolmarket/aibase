@@ -1,16 +1,16 @@
-import type { AdminHostConfigFile } from '@stm/admin-vite-plugin';
+import type { AdminHostConfigFile } from '@supertoolmarket/admin-vite-plugin';
 
 const config: AdminHostConfigFile = {
   plugins: [
-    '@stm/admin-plugin-audit',
-    '@stm/admin-plugin-dict',
-    '@stm/admin-plugin-org',
-    '@stm/admin-plugin-storage',
-    '@stm/admin-plugin-api-key',
-    '@stm/admin-plugin-message',
-    '@stm/admin-plugin-bpmn',
-    '@stm/admin-plugin-ai-agent',
-    '@stm/admin-plugin-system-tools',
+    '@supertoolmarket/admin-plugin-audit',
+    '@supertoolmarket/admin-plugin-dict',
+    '@supertoolmarket/admin-plugin-org',
+    '@supertoolmarket/admin-plugin-storage',
+    '@supertoolmarket/admin-plugin-api-key',
+    '@supertoolmarket/admin-plugin-message',
+    '@supertoolmarket/admin-plugin-bpmn',
+    '@supertoolmarket/admin-plugin-ai-agent',
+    '@supertoolmarket/admin-plugin-system-tools',
   ],
 };
 

@@ -10,7 +10,7 @@ import { TenantSwitchErrorView } from '../pages/views/TenantSwitchErrorView.js';
 import { ForbiddenView } from '../pages/views/ForbiddenView.js';
 import type { TenantBrief, AccountBrief, MemberBrief, RoleBrief } from '../stores/auth.store.js';
 import type { NavMenuItem } from '../components/sidebar/filterMenuByPermissions.js';
-import type { AdminCustomProvider } from '@stm/admin-common';
+import type { AdminCustomProvider } from '@supertoolmarket/admin-common';
 import { useExtensionSidePanels } from '../framework/extensions/ExtensionContext.js';
 import { SlotErrorBoundary } from '../framework/slots/SlotErrorBoundary.js';
 

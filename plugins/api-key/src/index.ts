@@ -1,4 +1,4 @@
-import type { AdminBackendPlugin, AdminFrontendPlugin } from '@stm/admin-common';
+import type { AdminBackendPlugin, AdminFrontendPlugin } from '@supertoolmarket/admin-common';
 import { ApiKeyModule } from './server/api-key.module.js';
 import { API_KEY_SCHEMA_SQL, API_KEY_FUNCTION_GRANTS } from './server/api-key.schema.js';
 import { ApiKeyCleanupJobHandler } from './server/api-key-cleanup.job.js';

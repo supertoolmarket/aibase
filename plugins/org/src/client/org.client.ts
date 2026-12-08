@@ -3,7 +3,7 @@ import {
   ORG_IDENTITY_PICKER_CAPABILITY,
   type AdminDashboardExtensionConfig,
   type AdminFrontendPlugin,
-} from '@stm/admin-common';
+} from '@supertoolmarket/admin-common';
 import { DeptManagePage } from './DeptManagePage.js';
 import { UserGroupManagePage } from './UserGroupManagePage.js';
 import { MemberAffiliationField } from './components/MemberAffiliationField.js';

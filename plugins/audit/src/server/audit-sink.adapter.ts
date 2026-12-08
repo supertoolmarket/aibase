@@ -3,7 +3,7 @@ import {
   AUDIT_SINK_SPI,
   type AuditSinkSPI,
   type AuditLogContext,
-} from '@stm/admin-common';
+} from '@supertoolmarket/admin-common';
 import { AuditService } from './audit.service.js';
 
 @Injectable()

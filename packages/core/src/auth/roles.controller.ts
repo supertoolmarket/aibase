@@ -8,7 +8,7 @@ import {
   Param,
   UseGuards,
 } from '@nestjs/common';
-import { BusinessException } from '@stm/admin-common';
+import { BusinessException } from '@supertoolmarket/admin-common';
 import { CurrentUser } from './current-user.decorator.js';
 import { RequirePermissions } from './require-permissions.decorator.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';

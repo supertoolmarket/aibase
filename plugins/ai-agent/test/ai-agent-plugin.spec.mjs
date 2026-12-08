@@ -12,8 +12,8 @@ import {
   runWithSecurityContext,
 } from '../../../packages/core/dist/database/internal-security-context.js';
 import { TenantContextService } from '../../../packages/core/dist/database/tenant-context.service.js';
-import { ErrorCode, ExecutionMode, TaskStatus } from '@stm/ai-agent-core';
-import { ExtensionProvider, apiClient, useAuthStore } from '@stm/admin-ui';
+import { ErrorCode, ExecutionMode, TaskStatus } from '@supertoolmarket/ai-agent-core';
+import { ExtensionProvider, apiClient, useAuthStore } from '@supertoolmarket/admin-ui';
 import { ExtensionRegistry } from '../../../packages/ui/dist/framework/extensions/ExtensionRegistry.js';
 import {
   AI_AGENT_SCHEMA_SQL,
@@ -214,7 +214,7 @@ test('Real PG schema install, RLS cross-tenant & cross-account isolation, and ta
     await PluginSchemaInstaller.installPluginSchema(
       adminPool,
       {
-        pluginName: '@stm/admin-plugin-ai-agent',
+        pluginName: '@supertoolmarket/admin-plugin-ai-agent',
         schemaSql: AI_AGENT_SCHEMA_SQL,
         tablePrivileges: aiAgentBackendPlugin.tablePrivileges,
         functionGrants: aiAgentBackendPlugin.functionGrants,
@@ -417,7 +417,7 @@ test('Optional BPMN tools registrar: skips cleanly without BPMN and enforces sel
   const fakeServices = new Map([
     ['BpmnResolverRegistry', { approverResolver: { resolveUserId: async (id) => id } }],
   ]);
-  const enginePkg = await import('@stm/bpmn-engine');
+  const enginePkg = await import('@supertoolmarket/bpmn-engine');
   fakeServices.set(enginePkg.ApprovalQueryService, { myTodo: async () => ({ total: 0, items: [] }) });
   fakeServices.set(enginePkg.HistoryService, { getHistoricVariableInstances: async () => [] });
   fakeServices.set(enginePkg.TaskService, { findTasks: async () => [] });
@@ -686,7 +686,7 @@ test('M14 PG integration: SOC2 tamper-proof audit logs, atomic fallback interven
     await PluginSchemaInstaller.installPluginSchema(
       adminPool,
       {
-        pluginName: '@stm/admin-plugin-ai-agent',
+        pluginName: '@supertoolmarket/admin-plugin-ai-agent',
         schemaSql: AI_AGENT_SCHEMA_SQL,
         tablePrivileges: aiAgentBackendPlugin.tablePrivileges,
         functionGrants: aiAgentBackendPlugin.functionGrants,
@@ -979,7 +979,7 @@ test('M14 PG integration: SOC2 tamper-proof audit logs, atomic fallback interven
     const { PostgresAiProviderConfigService } = await import(
       '../dist/index.js'
     );
-    const { AesGcmCredentialVault, ProviderCacheManager } = await import('@stm/ai-agent-nestjs');
+    const { AesGcmCredentialVault, ProviderCacheManager } = await import('@supertoolmarket/ai-agent-nestjs');
     const vault = new AesGcmCredentialVault('m16-test-master-key');
     const cacheMgr = new ProviderCacheManager();
     const providerSvc = new PostgresAiProviderConfigService(

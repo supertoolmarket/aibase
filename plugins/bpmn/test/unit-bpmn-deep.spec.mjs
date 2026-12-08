@@ -11,12 +11,12 @@ import {
   ORG_CONTEXT_SPI,
   STORAGE_PROVIDER_SPI,
   MESSAGE_CHANNEL_SPI,
-} from '@stm/admin-common';
+} from '@supertoolmarket/admin-common';
 import {
   apiClient,
   useAuthStore,
   realtimeClient,
-} from '@stm/admin-ui';
+} from '@supertoolmarket/admin-ui';
 import {
   AdminBpmnModule,
   AdminCcResolverService,

@@ -11,7 +11,7 @@ import {
   type MessageChannelSPI,
   type SudoApprovalProviderSPI,
   type SudoApprovalTerminalInfo,
-} from '@stm/admin-common';
+} from '@supertoolmarket/admin-common';
 import { KERNEL_DRIZZLE } from '../database/kernel-tokens.js';
 import * as schema from '../database/schema.js';
 import { sudoSessions, sudoRequests, tenants, memberships, roleAssignments, roles } from '../database/schema.js';

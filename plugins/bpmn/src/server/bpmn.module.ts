@@ -1,6 +1,6 @@
 import { Module, DynamicModule, Injectable, type OnModuleInit, type OnModuleDestroy, type Provider, Inject, Optional } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
-import { BpmnEngineModule } from '@stm/bpmn-engine-nestjs';
+import { BpmnEngineModule } from '@supertoolmarket/bpmn-engine-nestjs';
 import {
   BpmnJobHandlerRegistrar,
   JobSchedulerService,
@@ -9,14 +9,14 @@ import {
   ApprovalService,
   assertBpmnWritable,
   type ApproverResolver,
-} from '@stm/bpmn-engine';
+} from '@supertoolmarket/bpmn-engine';
 import {
   KernelSpiRegistry,
   TenantContextService,
   getCurrentSecurityContext,
   assertM13DbConfig,
   resolveRestrictedDbPassword,
-} from '@stm/admin-core';
+} from '@supertoolmarket/admin-core';
 import { ApproverResolverService } from './approver-resolver.service.js';
 import { AssignmentProviderService } from './assignment-provider.service.js';
 import { AdminCcResolverService } from './admin-cc-resolver.service.js';
@@ -36,7 +36,7 @@ import {
 } from './engine-tenant-context.js';
 
 import pg, { type PoolClient } from 'pg';
-import { PgStorage, defaultJobNotifyChannel } from '@stm/pg-scheduler';
+import { PgStorage, defaultJobNotifyChannel } from '@supertoolmarket/pg-scheduler';
 
 export const BPMN_SCHEDULER_PREFIX = 'bpmn_sch_';
 export const PLATFORM_SCHEDULER_PREFIX = 'admin_sch_';

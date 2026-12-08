@@ -17,7 +17,7 @@ import {
   apiClient,
   useAuthStore,
   i18n,
-} from '@stm/admin-ui';
+} from '@supertoolmarket/admin-ui';
 import {
   ApiKeyManagePage,
   apiKeyDashboardExtension,
@@ -50,7 +50,7 @@ import {
   backendPlugin,
   frontendPlugin,
 } from '../dist/index.js';
-import { BusinessException } from '@stm/admin-common';
+import { BusinessException } from '@supertoolmarket/admin-common';
 
 function render(element) {
   const container = document.createElement('div');

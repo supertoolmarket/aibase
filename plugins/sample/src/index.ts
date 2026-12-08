@@ -3,7 +3,7 @@ import type {
   AdminFrontendPlugin,
   ExtensionSaveContext,
   ExtensionLoadContext,
-} from '@stm/admin-common';
+} from '@supertoolmarket/admin-common';
 import { SampleModule } from './server/sample.module.js';
 import { SampleHeartbeatJobHandler } from './server/sample.job.js';
 import { SAMPLE_SCHEMA_SQL } from './server/sample.schema.js';

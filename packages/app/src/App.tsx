@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { AdminApp, type AdminAppProps, TooltipProvider } from '@stm/admin-ui';
+import { AdminApp, type AdminAppProps, TooltipProvider } from '@supertoolmarket/admin-ui';
 import { extensions as autoExtensions } from 'virtual:admin-extensions';
 
 export type { AdminAppProps as AppProps };

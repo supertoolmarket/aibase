@@ -1,8 +1,8 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { createHash } from 'crypto';
 import pg from 'pg';
-import { BusinessException } from '@stm/admin-common';
-import { TenantContextService } from '@stm/admin-core';
+import { BusinessException } from '@supertoolmarket/admin-common';
+import { TenantContextService } from '@supertoolmarket/admin-core';
 import { sanitizeForAudit } from './audit-sanitizer.js';
 import { verifyEpochChain, computeChainHash } from './audit-chain.js';
 

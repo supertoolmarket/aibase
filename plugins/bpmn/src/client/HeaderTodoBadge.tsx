@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { SquareCheck } from 'lucide-react';
-import { useRealtimeTopic, useAdminNavigate } from '@stm/admin-ui';
+import { useRealtimeTopic, useAdminNavigate } from '@supertoolmarket/admin-ui';
 
 export interface HeaderTodoBadgeProps {
   initialCount?: number;

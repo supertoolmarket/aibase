@@ -6,7 +6,7 @@ import {
   DialogTitle,
   Badge,
   useTranslation,
-} from '@stm/admin-ui';
+} from '@supertoolmarket/admin-ui';
 import { Loader2, FileSpreadsheet } from 'lucide-react';
 import {
   Table,

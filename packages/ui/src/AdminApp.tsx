@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { AdminCustomProvider, AdminDashboardExtensionConfig } from '@stm/admin-common';
+import type { AdminCustomProvider, AdminDashboardExtensionConfig } from '@supertoolmarket/admin-common';
 import { RefreshCw, Building2, DatabaseZap, RotateCw } from 'lucide-react';
 import { Toaster } from 'sonner';
 import { spaNavigate } from './router/spaNavigate.js';

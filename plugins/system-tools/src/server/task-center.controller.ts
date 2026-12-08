@@ -14,15 +14,15 @@ import {
   AUDIT_SINK_SPI,
   BusinessException,
   type AuditSinkSPI,
-} from '@stm/admin-common';
+} from '@supertoolmarket/admin-common';
 import {
   JwtAuthGuard,
   PermissionGuard,
   PlatformOperatorGuard,
   RequirePermissions,
   type RequestContext,
-} from '@stm/admin-core';
-import { PgSchedulerNestService } from '@stm/pg-scheduler-nestjs';
+} from '@supertoolmarket/admin-core';
+import { PgSchedulerNestService } from '@supertoolmarket/pg-scheduler-nestjs';
 import { UpdateTaskDefinitionDto } from './dto/task-center.dto.js';
 
 @UseGuards(JwtAuthGuard, PlatformOperatorGuard, PermissionGuard)

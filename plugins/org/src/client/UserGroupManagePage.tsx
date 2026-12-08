@@ -20,7 +20,7 @@ import {
   apiDelete,
   cn,
   useTranslation,
-} from '@stm/admin-ui';
+} from '@supertoolmarket/admin-ui';
 import {
   Plus,
   Search,

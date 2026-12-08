@@ -57,7 +57,7 @@ import {
   fromI18nName,
   getMultiLangText,
   MULTI_LANG_OPTIONS,
-} from '@stm/admin-ui';
+} from '@supertoolmarket/admin-ui';
 
 export interface TaskDefinition {
   code: string;

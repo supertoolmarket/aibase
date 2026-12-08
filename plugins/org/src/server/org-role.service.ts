@@ -1,6 +1,6 @@
 import { Injectable, Inject, Optional } from '@nestjs/common';
 import pg from 'pg';
-import { TenantContextService, type OrgRoleResolverSPI } from '@stm/admin-core';
+import { TenantContextService, type OrgRoleResolverSPI } from '@supertoolmarket/admin-core';
 import { ORG_DATABASE_POOL } from './org.constants.js';
 
 @Injectable()

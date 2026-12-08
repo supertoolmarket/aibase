@@ -4,7 +4,7 @@ import {
   useAuthStore,
   getSessionScopeGeneration,
   subscribeSessionScopeInvalidation,
-} from '@stm/admin-ui';
+} from '@supertoolmarket/admin-ui';
 
 export interface ApprovalTimelineItem {
   id: string;

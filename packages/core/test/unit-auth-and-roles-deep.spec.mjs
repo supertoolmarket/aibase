@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { BusinessException } from '@stm/admin-common';
+import { BusinessException } from '@supertoolmarket/admin-common';
 import { runWithSecurityContext } from '../dist/database/internal-security-context.js';
 import { AuthController } from '../dist/auth/auth.controller.js';
 import { RolesController } from '../dist/auth/roles.controller.js';

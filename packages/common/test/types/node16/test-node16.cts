@@ -2,7 +2,7 @@ import {
   BusinessException,
   isBusinessException,
   StorageNotConfiguredException,
-} from '@stm/admin-common/exceptions';
+} from '@supertoolmarket/admin-common/exceptions';
 import {
   AUDIT_SINK_SPI,
   NoopAuditSink,
@@ -10,22 +10,22 @@ import {
   NoopStorageProvider,
   ORG_CONTEXT_SPI,
   NoopOrgMembershipProvider,
-} from '@stm/admin-common/spi';
+} from '@supertoolmarket/admin-common/spi';
 import {
   defineAdminConfig,
   defineAdminPlugin,
   type AdminConfig,
   type AdminPluginMetadata,
-} from '@stm/admin-common/plugin';
+} from '@supertoolmarket/admin-common/plugin';
 import {
   type MenuDef,
   type PermissionPointDef,
   type AdminPluginManifest,
-} from '@stm/admin-common/manifest';
+} from '@supertoolmarket/admin-common/manifest';
 import {
   type MemoryEvent,
   type OutboxEventRecord,
-} from '@stm/admin-common/events';
+} from '@supertoolmarket/admin-common/events';
 
 // 验证 CJS 环境下准确解析 .d.cts 并推导类型
 const ex: BusinessException = new BusinessException('CODE', 'msg');

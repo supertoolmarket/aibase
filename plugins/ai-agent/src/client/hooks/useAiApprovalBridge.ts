@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
-import type { ApplyBusinessPatchResult } from '@stm/ai-agent-core';
-import { useBusinessBridge } from '@stm/ai-agent-react';
+import type { ApplyBusinessPatchResult } from '@supertoolmarket/ai-agent-core';
+import { useBusinessBridge } from '@supertoolmarket/ai-agent-react';
 
 const EMPTY_FIELDS: Record<string, unknown> = {};
 

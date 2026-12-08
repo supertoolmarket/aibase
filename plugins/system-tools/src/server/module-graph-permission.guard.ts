@@ -1,5 +1,5 @@
 import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
-import { PermissionGuard, REQUIRE_PERMISSIONS_KEY } from '@stm/admin-core';
+import { PermissionGuard, REQUIRE_PERMISSIONS_KEY } from '@supertoolmarket/admin-core';
 
 @Injectable()
 export class ModuleGraphPermissionGuard implements CanActivate {

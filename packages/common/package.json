@@ -1,5 +1,5 @@
 {
-  "name": "@stm/admin-common",
+  "name": "@supertoolmarket/admin-common",
   "version": "0.1.0",
   "description": "Shared contracts, DTOs, SPI interfaces, and exceptions for AIBase",
   "private": true,
@@ -162,18 +162,18 @@
   },
   "peerDependencies": {
     "@nestjs/common": "^11.0.0",
-    "@stm/pg-scheduler": "workspace:*",
-    "@stm/pg-scheduler-nestjs": "workspace:*",
+    "@supertoolmarket/pg-scheduler": "^0.1.0",
+    "@supertoolmarket/pg-scheduler-nestjs": "^0.1.0",
     "react": "^19.0.0"
   },
   "peerDependenciesMeta": {
     "@nestjs/common": {
       "optional": true
     },
-    "@stm/pg-scheduler": {
+    "@supertoolmarket/pg-scheduler": {
       "optional": true
     },
-    "@stm/pg-scheduler-nestjs": {
+    "@supertoolmarket/pg-scheduler-nestjs": {
       "optional": true
     },
     "react": {
@@ -182,8 +182,8 @@
   },
   "devDependencies": {
     "@nestjs/common": "^11.0.0",
-    "@stm/pg-scheduler": "workspace:*",
-    "@stm/pg-scheduler-nestjs": "workspace:*",
+    "@supertoolmarket/pg-scheduler": "^0.1.0",
+    "@supertoolmarket/pg-scheduler-nestjs": "^0.1.0",
     "@types/node": "^22.13.0",
     "@types/react": "^19.0.0",
     "react": "^19.0.0",

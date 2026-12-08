@@ -17,7 +17,7 @@ import {
   apiDelete,
   useAuthStore,
   useTranslation,
-} from '@stm/admin-ui';
+} from '@supertoolmarket/admin-ui';
 import { Plus, KeyRound, Copy, Trash2, Ban, CheckCircle2, ShieldAlert, Check } from 'lucide-react';
 import type { ApiAppMeta, ApiKeyMeta } from '../server/api-key.types.js';
 

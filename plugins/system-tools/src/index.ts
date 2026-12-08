@@ -1,5 +1,5 @@
 
-import type { AdminBackendPlugin, AdminFrontendPlugin } from '@stm/admin-common';
+import type { AdminBackendPlugin, AdminFrontendPlugin } from '@supertoolmarket/admin-common';
 import { SystemToolsModule } from './server/system-tools.module.js';
 import {
   systemToolsDashboardExtension,

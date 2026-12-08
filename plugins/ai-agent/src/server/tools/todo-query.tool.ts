@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
-import { defineServerTool, type ServerToolManifest } from '@stm/ai-agent-core';
+import { defineServerTool, type ServerToolManifest } from '@supertoolmarket/ai-agent-core';
 import { ApprovalCancellableQueryFacade } from './approval-cancellable-query-facade.js';
 
 export const TodoQueryInputSchema = z.object({

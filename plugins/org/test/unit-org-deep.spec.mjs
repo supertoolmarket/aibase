@@ -4,8 +4,8 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BusinessException } from '@stm/admin-common';
-import { apiClient, useAuthStore, realtimeClient, i18n } from '@stm/admin-ui';
+import { BusinessException } from '@supertoolmarket/admin-common';
+import { apiClient, useAuthStore, realtimeClient, i18n } from '@supertoolmarket/admin-ui';
 import {
   ORG_DATABASE_POOL,
   ORG_SCHEMA_SQL,

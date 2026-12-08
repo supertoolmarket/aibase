@@ -23,7 +23,7 @@ export {
   getStandaloneAiAgentSchemaSql,
   verifyAiAuditEpochChain,
   verifySchedulerPoolIsolation,
-} from '@stm/ai-agent-nestjs';
+} from '@supertoolmarket/ai-agent-nestjs';
 export * from './bridge/admin2-ai-host.bridge.js';
 export * from './jobs/ai-audit-retention.job.js';
 export * from './jobs/ai-session-retention.job.js';

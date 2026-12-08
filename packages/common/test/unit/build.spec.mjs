@@ -243,9 +243,9 @@ export async function runBuildUnitTests() {
     fs.rmSync(upstreamDts);
     assert.equal(isPackageOutdatedOrIncomplete(nestPkgDir, tmpDir), false);
 
-    // 5i. @stm/pg-scheduler missing or invalid dist/package.json
+    // 5i. @supertoolmarket/pg-scheduler missing or invalid dist/package.json
     const schedPkgDir = path.join(tmpDir, 'packages/pg-scheduler');
-    fs.writeFileSync(path.join(schedPkgDir, 'package.json'), JSON.stringify({ name: '@stm/pg-scheduler' }));
+    fs.writeFileSync(path.join(schedPkgDir, 'package.json'), JSON.stringify({ name: '@supertoolmarket/pg-scheduler' }));
     fs.mkdirSync(path.join(schedPkgDir, 'src'), { recursive: true });
     fs.mkdirSync(path.join(schedPkgDir, 'dist'), { recursive: true });
     fs.writeFileSync(path.join(schedPkgDir, 'src/index.ts'), '');
@@ -285,14 +285,14 @@ export async function runBuildUnitTests() {
     // 6. rebuildDependency
     let executedCmd = null;
     const mockExec = (cmd) => { executedCmd = cmd; };
-    rebuildDependency(pkgDir, '@stm/test-pkg', mockExec, tmpDir);
-    assert.equal(executedCmd, 'pnpm --filter @stm/test-pkg build');
+    rebuildDependency(pkgDir, '@supertoolmarket/test-pkg', mockExec, tmpDir);
+    assert.equal(executedCmd, 'pnpm --filter @supertoolmarket/test-pkg build');
 
     // 6b. rebuildDependency when dist does not exist
     const pkgNoDist = path.join(tmpDir, 'no-dist');
     fs.mkdirSync(pkgNoDist, { recursive: true });
     let noDistExecuted = false;
-    rebuildDependency(pkgNoDist, '@stm/no-dist', () => { noDistExecuted = true; });
+    rebuildDependency(pkgNoDist, '@supertoolmarket/no-dist', () => { noDistExecuted = true; });
     assert.ok(noDistExecuted);
 
     // 7. runBuild with mock options (rebuild triggered)

@@ -1,4 +1,4 @@
-/// <reference types="@stm/admin-vite-plugin/client" />
+/// <reference types="@supertoolmarket/admin-vite-plugin/client" />
 
 declare module '*.css' {
   const content: Record<string, string>;

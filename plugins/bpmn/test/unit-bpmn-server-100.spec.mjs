@@ -5,7 +5,7 @@ import {
   BusinessException,
   NoopMessageChannel,
   NoopStorageProvider,
-} from '@stm/admin-common';
+} from '@supertoolmarket/admin-common';
 import {
   AdminBpmnModule,
   AdminCcResolverService,

@@ -12,9 +12,9 @@ const repoRoot = path.resolve(packageRoot, '../../..');
 console.log('[M0-BT-006] Starting Clean-room Tarball Isolation Verification...');
 
 console.log('  0. Building dependencies in order: pg-scheduler -> pg-scheduler-nestjs -> admin-common...');
-execSync('pnpm --filter @stm/pg-scheduler build', { cwd: repoRoot, stdio: 'inherit' });
-execSync('pnpm --filter @stm/pg-scheduler-nestjs build', { cwd: repoRoot, stdio: 'inherit' });
-execSync('pnpm --filter @stm/admin-common build', { cwd: repoRoot, stdio: 'inherit' });
+execSync('pnpm --filter @supertoolmarket/pg-scheduler build', { cwd: repoRoot, stdio: 'inherit' });
+execSync('pnpm --filter @supertoolmarket/pg-scheduler-nestjs build', { cwd: repoRoot, stdio: 'inherit' });
+execSync('pnpm --filter @supertoolmarket/admin-common build', { cwd: repoRoot, stdio: 'inherit' });
 
 console.log('  1. Packing scheduler workspace dependencies via pnpm pack...');
 const pgSchedulerDir = path.resolve(repoRoot, 'libs/pg-scheduler');
@@ -28,7 +28,7 @@ const schedulerNestPackOut = execSync('pnpm pack', { cwd: pgSchedulerNestDir, en
 const schedulerNestTgzName = schedulerNestPackOut.split('\n').pop().trim();
 const schedulerNestTgzPath = path.join(pgSchedulerNestDir, schedulerNestTgzName);
 
-console.log('  2. Packing @stm/admin-common into .tgz via pnpm pack...');
+console.log('  2. Packing @supertoolmarket/admin-common into .tgz via pnpm pack...');
 const packOutput = execSync('pnpm pack', { cwd: packageRoot, encoding: 'utf8' }).trim();
 const tgzName = packOutput.split('\n').pop().trim();
 const tgzPath = path.join(packageRoot, tgzName);
@@ -89,8 +89,8 @@ execSync(`npm install --no-package-lock --no-audit "${tgzPath}" @types/node@^22.
   stdio: 'inherit',
 });
 
-const installedAdminCommonDir = path.join(tempDir, 'node_modules/@stm/admin-common');
-assertExists(installedAdminCommonDir, 'Module must be installed into node_modules/@stm/admin-common');
+const installedAdminCommonDir = path.join(tempDir, 'node_modules/@supertoolmarket/admin-common');
+assertExists(installedAdminCommonDir, 'Module must be installed into node_modules/@supertoolmarket/admin-common');
 const installedFiles = fs.readdirSync(installedAdminCommonDir);
 if (installedFiles.includes('src')) {
   throw new Error('[M0-BT-006 FAIL] Source directory "src/" leaked into release tarball!');
@@ -102,12 +102,12 @@ if (!installedFiles.includes('dist') || !installedFiles.includes('package.json')
 console.log('  5. Executing Phase 1: Zero-Peer Baseline runtime & root entry types validation...');
 
 const consumerCjs = `
-const common = require('@stm/admin-common');
-const { AUDIT_SINK_SPI, NoopAuditSink, STORAGE_PROVIDER_SPI, NoopStorageProvider, ORG_CONTEXT_SPI, NoopOrgMembershipProvider, MESSAGE_CHANNEL_SPI } = require('@stm/admin-common/spi');
-const { isBusinessException, BusinessException, StorageNotConfiguredException } = require('@stm/admin-common/exceptions');
-const { validateManifestConflicts } = require('@stm/admin-common/manifest');
-const { MemoryEventBus } = require('@stm/admin-common/events');
-const { defineAdminExtension } = require('@stm/admin-common/dashboard');
+const common = require('@supertoolmarket/admin-common');
+const { AUDIT_SINK_SPI, NoopAuditSink, STORAGE_PROVIDER_SPI, NoopStorageProvider, ORG_CONTEXT_SPI, NoopOrgMembershipProvider, MESSAGE_CHANNEL_SPI } = require('@supertoolmarket/admin-common/spi');
+const { isBusinessException, BusinessException, StorageNotConfiguredException } = require('@supertoolmarket/admin-common/exceptions');
+const { validateManifestConflicts } = require('@supertoolmarket/admin-common/manifest');
+const { MemoryEventBus } = require('@supertoolmarket/admin-common/events');
+const { defineAdminExtension } = require('@supertoolmarket/admin-common/dashboard');
 
 if (typeof AUDIT_SINK_SPI !== 'symbol') process.exit(1);
 if (typeof NoopAuditSink !== 'function') process.exit(1);
@@ -119,9 +119,9 @@ fs.writeFileSync(path.join(tempDir, 'consumer.cjs'), consumerCjs);
 execSync(`node consumer.cjs`, { cwd: tempDir, stdio: 'inherit' });
 
 const consumerMjs = `
-import * as common from '@stm/admin-common';
-import { AUDIT_SINK_SPI, NoopAuditSink, STORAGE_PROVIDER_SPI } from '@stm/admin-common/spi';
-import { isBusinessException, BusinessException } from '@stm/admin-common/exceptions';
+import * as common from '@supertoolmarket/admin-common';
+import { AUDIT_SINK_SPI, NoopAuditSink, STORAGE_PROVIDER_SPI } from '@supertoolmarket/admin-common/spi';
+import { isBusinessException, BusinessException } from '@supertoolmarket/admin-common/exceptions';
 
 if (typeof AUDIT_SINK_SPI !== 'symbol') process.exit(1);
 if (typeof NoopAuditSink !== 'function') process.exit(1);
@@ -132,7 +132,7 @@ fs.writeFileSync(path.join(tempDir, 'consumer.mjs'), consumerMjs);
 execSync(`node consumer.mjs`, { cwd: tempDir, stdio: 'inherit' });
 
 const consumerBaselineTs = `
-// 1. 从根入口 @stm/admin-common 导入纯净核心契约与配置定义（零 Peer 验证）
+// 1. 从根入口 @supertoolmarket/admin-common 导入纯净核心契约与配置定义（零 Peer 验证）
 import {
   BusinessException,
   isBusinessException,
@@ -145,12 +145,12 @@ import {
   defineAdminPlugin,
   type AdminConfig,
   type AdminPluginMetadata,
-} from '@stm/admin-common';
+} from '@supertoolmarket/admin-common';
 
 // 2. 从子路径导入契约类型
-import type { MenuDef, PermissionPointDef } from '@stm/admin-common/manifest';
-import type { MemoryEvent, OutboxEventRecord, MemoryEventBus } from '@stm/admin-common/events';
-import type { CustomFieldConfig } from '@stm/admin-common/custom-fields';
+import type { MenuDef, PermissionPointDef } from '@supertoolmarket/admin-common/manifest';
+import type { MemoryEvent, OutboxEventRecord, MemoryEventBus } from '@supertoolmarket/admin-common/events';
+import type { CustomFieldConfig } from '@supertoolmarket/admin-common/custom-fields';
 
 const ex: BusinessException = new BusinessException('TEST', 'msg');
 const isBiz: boolean = isBusinessException(ex);
@@ -210,9 +210,9 @@ execSync(
 );
 
 const consumerNode16Cts = `
-import { AUDIT_SINK_SPI, NoopAuditSink } from '@stm/admin-common/spi';
-import { defineAdminConfig, type AdminConfig, type PlatformJobDeclaration, type IJobHandler } from '@stm/admin-common/plugin';
-import type { AdminDashboardExtensionConfig } from '@stm/admin-common/dashboard';
+import { AUDIT_SINK_SPI, NoopAuditSink } from '@supertoolmarket/admin-common/spi';
+import { defineAdminConfig, type AdminConfig, type PlatformJobDeclaration, type IJobHandler } from '@supertoolmarket/admin-common/plugin';
+import type { AdminDashboardExtensionConfig } from '@supertoolmarket/admin-common/dashboard';
 
 class SampleJobHandler implements IJobHandler {
   readonly type = 'sample-job';
@@ -254,9 +254,9 @@ execSync(`"${tscBin}" -p tsconfig.node16-cjs.json`, { cwd: tempDir, stdio: 'inhe
 console.log('     ✓ Phase 2 Node16 CJS verified 0 TS errors');
 
 const consumerNode16Mts = `
-import { AUDIT_SINK_SPI, NoopAuditSink } from '@stm/admin-common/spi';
-import { defineAdminConfig, type AdminConfig, type PlatformJobDeclaration, type IJobHandler } from '@stm/admin-common/plugin';
-import type { AdminDashboardExtensionConfig } from '@stm/admin-common/dashboard';
+import { AUDIT_SINK_SPI, NoopAuditSink } from '@supertoolmarket/admin-common/spi';
+import { defineAdminConfig, type AdminConfig, type PlatformJobDeclaration, type IJobHandler } from '@supertoolmarket/admin-common/plugin';
+import type { AdminDashboardExtensionConfig } from '@supertoolmarket/admin-common/dashboard';
 
 class SampleJobHandler implements IJobHandler {
   readonly type = 'sample-job';
@@ -297,8 +297,8 @@ execSync(`"${tscBin}" -p tsconfig.node16-esm.json`, { cwd: tempDir, stdio: 'inhe
 console.log('     ✓ Phase 2 Node16 ESM verified 0 TS errors');
 
 const consumerBundlerTs = `
-import { defineAdminExtension } from '@stm/admin-common/dashboard';
-import { defineAdminPlugin } from '@stm/admin-common/plugin';
+import { defineAdminExtension } from '@supertoolmarket/admin-common/dashboard';
+import { defineAdminPlugin } from '@supertoolmarket/admin-common/plugin';
 
 const ext = defineAdminExtension({
   actionBarItems: [

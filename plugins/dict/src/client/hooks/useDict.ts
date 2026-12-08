@@ -1,7 +1,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useAuthStore, apiGet, i18n as hostI18n } from '@stm/admin-ui';
+import { useAuthStore, apiGet, i18n as hostI18n } from '@supertoolmarket/admin-ui';
 import type { DictConsumerItem, DictConsumeResult } from '../../server/dict.entities.js';
 
 export interface UseDictOptions {

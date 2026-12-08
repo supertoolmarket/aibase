@@ -19,7 +19,7 @@ import {
   type AuditSinkSPI,
   BusinessException,
   NoopAuditSink,
-} from '@stm/admin-common';
+} from '@supertoolmarket/admin-common';
 import { KERNEL_DRIZZLE } from '../database/kernel-tokens.js';
 import * as schema from '../database/schema.js';
 import {

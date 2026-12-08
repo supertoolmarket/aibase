@@ -1,5 +1,5 @@
 {
-  "name": "@stm/admin-vite-plugin",
+  "name": "@supertoolmarket/admin-vite-plugin",
   "version": "0.1.0",
   "description": "AIBase Vite plugin for frontend extension discovery and bundling",
   "private": true,
@@ -21,7 +21,7 @@
     "test": "node test/vite-plugin.spec.mjs"
   },
   "dependencies": {
-    "@stm/admin-common": "workspace:*"
+    "@supertoolmarket/admin-common": "workspace:*"
   },
   "peerDependencies": {
     "vite": "^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0"

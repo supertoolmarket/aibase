@@ -12,8 +12,8 @@ import {
   CurrentUser,
   JwtAuthGuard,
   PermissionGuard,
-} from '@stm/admin-core';
-import type { RequestContext } from '@stm/admin-core';
+} from '@supertoolmarket/admin-core';
+import type { RequestContext } from '@supertoolmarket/admin-core';
 import { MessageService } from './message.service.js';
 import { MessagePublisherService } from './message-publisher.service.js';
 import { QueryMyMessagesDto, QueryArchivesDto, SendMessageDto } from './dto/message.dto.js';

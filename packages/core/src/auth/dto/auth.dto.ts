@@ -1,5 +1,5 @@
 import { IsNotEmpty, IsOptional, IsString, MinLength, MaxLength, Matches } from 'class-validator';
-import { BusinessException } from '@stm/admin-common';
+import { BusinessException } from '@supertoolmarket/admin-common';
 
 export const USERNAME_REGEX = /^[a-zA-Z][a-zA-Z0-9_-]{2,31}$/;
 export const USERNAME_FORMAT_MESSAGE =

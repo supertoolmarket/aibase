@@ -1,11 +1,11 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import pg from 'pg';
-import { PlatformJob } from '@stm/pg-scheduler-nestjs';
+import { PlatformJob } from '@supertoolmarket/pg-scheduler-nestjs';
 import type {
   AdminPluginJobHandler,
   AdminPluginJobExecutionContext,
   AdminPluginJobExecutionResult,
-} from '@stm/admin-common';
+} from '@supertoolmarket/admin-common';
 
 export const MESSAGE_ARCHIVE_JOB_CODE = 'platform-message-archive';
 export const MESSAGE_SCHEDULER_DATABASE_POOL = 'MESSAGE_SCHEDULER_DATABASE_POOL';

@@ -13,7 +13,7 @@ import {
   MemberSelect,
   toast,
   useTranslation,
-} from '@stm/admin-ui';
+} from '@supertoolmarket/admin-ui';
 import { AlertCircle, UserCheck, Loader2 } from 'lucide-react';
 import { Textarea } from '../ui.js';
 import { taskGovernanceApi, type PendingTaskItem } from '../task-governance.api.js';

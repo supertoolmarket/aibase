@@ -6,8 +6,8 @@ import {
   SCHEDULER_RESTRICTED_POOL,
   IS_INTERNAL_SCHEDULER_POOL,
 } from './job-reconciliation.service.js';
-import { SchedulerRuntimeModule, PgSchedulerNestService } from '@stm/pg-scheduler-nestjs';
-import { Scheduler, HandlerRegistry, PgTaskDefStore } from '@stm/pg-scheduler';
+import { SchedulerRuntimeModule, PgSchedulerNestService } from '@supertoolmarket/pg-scheduler-nestjs';
+import { Scheduler, HandlerRegistry, PgTaskDefStore } from '@supertoolmarket/pg-scheduler';
 import { resolveRestrictedPoolConfig } from '../database/db-pool-config.js';
 import { PluginExtensionService } from '../database/plugin-extension.service.js';
 

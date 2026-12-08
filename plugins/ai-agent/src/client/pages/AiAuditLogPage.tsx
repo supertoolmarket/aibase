@@ -1,5 +1,5 @@
 import React from 'react';
-import { AiAuditLogViewer } from '@stm/ai-agent-ui';
+import { AiAuditLogViewer } from '@supertoolmarket/ai-agent-ui';
 import { Admin2AiAdminLayout } from '../context/Admin2AiHostAdapter.js';
 
 export function AiAuditLogPage() {

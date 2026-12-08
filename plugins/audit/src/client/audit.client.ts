@@ -1,4 +1,4 @@
-import type { AdminDashboardExtensionConfig, AdminFrontendPlugin } from '@stm/admin-common';
+import type { AdminDashboardExtensionConfig, AdminFrontendPlugin } from '@supertoolmarket/admin-common';
 import { AuditLogPage } from './AuditLogPage.js';
 import { AuditSummaryCard } from './AuditSummaryCard.js';
 

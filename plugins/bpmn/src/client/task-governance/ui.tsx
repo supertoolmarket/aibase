@@ -1,6 +1,6 @@
 import React from 'react';
 import { Check, ChevronDown } from 'lucide-react';
-import { cn } from '@stm/admin-ui';
+import { cn } from '@supertoolmarket/admin-ui';
 
 // ── Table ────────────────────────────────────────────────────────────────────
 

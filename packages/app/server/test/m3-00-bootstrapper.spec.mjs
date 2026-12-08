@@ -14,7 +14,7 @@ import {
   isFrontendExtensionConfig,
   resolveFrontendExtension,
 } from '../bootstrapper.ts';
-import { PermissionRegistry, PluginExtensionService } from '@stm/admin-core';
+import { PermissionRegistry, PluginExtensionService } from '@supertoolmarket/admin-core';
 import {
   sampleBackendPlugin,
   sampleFrontendPlugin,
@@ -229,7 +229,7 @@ try {
   // -----------------------------------------------------------------------------
   console.log('\n[TC-BOOT-09] 正在测试配置驱动 resolvePluginsFromConfig 解析加载...');
   const resolved = await PluginBootstrapper.resolvePluginsFromConfig({
-    plugins: ['@stm/admin-plugin-sample'],
+    plugins: ['@supertoolmarket/admin-plugin-sample'],
   });
   assert.equal(resolved.backendPlugins.length, 1, '应解析出 1 个后端插件');
   assert.equal(resolved.backendPlugins[0].name, 'sample', '后端插件名称应为 sample');
@@ -244,7 +244,7 @@ try {
   let nonexistentErr = null;
   try {
     await PluginBootstrapper.resolvePluginsFromConfig({
-      plugins: ['@stm/nonexistent-plugin-should-fail'],
+      plugins: ['@supertoolmarket/nonexistent-plugin-should-fail'],
     });
   } catch (err) {
     nonexistentErr = err;

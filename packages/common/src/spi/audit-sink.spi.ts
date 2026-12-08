@@ -1,4 +1,4 @@
-export const AUDIT_SINK_SPI = Symbol.for('@stm/admin:AUDIT_SINK_SPI');
+export const AUDIT_SINK_SPI = Symbol.for('@supertoolmarket/admin:AUDIT_SINK_SPI');
 
 export interface AuditLogContext {
   tenantId?: string;

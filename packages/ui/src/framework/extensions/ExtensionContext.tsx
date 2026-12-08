@@ -6,7 +6,7 @@ import {
 import type {
   AdminDashboardExtensionConfig,
   AdminCustomProvider,
-} from '@stm/admin-common';
+} from '@supertoolmarket/admin-common';
 
 export interface ExtensionContextValue {
   registry: ExtensionRegistry;

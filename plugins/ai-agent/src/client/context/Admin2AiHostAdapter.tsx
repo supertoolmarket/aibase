@@ -4,8 +4,8 @@ import type {
   AiAdminHttpClient,
   AiHostAuthAdapter,
   AiPermissionCode,
-} from '@stm/ai-agent-core';
-import { AiAdminProvider, createAiAdminApi } from '@stm/ai-agent-ui';
+} from '@supertoolmarket/ai-agent-core';
+import { AiAdminProvider, createAiAdminApi } from '@supertoolmarket/ai-agent-ui';
 import {
   apiDelete,
   apiGet,
@@ -15,7 +15,7 @@ import {
   getAccessToken,
   spaNavigate,
   useAuthStore,
-} from '@stm/admin-ui';
+} from '@supertoolmarket/admin-ui';
 
 function buildQuerySuffix(query?: Record<string, unknown>): string {
   if (!query) return '';

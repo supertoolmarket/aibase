@@ -7,13 +7,13 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { EngineEventBus, type EngineEvent } from '@stm/bpmn-engine';
+import { EngineEventBus, type EngineEvent } from '@supertoolmarket/bpmn-engine';
 import {
   REALTIME_EVENT_BUS,
   type IRealtimeEventBus,
   MemberQueryService,
   getCurrentSecurityContext,
-} from '@stm/admin-core';
+} from '@supertoolmarket/admin-core';
 import { ApprovalNotifierService } from './approval-notifier.service.js';
 
 @Injectable()

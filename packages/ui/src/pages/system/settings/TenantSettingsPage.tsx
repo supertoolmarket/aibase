@@ -968,7 +968,7 @@ export function TenantSettingsPage() {
                         <div className="text-[11px] text-muted-foreground">{t('ui:settings.envEngineSub')}</div>
                       </div>
                     </div>
-                    <span className="font-mono text-muted-foreground">@stm/bpmn-engine-nest</span>
+                    <span className="font-mono text-muted-foreground">@supertoolmarket/bpmn-engine-nest</span>
                   </div>
 
                   <div className="flex items-center justify-between px-6 py-4 hover:bg-muted/20 transition-colors">
@@ -979,7 +979,7 @@ export function TenantSettingsPage() {
                         <div className="text-[11px] text-muted-foreground">{t('ui:settings.envSchedulerSub')}</div>
                       </div>
                     </div>
-                    <span className="font-mono text-muted-foreground">@stm/pg-scheduler</span>
+                    <span className="font-mono text-muted-foreground">@supertoolmarket/pg-scheduler</span>
                   </div>
 
                   <div className="flex items-center justify-between px-6 py-4 hover:bg-muted/20 transition-colors">

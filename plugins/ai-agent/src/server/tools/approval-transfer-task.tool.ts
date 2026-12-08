@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
-import { defineServerTool, ExecutionMode, type ServerToolManifest } from '@stm/ai-agent-core';
+import { defineServerTool, ExecutionMode, type ServerToolManifest } from '@supertoolmarket/ai-agent-core';
 import { ApprovalCancellableQueryFacade } from './approval-cancellable-query-facade.js';
 
 export const ApprovalTransferTaskInputSchema = z.object({

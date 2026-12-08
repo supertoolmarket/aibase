@@ -1,4 +1,4 @@
-import type { AdminBackendPlugin, AdminFrontendPlugin } from '@stm/admin-common';
+import type { AdminBackendPlugin, AdminFrontendPlugin } from '@supertoolmarket/admin-common';
 import { MessageModule } from './server/message.module.js';
 import { MESSAGE_SCHEMA_SQL, MESSAGE_FUNCTION_GRANTS } from './server/message.schema.js';
 import { MessageArchiveJobHandler } from './server/message-archive.job.js';

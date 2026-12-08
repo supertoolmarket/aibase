@@ -1,10 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { PlatformJob } from '@stm/pg-scheduler-nestjs';
+import { PlatformJob } from '@supertoolmarket/pg-scheduler-nestjs';
 import type {
   AdminPluginJobHandler,
   AdminPluginJobExecutionContext,
   AdminPluginJobExecutionResult,
-} from '@stm/admin-common';
+} from '@supertoolmarket/admin-common';
 
 @PlatformJob({
   code: 'sample-heartbeat',

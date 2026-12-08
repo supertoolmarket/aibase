@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Badge, apiGet, useTranslation } from '@stm/admin-ui';
+import { Badge, apiGet, useTranslation } from '@supertoolmarket/admin-ui';
 
 interface BatchAffiliationData {
   primaryDeptName?: string;

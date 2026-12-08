@@ -1,6 +1,6 @@
 import * as React from 'react';
-import { ORG_IDENTITY_PICKER_CAPABILITY } from '@stm/admin-common';
-import type { BpmnElementAttributesMap } from '@stm/bpmn2-wc-types';
+import { ORG_IDENTITY_PICKER_CAPABILITY } from '@supertoolmarket/admin-common';
+import type { BpmnElementAttributesMap } from '@supertoolmarket/bpmn2-wc-types';
 import {
   useAuthStore,
   getAccessToken,
@@ -13,7 +13,7 @@ import {
   createHostWcRequestAdapter,
   unwrapAdminEnvelopeResponse,
   subscribeSessionScopeInvalidation,
-} from '@stm/admin-ui';
+} from '@supertoolmarket/admin-ui';
 import { registerAdminCustomForms } from './custom-forms/bpmn-custom-forms.js';
 
 export { unwrapAdminEnvelopeResponse as handleEngineResponse };

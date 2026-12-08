@@ -11,7 +11,7 @@ This project builds upon open-source libraries distributed under permissive lice
 | Database & Validation | `pg`, `zod` | MIT |
 | Internationalization | `i18next`, `react-i18next` | MIT |
 | Build & Tooling | `vite`, `typescript`, `esbuild`, `tsx` | MIT / Apache-2.0 |
-| BPMN / Visualization | `bpmn-js` (if bundled via `@stm/bpmn-*` plugins) | bpmn.io License |
+| BPMN / Visualization | `bpmn-js` (if bundled via `@supertoolmarket/bpmn-*` plugins) | bpmn.io License |
 
 To inspect the full transitive dependency license report in your local environment after `pnpm install`:
 

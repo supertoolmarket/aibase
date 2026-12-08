@@ -10,8 +10,8 @@ export {
 export * from './database/plugin-extension.service.js';
 export * from './scheduler/job-reconciliation.service.js';
 export * from './scheduler/scheduler.module.js';
-export { PgSchedulerNestService } from '@stm/pg-scheduler-nestjs';
-export { HandlerRegistry, Scheduler, PgTaskDefStore } from '@stm/pg-scheduler';
+export { PgSchedulerNestService } from '@supertoolmarket/pg-scheduler-nestjs';
+export { HandlerRegistry, Scheduler, PgTaskDefStore } from '@supertoolmarket/pg-scheduler';
 export {
   TenantContextService,
   createSafeClient,

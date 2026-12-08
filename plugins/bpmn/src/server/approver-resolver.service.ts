@@ -1,19 +1,19 @@
 import { Injectable, Logger, Optional, Inject } from '@nestjs/common';
-import type { ApproverResolver, VariableSchema } from '@stm/bpmn-engine';
-import { DatabaseService } from '@stm/bpmn-engine';
+import type { ApproverResolver, VariableSchema } from '@supertoolmarket/bpmn-engine';
+import { DatabaseService } from '@supertoolmarket/bpmn-engine';
 import {
   BusinessException,
   ORG_CONTEXT_SPI,
   NoopOrgMembershipProvider,
   type OrgContextSPI,
   type StarterDeptHeadsResult,
-} from '@stm/admin-common';
+} from '@supertoolmarket/admin-common';
 import {
   KernelSpiRegistry,
   MemberQueryService,
   TenantContextService,
   getCurrentSecurityContext,
-} from '@stm/admin-core';
+} from '@supertoolmarket/admin-core';
 import { currentEngineTenantId } from './engine-tenant-context.js';
 
 function stripIdentityPrefix(value: string | null | undefined): string {

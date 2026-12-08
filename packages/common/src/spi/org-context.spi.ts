@@ -1,5 +1,5 @@
-export const ORG_CONTEXT_SPI = Symbol.for('@stm/admin:ORG_CONTEXT_SPI');
-export const NOOP_SPI_BRAND = Symbol.for('@stm/admin:NOOP_SPI');
+export const ORG_CONTEXT_SPI = Symbol.for('@supertoolmarket/admin:ORG_CONTEXT_SPI');
+export const NOOP_SPI_BRAND = Symbol.for('@supertoolmarket/admin:NOOP_SPI');
 
 export function isNoopSpi(provider: unknown): boolean {
   return Boolean(provider && typeof provider === 'object' && (provider as any)[NOOP_SPI_BRAND] === true);

@@ -52,7 +52,7 @@ export async function runIntegrationTests() {
     const { AUDIT_SINK_SPI: tokenEsm } = await import(pathToFileURL(spiEsmPath).href);
 
     assert.equal(tokenCjs, tokenEsm, 'SPI Token must be strictly identical across CJS and ESM');
-    assert.equal(tokenCjs, Symbol.for('@stm/admin:AUDIT_SINK_SPI'));
+    assert.equal(tokenCjs, Symbol.for('@supertoolmarket/admin:AUDIT_SINK_SPI'));
     console.log('    ✓ M0-IT-003 passed');
   }
 
@@ -63,7 +63,7 @@ export async function runIntegrationTests() {
     const err = new SpiStorageEx();
     const recognized = ExIsBizEx(err);
     assert.equal(recognized, true, 'isBusinessException from exceptions bundle must recognize instance from spi bundle');
-    assert.equal(err[Symbol.for('@stm/admin:IS_BUSINESS_EXCEPTION')], true);
+    assert.equal(err[Symbol.for('@supertoolmarket/admin:IS_BUSINESS_EXCEPTION')], true);
     assert.equal(typeof err.getHttpStatus, 'function');
     console.log('    ✓ M0-IT-004 passed');
   }

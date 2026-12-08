@@ -1,5 +1,5 @@
 import type { Pool, PoolClient } from 'pg';
-import { BusinessException, ErrorCode } from '@stm/ai-agent-core';
+import { BusinessException, ErrorCode } from '@supertoolmarket/ai-agent-core';
 
 export interface RunCancellablePgQueryOptions {
   rawPool: Pool;

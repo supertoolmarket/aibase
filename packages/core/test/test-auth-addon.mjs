@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
-import { BusinessException } from '@stm/admin-common';
+import { BusinessException } from '@supertoolmarket/admin-common';
 import { runWithSecurityContext } from '../dist/database/internal-security-context.js';
 import { AuthService } from '../dist/auth/auth.service.js';
 import { SessionService } from '../dist/auth/session.service.js';

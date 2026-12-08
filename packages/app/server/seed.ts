@@ -9,7 +9,7 @@ import {
   type DeploymentMode,
   type QuickSeedOptions,
   type QuickSeedResult,
-} from '@stm/admin-core';
+} from '@supertoolmarket/admin-core';
 
 export interface SeedCliOptions {
   mode: DeploymentMode;

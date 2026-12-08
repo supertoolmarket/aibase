@@ -14,8 +14,8 @@ import {
   JwtAuthGuard,
   PermissionGuard,
   type RequestContext,
-} from '@stm/admin-core';
-import { BusinessException } from '@stm/admin-common';
+} from '@supertoolmarket/admin-core';
+import { BusinessException } from '@supertoolmarket/admin-common';
 import { ApiKeyService } from './api-key.service.js';
 import type {
   CreateApiAppDto,

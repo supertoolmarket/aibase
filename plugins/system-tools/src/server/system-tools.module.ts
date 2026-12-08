@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
-import { ModuleGraphModule } from '@stm/nest-module-graph';
-import { JwtAuthGuard } from '@stm/admin-core';
+import { ModuleGraphModule } from '@supertoolmarket/nest-module-graph';
+import { JwtAuthGuard } from '@supertoolmarket/admin-core';
 import { TaskCenterController } from './task-center.controller.js';
 import { ModuleGraphPermissionGuard } from './module-graph-permission.guard.js';
 

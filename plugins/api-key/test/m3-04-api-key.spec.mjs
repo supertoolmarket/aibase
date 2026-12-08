@@ -14,8 +14,8 @@ import {
   signContext,
 } from '../../../packages/core/dist/database/internal-security-context.js';
 import { TenantContextService } from '../../../packages/core/dist/database/tenant-context.service.js';
-import { BusinessException } from '@stm/admin-common';
-import { apiClient, useAuthStore } from '@stm/admin-ui';
+import { BusinessException } from '@supertoolmarket/admin-common';
+import { apiClient, useAuthStore } from '@supertoolmarket/admin-ui';
 import {
   API_KEY_SCHEMA_SQL,
   API_KEY_FUNCTION_GRANTS,
@@ -127,7 +127,7 @@ try {
   await PluginSchemaInstaller.installPluginSchema(
     adminPool,
     {
-      pluginName: '@stm/admin-plugin-api-key',
+      pluginName: '@supertoolmarket/admin-plugin-api-key',
       schemaSql: API_KEY_SCHEMA_SQL,
       functionGrants: API_KEY_FUNCTION_GRANTS,
       targetSchema: 'public',

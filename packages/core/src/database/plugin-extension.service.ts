@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import pg from 'pg';
-import type { AdminBackendPlugin } from '@stm/admin-common';
+import type { AdminBackendPlugin } from '@supertoolmarket/admin-common';
 import { PluginExtensionStoreImpl } from './plugin-extension-store.js';
 
 @Injectable()

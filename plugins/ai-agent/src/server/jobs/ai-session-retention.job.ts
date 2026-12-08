@@ -1,16 +1,16 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import { PlatformJob } from '@stm/pg-scheduler-nestjs';
+import { PlatformJob } from '@supertoolmarket/pg-scheduler-nestjs';
 import type {
   AdminPluginJobExecutionContext,
   AdminPluginJobExecutionResult,
   AdminPluginJobHandler,
-} from '@stm/admin-common';
+} from '@supertoolmarket/admin-common';
 import pg from 'pg';
 import {
   AI_AGENT_SCHEDULER_DATABASE_POOL,
   AiAuditService,
   PostgresAiSessionGovernanceAdapter,
-} from '@stm/ai-agent-nestjs';
+} from '@supertoolmarket/ai-agent-nestjs';
 
 @PlatformJob({
   code: 'ai-agent-session-retention',

@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import type { CapabilityScopeContext } from '@stm/admin-common';
-import { getAccessToken, useTranslation, i18n } from '@stm/admin-ui';
+import type { CapabilityScopeContext } from '@supertoolmarket/admin-common';
+import { getAccessToken, useTranslation, i18n } from '@supertoolmarket/admin-ui';
 
 export interface OrgIdentityEntry {
   id: string;

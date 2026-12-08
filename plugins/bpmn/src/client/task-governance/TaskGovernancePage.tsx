@@ -6,7 +6,7 @@ import {
   TabsContent,
   Button,
   useTranslation,
-} from '@stm/admin-ui';
+} from '@supertoolmarket/admin-ui';
 import {
   RotateCcw,
   ListTodo,

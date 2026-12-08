@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { JwtService } from '@nestjs/jwt';
-import { BusinessException } from '@stm/admin-common';
+import { BusinessException } from '@supertoolmarket/admin-common';
 import { RealtimeController } from '../dist/realtime/realtime.controller.js';
 import { RealtimeService } from '../dist/realtime/realtime.service.js';
 import { PgEventBusService, validateRealtimeEvent } from '../dist/realtime/pg-event-bus.service.js';

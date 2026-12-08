@@ -4,8 +4,8 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 // @ts-ignore
 import { authenticator } from 'otplib';
-import { BusinessException } from '@stm/admin-common';
-import { AUDIT_SINK_SPI, type AuditSinkSPI, NoopAuditSink } from '@stm/admin-common';
+import { BusinessException } from '@supertoolmarket/admin-common';
+import { AUDIT_SINK_SPI, type AuditSinkSPI, NoopAuditSink } from '@supertoolmarket/admin-common';
 import pg from 'pg';
 import { KERNEL_DRIZZLE, KERNEL_PG_POOL } from '../database/kernel-tokens.js';
 import { getCurrentSecurityContext } from '../database/internal-security-context.js';

@@ -6,7 +6,7 @@ import {
   ComplianceTier,
   configToSettings,
   settingsToOverrides,
-} from '@stm/admin-common';
+} from '@supertoolmarket/admin-common';
 import {
   ComplianceService,
   parseTierFromEnv,

@@ -17,8 +17,8 @@ import {
   KernelSpiRegistry,
   defaultKernelSpiRegistry,
 } from '../../../packages/core/dist/auth/kernel-spi.registry.js';
-import { BusinessException, NoopStorageProvider, StorageNotConfiguredException } from '@stm/admin-common';
-import { apiClient, useAuthStore } from '@stm/admin-ui';
+import { BusinessException, NoopStorageProvider, StorageNotConfiguredException } from '@supertoolmarket/admin-common';
+import { apiClient, useAuthStore } from '@supertoolmarket/admin-ui';
 import { drizzle } from '../../../packages/core/node_modules/drizzle-orm/node-postgres/index.js';
 import * as coreDbSchema from '../../../packages/core/dist/database/schema.js';
 import { PermissionService } from '../../../packages/core/dist/auth/permission.service.js';
@@ -128,7 +128,7 @@ try {
   await PluginSchemaInstaller.installPluginSchema(
     adminPool,
     {
-      pluginName: '@stm/admin-plugin-storage',
+      pluginName: '@supertoolmarket/admin-plugin-storage',
       schemaSql: STORAGE_SCHEMA_SQL,
       targetSchema: 'public',
     },
@@ -141,7 +141,7 @@ try {
   await PluginSchemaInstaller.installPluginSchema(
     adminPool,
     {
-      pluginName: '@stm/admin-plugin-audit',
+      pluginName: '@supertoolmarket/admin-plugin-audit',
       schemaSql: AUDIT_SCHEMA_SQL,
       targetSchema: 'public',
       tablePrivileges: AUDIT_TABLE_PRIVILEGES,

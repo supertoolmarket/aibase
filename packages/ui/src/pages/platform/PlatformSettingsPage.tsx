@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { ShieldCheck, KeyRound, UserCog, Plus, AlertTriangle, HardDriveDownload } from 'lucide-react';
-import type { EditableComplianceSettings } from '@stm/admin-common';
+import type { EditableComplianceSettings } from '@supertoolmarket/admin-common';
 import { apiGet, apiPut } from '../../http/client.js';
 import { Button } from '../../components/ui/button.js';
 import { Input } from '../../components/ui/input.js';

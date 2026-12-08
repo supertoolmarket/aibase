@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { IS_BUSINESS_EXCEPTION } from '@stm/admin-common';
+import { IS_BUSINESS_EXCEPTION } from '@supertoolmarket/admin-common';
 import { SessionAdminService } from '../dist/auth/session-admin.service.js';
 import { SessionAdminController } from '../dist/auth/session-admin.controller.js';
 import { PermissionService } from '../dist/auth/permission.service.js';

@@ -1,7 +1,7 @@
 import React, { useCallback } from 'react';
 import { Sparkles, ShieldCheck, FileSearch } from 'lucide-react';
-import { Button } from '@stm/admin-ui';
-import type { ApplyBusinessPatchResult } from '@stm/ai-agent-core';
+import { Button } from '@supertoolmarket/admin-ui';
+import type { ApplyBusinessPatchResult } from '@supertoolmarket/ai-agent-core';
 import { useAiApprovalBridge } from '../hooks/useAiApprovalBridge.js';
 import { useAiAssistant } from '../context/AiAssistantProvider.js';
 

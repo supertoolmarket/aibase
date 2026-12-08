@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { BusinessException } from '@stm/admin-common';
+import { BusinessException } from '@supertoolmarket/admin-common';
 import type { StorageAdapter, StorageBinaryRef, StorageSaveInput } from './storage.adapter.js';
 
 @Injectable()

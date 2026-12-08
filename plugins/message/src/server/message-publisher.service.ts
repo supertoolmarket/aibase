@@ -5,7 +5,7 @@ import {
   ORG_CONTEXT_SPI,
   NoopOrgMembershipProvider,
   type OrgContextSPI,
-} from '@stm/admin-common';
+} from '@supertoolmarket/admin-common';
 import {
   TenantContextService,
   KernelSpiRegistry,
@@ -13,7 +13,7 @@ import {
   type IRealtimeEventBus,
   type RealtimeEvent,
   getCurrentSecurityContext,
-} from '@stm/admin-core';
+} from '@supertoolmarket/admin-core';
 import type { PublishMessageDto } from './types.js';
 
 export const MESSAGE_DATABASE_POOL = 'MESSAGE_DATABASE_POOL';

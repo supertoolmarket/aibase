@@ -14,7 +14,7 @@ import {
   Input,
   PaginationBar,
   useTranslation,
-} from '@stm/admin-ui';
+} from '@supertoolmarket/admin-ui';
 import {
   ShieldCheck,
   Search,

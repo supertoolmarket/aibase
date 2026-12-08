@@ -1,5 +1,5 @@
 declare module 'virtual:admin-extensions' {
-  import type { AdminDashboardExtensionConfig } from '@stm/admin-common';
+  import type { AdminDashboardExtensionConfig } from '@supertoolmarket/admin-common';
 
   export const extensions: AdminDashboardExtensionConfig[];
 

@@ -1,6 +1,6 @@
 
 import { Injectable, CanActivate, ExecutionContext } from '@nestjs/common';
-import { BusinessException } from '@stm/admin-common';
+import { BusinessException } from '@supertoolmarket/admin-common';
 
 @Injectable()
 export class PlatformOperatorGuard implements CanActivate {

@@ -1,11 +1,11 @@
 import { Injectable, Logger, Optional, Inject } from '@nestjs/common';
-import type { ApprovalTerminalInfo, ApprovalTodoChangedInfo, ApprovalCcChangedInfo } from '@stm/bpmn-engine';
+import type { ApprovalTerminalInfo, ApprovalTodoChangedInfo, ApprovalCcChangedInfo } from '@supertoolmarket/bpmn-engine';
 import {
   MESSAGE_CHANNEL_SPI,
   NoopMessageChannel,
   type MessageChannelSPI,
-} from '@stm/admin-common';
-import { KernelSpiRegistry, getCurrentSecurityContext } from '@stm/admin-core';
+} from '@supertoolmarket/admin-common';
+import { KernelSpiRegistry, getCurrentSecurityContext } from '@supertoolmarket/admin-core';
 
 @Injectable()
 export class ApprovalNotifierService {

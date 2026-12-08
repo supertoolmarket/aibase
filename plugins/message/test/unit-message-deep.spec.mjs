@@ -3,8 +3,8 @@ import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BusinessException, ORG_CONTEXT_SPI, MESSAGE_CHANNEL_SPI, NoopOrgMembershipProvider } from '@stm/admin-common';
-import { apiClient, useAuthStore, realtimeClient, switchLanguage } from '@stm/admin-ui';
+import { BusinessException, ORG_CONTEXT_SPI, MESSAGE_CHANNEL_SPI, NoopOrgMembershipProvider } from '@supertoolmarket/admin-common';
+import { apiClient, useAuthStore, realtimeClient, switchLanguage } from '@supertoolmarket/admin-ui';
 import {
   MessageArchiveJobHandler,
   MessageArchiveService,

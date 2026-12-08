@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
-import { BusinessException } from '@stm/admin-common';
+import { BusinessException } from '@supertoolmarket/admin-common';
 import { SessionAdminService } from './session-admin.service.js';
 import { ListSessionsDto, RevokeSessionDto } from './dto/session.dto.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';

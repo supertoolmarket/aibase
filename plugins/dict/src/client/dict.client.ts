@@ -1,5 +1,5 @@
 
-import type { AdminDashboardExtensionConfig, AdminFrontendPlugin } from '@stm/admin-common';
+import type { AdminDashboardExtensionConfig, AdminFrontendPlugin } from '@supertoolmarket/admin-common';
 import { DictManagePage } from './DictManagePage.js';
 import { DictSelect } from './components/DictSelect.js';
 import { DictBadge } from './components/DictBadge.js';

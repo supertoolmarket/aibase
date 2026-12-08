@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger, Optional, type OnApplicationBootstrap } from '@nestjs/common';
-import type { SkillManifest } from '@stm/ai-agent-core';
-import { ServerToolRegistry, SkillRegistryService } from '@stm/ai-agent-nestjs';
+import type { SkillManifest } from '@supertoolmarket/ai-agent-core';
+import { ServerToolRegistry, SkillRegistryService } from '@supertoolmarket/ai-agent-nestjs';
 
 export const BUILTIN_APPROVAL_AUDIT_SKILL: SkillManifest = {
   id: 'approval-audit',

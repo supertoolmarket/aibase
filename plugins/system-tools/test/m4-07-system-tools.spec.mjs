@@ -1,12 +1,12 @@
 import './setup-env.mjs';
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
-import { BusinessException, isBusinessException } from '@stm/admin-common';
+import { BusinessException, isBusinessException } from '@supertoolmarket/admin-common';
 import {
   PlatformOperatorGuard,
   PermissionRegistry,
   REQUIRE_PERMISSIONS_KEY,
-} from '@stm/admin-core';
+} from '@supertoolmarket/admin-core';
 import { TaskCenterController } from '../dist/server/task-center.controller.js';
 import { ModuleGraphPermissionGuard } from '../dist/server/module-graph-permission.guard.js';
 import { SystemToolsModule } from '../dist/server/system-tools.module.js';

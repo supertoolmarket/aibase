@@ -13,8 +13,8 @@ import {
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import pg from 'pg';
 import { randomUUID } from 'crypto';
-import { isBusinessException, AUDIT_SINK_SPI } from '@stm/admin-common';
-import { ExceptionListenerRegistry, resolveRestrictedDbPassword, resolveRestrictedPoolConfig } from '@stm/admin-core';
+import { isBusinessException, AUDIT_SINK_SPI } from '@supertoolmarket/admin-common';
+import { ExceptionListenerRegistry, resolveRestrictedDbPassword, resolveRestrictedPoolConfig } from '@supertoolmarket/admin-core';
 import { AuditController } from './audit.controller.js';
 import {
   AuditService,

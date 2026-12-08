@@ -302,7 +302,7 @@ try {
   assert.equal(
     coreExports.getInternalStoreClient,
     undefined,
-    '微内核公共入口 @stm/admin-core 严禁导出 getInternalStoreClient',
+    '微内核公共入口 @supertoolmarket/admin-core 严禁导出 getInternalStoreClient',
   );
   const sampleStore = new coreExports.PluginExtensionStoreImpl({
     pluginName: 'org',

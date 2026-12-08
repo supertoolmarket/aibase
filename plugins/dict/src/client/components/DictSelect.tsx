@@ -1,6 +1,6 @@
 
 import React, { useEffect, useRef } from 'react';
-import type { i18n as hostI18n } from '@stm/admin-ui';
+import type { i18n as hostI18n } from '@supertoolmarket/admin-ui';
 import { useDict } from '../hooks/useDict.js';
 
 export interface DictSelectProps {

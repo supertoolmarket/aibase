@@ -21,7 +21,7 @@ import {
   useRealtimeTopic,
   useTranslation,
   spaNavigate,
-} from '@stm/admin-ui';
+} from '@supertoolmarket/admin-ui';
 import {
   CheckCheck,
   Send,

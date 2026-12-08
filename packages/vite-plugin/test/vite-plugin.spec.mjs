@@ -104,15 +104,15 @@ async function runTests() {
       const resRel = resolvePluginClientEntry('./src/fixtures/customExtension.tsx', tmpDir, tmpDir);
       assert.equal(resRel.importPath, normalizePath(clientFile));
 
-      const resSub = resolvePluginClientEntry('@stm/admin-plugin-sample/client', tmpDir, tmpDir);
-      assert.equal(resSub.importPath, '@stm/admin-plugin-sample/client');
+      const resSub = resolvePluginClientEntry('@supertoolmarket/admin-plugin-sample/client', tmpDir, tmpDir);
+      assert.equal(resSub.importPath, '@supertoolmarket/admin-plugin-sample/client');
 
-      const fakePkgDir = path.join(tmpDir, 'node_modules', '@stm', 'admin-plugin-pkg');
+      const fakePkgDir = path.join(tmpDir, 'node_modules', '@supertoolmarket', 'admin-plugin-pkg');
       fs.mkdirSync(fakePkgDir, { recursive: true });
       fs.writeFileSync(
         path.join(fakePkgDir, 'package.json'),
         JSON.stringify({
-          name: '@stm/admin-plugin-pkg',
+          name: '@supertoolmarket/admin-plugin-pkg',
           admin: { dashboard: './dist/client.js' },
         }),
       );
@@ -121,18 +121,18 @@ async function runTests() {
 
       fs.writeFileSync(path.join(tmpDir, 'package.json'), JSON.stringify({ name: 'test-app' }));
 
-      const resPkg = resolvePluginClientEntry('@stm/admin-plugin-pkg', tmpDir, tmpDir);
+      const resPkg = resolvePluginClientEntry('@supertoolmarket/admin-plugin-pkg', tmpDir, tmpDir);
       assert.ok(resPkg.importPath.endsWith('/dist/client.js'), '必须解析至 package.json 声明的 admin.dashboard 入口');
 
-      const fakeServerOnlyDir = path.join(tmpDir, 'node_modules', '@stm', 'admin-server-only');
+      const fakeServerOnlyDir = path.join(tmpDir, 'node_modules', '@supertoolmarket', 'admin-server-only');
       fs.mkdirSync(fakeServerOnlyDir, { recursive: true });
       fs.writeFileSync(
         path.join(fakeServerOnlyDir, 'package.json'),
-        JSON.stringify({ name: '@stm/admin-server-only', main: './dist/server.js' }),
+        JSON.stringify({ name: '@supertoolmarket/admin-server-only', main: './dist/server.js' }),
       );
       assert.throws(
-        () => resolvePluginClientEntry('@stm/admin-server-only', tmpDir, tmpDir),
-        (err) => err.message.includes('Safe frontend client entry for plugin "@stm/admin-server-only" could not be confirmed'),
+        () => resolvePluginClientEntry('@supertoolmarket/admin-server-only', tmpDir, tmpDir),
+        (err) => err.message.includes('Safe frontend client entry for plugin "@supertoolmarket/admin-server-only" could not be confirmed'),
         '缺少安全客户端入口的包严禁裸包导入，必须抛出明确阻断异常',
       );
 
@@ -142,13 +142,13 @@ async function runTests() {
         '名称含 client 关键字的裸包名必须严格通过入口校验，绝不绕过安全检查',
       );
 
-      const fakeEsmPkgDir = path.join(tmpDir, 'node_modules', '@stm', 'admin-esm-pkg');
+      const fakeEsmPkgDir = path.join(tmpDir, 'node_modules', '@supertoolmarket', 'admin-esm-pkg');
       fs.mkdirSync(path.join(fakeEsmPkgDir, 'dist'), { recursive: true });
       fs.writeFileSync(path.join(fakeEsmPkgDir, 'dist', 'client.js'), 'export default [];');
       fs.writeFileSync(
         path.join(fakeEsmPkgDir, 'package.json'),
         JSON.stringify({
-          name: '@stm/admin-esm-pkg',
+          name: '@supertoolmarket/admin-esm-pkg',
           type: 'module',
           exports: {
             './client': {
@@ -157,16 +157,16 @@ async function runTests() {
           },
         }),
       );
-      const resEsm = resolvePluginClientEntry('@stm/admin-esm-pkg', tmpDir, tmpDir);
+      const resEsm = resolvePluginClientEntry('@supertoolmarket/admin-esm-pkg', tmpDir, tmpDir);
       assert.ok(resEsm.importPath.endsWith('/client'), '仅提供 ESM import 条件导出的包必须被成功识别');
 
-      const fakeClientJsDir = path.join(tmpDir, 'node_modules', '@stm', 'admin-client-js-pkg');
+      const fakeClientJsDir = path.join(tmpDir, 'node_modules', '@supertoolmarket', 'admin-client-js-pkg');
       fs.mkdirSync(path.join(fakeClientJsDir, 'dist'), { recursive: true });
       fs.writeFileSync(path.join(fakeClientJsDir, 'dist', 'client.js'), 'export default [];');
       fs.writeFileSync(
         path.join(fakeClientJsDir, 'package.json'),
         JSON.stringify({
-          name: '@stm/admin-client-js-pkg',
+          name: '@supertoolmarket/admin-client-js-pkg',
           type: 'module',
           exports: {
             './client.js': {
@@ -175,8 +175,8 @@ async function runTests() {
           },
         }),
       );
-      const resClientJs = resolvePluginClientEntry('@stm/admin-client-js-pkg', tmpDir, tmpDir);
-      assert.equal(resClientJs.importPath, '@stm/admin-client-js-pkg/client.js', '仅提供 ./client.js 导出的包必须生成 /client.js 导入');
+      const resClientJs = resolvePluginClientEntry('@supertoolmarket/admin-client-js-pkg', tmpDir, tmpDir);
+      assert.equal(resClientJs.importPath, '@supertoolmarket/admin-client-js-pkg/client.js', '仅提供 ./client.js 导出的包必须生成 /client.js 导入');
 
       const code = generateVirtualModuleCode([resRel, resSub, resPkg]);
       assert.ok(!code.includes('__NEST_SERVER_CONTROLLER_SECRET__'));
@@ -266,8 +266,8 @@ async function runTests() {
 
   {
     const entries = [
-      { pluginName: '@stm/admin-plugin-sample-1', importPath: '@stm/admin-plugin-sample-1/client' },
-      { pluginName: '@stm/admin-plugin-sample-2', importPath: '@stm/admin-plugin-sample-2/client' },
+      { pluginName: '@supertoolmarket/admin-plugin-sample-1', importPath: '@supertoolmarket/admin-plugin-sample-1/client' },
+      { pluginName: '@supertoolmarket/admin-plugin-sample-2', importPath: '@supertoolmarket/admin-plugin-sample-2/client' },
     ];
     const code = generateVirtualModuleCode(entries);
     assert.ok(code.includes('__admin_ext_0__'));
@@ -803,31 +803,31 @@ async function runTests() {
       assert.equal(resClientSub.importPath, '@scope/pkg/client/deep');
       assert.equal(resClientSub.pluginName, '@scope/pkg');
 
-      const pkgClientDir = path.join(tmpDir, 'node_modules', '@stm', 'pkg-admin-client');
+      const pkgClientDir = path.join(tmpDir, 'node_modules', '@supertoolmarket', 'pkg-admin-client');
       fs.mkdirSync(path.join(pkgClientDir, 'dist'), { recursive: true });
       fs.writeFileSync(path.join(pkgClientDir, 'dist', 'client.js'), 'export default [];');
       fs.writeFileSync(
         path.join(pkgClientDir, 'package.json'),
         JSON.stringify({
-          name: '@stm/pkg-admin-client',
+          name: '@supertoolmarket/pkg-admin-client',
           admin: { client: './dist/client.js' },
         }),
       );
-      const resAdminClient = resolvePluginClientEntry('@stm/pkg-admin-client', tmpDir, tmpDir);
+      const resAdminClient = resolvePluginClientEntry('@supertoolmarket/pkg-admin-client', tmpDir, tmpDir);
       assert.ok(resAdminClient.importPath.endsWith('/dist/client.js'));
 
-      const pkgExportsJsDir = path.join(tmpDir, 'node_modules', '@stm', 'pkg-exports-js');
+      const pkgExportsJsDir = path.join(tmpDir, 'node_modules', '@supertoolmarket', 'pkg-exports-js');
       fs.mkdirSync(path.join(pkgExportsJsDir, 'dist'), { recursive: true });
       fs.writeFileSync(path.join(pkgExportsJsDir, 'dist', 'client.js'), 'export default [];');
       fs.writeFileSync(
         path.join(pkgExportsJsDir, 'package.json'),
         JSON.stringify({
-          name: '@stm/pkg-exports-js',
+          name: '@supertoolmarket/pkg-exports-js',
           exports: { './client.js': './dist/client.js' },
         }),
       );
-      const resExportsJs = resolvePluginClientEntry('@stm/pkg-exports-js', tmpDir, tmpDir);
-      assert.equal(resExportsJs.importPath, '@stm/pkg-exports-js/client.js');
+      const resExportsJs = resolvePluginClientEntry('@supertoolmarket/pkg-exports-js', tmpDir, tmpDir);
+      assert.equal(resExportsJs.importPath, '@supertoolmarket/pkg-exports-js/client.js');
 
       const pkgEncapsDir = path.join(tmpDir, 'node_modules', 'encapsulated-plugin');
       fs.mkdirSync(path.join(pkgEncapsDir, 'dist'), { recursive: true });
@@ -855,21 +855,21 @@ async function runTests() {
       const resLegacy = resolvePluginClientEntry('legacy-plugin', tmpDir, tmpDir);
       assert.equal(resLegacy.importPath, 'legacy-plugin/client');
 
-      const pkgExportsClientDir = path.join(tmpDir, 'node_modules', '@stm', 'pkg-exports-client');
+      const pkgExportsClientDir = path.join(tmpDir, 'node_modules', '@supertoolmarket', 'pkg-exports-client');
       fs.mkdirSync(path.join(pkgExportsClientDir, 'dist'), { recursive: true });
       fs.writeFileSync(path.join(pkgExportsClientDir, 'dist', 'client.js'), 'export default [];');
       fs.writeFileSync(
         path.join(pkgExportsClientDir, 'package.json'),
         JSON.stringify({
-          name: '@stm/pkg-exports-client',
+          name: '@supertoolmarket/pkg-exports-client',
           exports: { './client': './dist/client.js' },
         }),
       );
-      const resExportsClient = resolvePluginClientEntry('@stm/pkg-exports-client', tmpDir, tmpDir);
-      assert.equal(resExportsClient.importPath, '@stm/pkg-exports-client/client');
-      assert.equal(resExportsClient.pluginName, '@stm/pkg-exports-client');
+      const resExportsClient = resolvePluginClientEntry('@supertoolmarket/pkg-exports-client', tmpDir, tmpDir);
+      assert.equal(resExportsClient.importPath, '@supertoolmarket/pkg-exports-client/client');
+      assert.equal(resExportsClient.pluginName, '@supertoolmarket/pkg-exports-client');
 
-      const resExportsClientNamed = resolvePluginClientEntry({ name: 'my-exp-client', client: '@stm/pkg-exports-client' }, tmpDir, tmpDir);
+      const resExportsClientNamed = resolvePluginClientEntry({ name: 'my-exp-client', client: '@supertoolmarket/pkg-exports-client' }, tmpDir, tmpDir);
       assert.equal(resExportsClientNamed.pluginName, 'my-exp-client');
 
       const pkgExportsOtherDir = path.join(tmpDir, 'node_modules', 'exports-other-plugin');
@@ -887,20 +887,20 @@ async function runTests() {
         /Safe frontend client entry for plugin "exports-other-plugin" could not be confirmed/,
       );
 
-      const pkgDashboardDir = path.join(tmpDir, 'node_modules', '@stm', 'admin-plugin-pkg');
+      const pkgDashboardDir = path.join(tmpDir, 'node_modules', '@supertoolmarket', 'admin-plugin-pkg');
       fs.mkdirSync(path.join(pkgDashboardDir, 'dist'), { recursive: true });
       fs.writeFileSync(path.join(pkgDashboardDir, 'dist', 'dashboard.js'), 'export default [];');
       fs.writeFileSync(
         path.join(pkgDashboardDir, 'package.json'),
         JSON.stringify({
-          name: '@stm/admin-plugin-pkg',
+          name: '@supertoolmarket/admin-plugin-pkg',
           admin: { dashboard: './dist/dashboard.js' },
         }),
       );
-      assert.equal(resolvePluginClientEntry({ entry: '@stm/pkg-admin-client' }, tmpDir, tmpDir).pluginName, '@stm/pkg-admin-client');
-      assert.equal(resolvePluginClientEntry({ entry: '@stm/admin-plugin-pkg' }, tmpDir, tmpDir).pluginName, '@stm/admin-plugin-pkg');
-      assert.equal(resolvePluginClientEntry({ entry: '@stm/pkg-exports-client' }, tmpDir, tmpDir).pluginName, '@stm/pkg-exports-client');
-      assert.equal(resolvePluginClientEntry({ entry: '@stm/pkg-exports-js' }, tmpDir, tmpDir).pluginName, '@stm/pkg-exports-js');
+      assert.equal(resolvePluginClientEntry({ entry: '@supertoolmarket/pkg-admin-client' }, tmpDir, tmpDir).pluginName, '@supertoolmarket/pkg-admin-client');
+      assert.equal(resolvePluginClientEntry({ entry: '@supertoolmarket/admin-plugin-pkg' }, tmpDir, tmpDir).pluginName, '@supertoolmarket/admin-plugin-pkg');
+      assert.equal(resolvePluginClientEntry({ entry: '@supertoolmarket/pkg-exports-client' }, tmpDir, tmpDir).pluginName, '@supertoolmarket/pkg-exports-client');
+      assert.equal(resolvePluginClientEntry({ entry: '@supertoolmarket/pkg-exports-js' }, tmpDir, tmpDir).pluginName, '@supertoolmarket/pkg-exports-js');
       assert.equal(resolvePluginClientEntry({ entry: 'encapsulated-plugin' }, tmpDir, tmpDir).pluginName, 'encapsulated-plugin');
       assert.equal(resolvePluginClientEntry({ entry: 'legacy-plugin' }, tmpDir, tmpDir).pluginName, 'legacy-plugin');
 

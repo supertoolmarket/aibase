@@ -1,5 +1,5 @@
 import React from 'react';
-import type { AdminDashboardExtensionConfig, AdminFrontendPlugin } from '@stm/admin-common';
+import type { AdminDashboardExtensionConfig, AdminFrontendPlugin } from '@supertoolmarket/admin-common';
 import { ApiKeyManagePage } from './ApiKeyManagePage.js';
 
 export const apiKeyDashboardExtension = {

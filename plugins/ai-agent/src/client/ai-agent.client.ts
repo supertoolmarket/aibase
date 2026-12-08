@@ -1,4 +1,4 @@
-import type { AdminDashboardExtensionConfig, AdminFrontendPlugin } from '@stm/admin-common';
+import type { AdminDashboardExtensionConfig, AdminFrontendPlugin } from '@supertoolmarket/admin-common';
 import { AiAssistantHostPanel } from './components/AiAssistantHostPanel.js';
 import { HeaderAiAssistantButton } from './components/HeaderAiAssistantButton.js';
 import { AiAssistantProvider } from './context/AiAssistantProvider.js';

@@ -15,7 +15,7 @@ import {
   JwtAuthGuard,
   PermissionGuard,
   RequirePermissions,
-} from '@stm/admin-core';
+} from '@supertoolmarket/admin-core';
 import { AuditService } from './audit.service.js';
 
 @Controller('audit')

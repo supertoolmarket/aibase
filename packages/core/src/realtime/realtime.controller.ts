@@ -2,7 +2,7 @@ import { Controller, Get, Post, Req, Res, UseGuards, Inject } from '@nestjs/comm
 import type { Request, Response } from 'express';
 import { JwtService } from '@nestjs/jwt';
 import pg from 'pg';
-import { BusinessException } from '@stm/admin-common';
+import { BusinessException } from '@supertoolmarket/admin-common';
 import { KERNEL_PG_POOL } from '../database/kernel-tokens.js';
 import { Public } from '../auth/public.decorator.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';

@@ -173,12 +173,12 @@ import {
   SetupService,
   isDatabaseMissingError,
   isDbAuthError,
-} from '@stm/admin-core';
+} from '@supertoolmarket/admin-core';
 import {
   BusinessException,
   DEFAULT_ERROR_CODE_HTTP_STATUS,
   isBusinessException,
-} from '@stm/admin-common';
+} from '@supertoolmarket/admin-common';
 import { PluginBootstrapper } from './bootstrapper.js';
 
 const PORT = parseInt(DEV_ENV.serverPort, 10);
@@ -205,10 +205,10 @@ export class SystemController {
       version: '2.0.0-M1',
       isInitialized: true,
       modules: [
-        { name: '@stm/admin-common', role: 'Public SPI & Contract Core', status: 'ready' },
-        { name: '@stm/admin-core', role: 'Micro-kernel & Lifecycle Orchestrator', status: 'ready' },
-        { name: '@stm/admin-ui', role: 'Frontend Container & Plugin Host', status: 'ready' },
-        { name: '@stm/admin-app', role: 'Lightweight Host & Distribution Base', status: 'active' },
+        { name: '@supertoolmarket/admin-common', role: 'Public SPI & Contract Core', status: 'ready' },
+        { name: '@supertoolmarket/admin-core', role: 'Micro-kernel & Lifecycle Orchestrator', status: 'ready' },
+        { name: '@supertoolmarket/admin-ui', role: 'Frontend Container & Plugin Host', status: 'ready' },
+        { name: '@supertoolmarket/admin-app', role: 'Lightweight Host & Distribution Base', status: 'active' },
       ],
       activeProfile: 'greenfield-standalone',
     };

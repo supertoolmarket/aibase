@@ -9,8 +9,8 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import { BusinessException } from '@stm/admin-common';
-import { Public } from '@stm/admin-core';
+import { BusinessException } from '@supertoolmarket/admin-common';
+import { Public } from '@supertoolmarket/admin-core';
 import { ApiKeyService } from './api-key.service.js';
 import { ApiTokenAuthGuard } from './api-key-auth.guard.js';
 import { RequireApiScope } from './api-key-scope.decorator.js';

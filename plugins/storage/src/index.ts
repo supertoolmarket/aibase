@@ -1,4 +1,4 @@
-import type { AdminBackendPlugin, AdminFrontendPlugin } from '@stm/admin-common';
+import type { AdminBackendPlugin, AdminFrontendPlugin } from '@supertoolmarket/admin-common';
 import { StorageModule } from './server/storage.module.js';
 import { STORAGE_SCHEMA_SQL } from './server/storage.schema.js';
 import { storageFrontendPlugin, storageDashboardExtension } from './client/storage.client.js';

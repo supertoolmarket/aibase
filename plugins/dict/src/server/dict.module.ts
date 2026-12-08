@@ -1,7 +1,7 @@
 
 import { Module, DynamicModule, Global } from '@nestjs/common';
 import pg from 'pg';
-import { resolveRestrictedPoolConfig } from '@stm/admin-core';
+import { resolveRestrictedPoolConfig } from '@supertoolmarket/admin-core';
 import { DictController } from './dict.controller.js';
 import { DictPlatformController } from './dict-platform.controller.js';
 import { DictService } from './dict.service.js';

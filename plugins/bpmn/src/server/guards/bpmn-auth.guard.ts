@@ -1,7 +1,7 @@
 import { Injectable, CanActivate, ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { BusinessException } from '@stm/admin-common';
-import { REQUIRE_PERMISSIONS_KEY, type RequirePermissionsMetadata } from '@stm/admin-core';
+import { BusinessException } from '@supertoolmarket/admin-common';
+import { REQUIRE_PERMISSIONS_KEY, type RequirePermissionsMetadata } from '@supertoolmarket/admin-core';
 
 @Injectable()
 export class BpmnAuthGuard implements CanActivate {

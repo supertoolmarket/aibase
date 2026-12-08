@@ -6,7 +6,7 @@ import {
   HttpStatus,
   Optional,
 } from '@nestjs/common';
-import { isBusinessException } from '@stm/admin-common';
+import { isBusinessException } from '@supertoolmarket/admin-common';
 import type { Response } from 'express';
 import { ExceptionListenerRegistry, ExceptionListener } from './exception-listener.registry.js';
 

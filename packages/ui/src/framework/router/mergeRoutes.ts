@@ -1,5 +1,5 @@
 import type { StaticRouteConfig } from '../../router/routes.js';
-import type { AdminDashboardExtensionConfig } from '@stm/admin-common';
+import type { AdminDashboardExtensionConfig } from '@supertoolmarket/admin-common';
 
 export interface MergeRoutesResult {
   mergedRoutes: StaticRouteConfig[];

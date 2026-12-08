@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { Reflector } from '@nestjs/core';
-import { BusinessException } from '@stm/admin-common';
+import { BusinessException } from '@supertoolmarket/admin-common';
 import { ApiKeyService } from './api-key.service.js';
 import { ApiKeyRateLimiterService } from './api-key-rate-limiter.service.js';
 import { API_KEY_SCOPES_KEY } from './api-key-scope.decorator.js';

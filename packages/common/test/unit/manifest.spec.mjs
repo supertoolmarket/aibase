@@ -270,7 +270,7 @@ export async function runManifestUnitTests() {
     assert.doesNotThrow(() => {
       validateManifestConflicts([
         {
-          name: '@stm/admin-core',
+          name: '@supertoolmarket/admin-core',
           isCore: true,
           manifest: {
             menus: [{ code: 'core:system', name: '系统管理' }],

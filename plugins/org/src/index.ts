@@ -3,7 +3,7 @@ import type {
   AdminFrontendPlugin,
   ExtensionSaveContext,
   ExtensionLoadContext,
-} from '@stm/admin-common';
+} from '@supertoolmarket/admin-common';
 import { OrgModule } from './server/org.module.js';
 import { ORG_SCHEMA_SQL } from './server/org.schema.js';
 import { orgDashboardExtension, orgFrontendPlugin } from './client/org.client.js';

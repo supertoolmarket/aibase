@@ -226,7 +226,7 @@ try {
   await PluginSchemaInstaller.installPluginSchema(
     adminPool,
     {
-      pluginName: '@stm/admin-plugin-message',
+      pluginName: '@supertoolmarket/admin-plugin-message',
       schemaSql: msgSchemaSql,
       functionGrants: { 'admin_fn_archive_expired_messages(INTEGER, INTEGER)': ['runtime', 'scheduler'] },
       targetSchema: 'public',

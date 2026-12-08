@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import pg from 'pg';
-import { BusinessException } from '@stm/admin-common';
+import { BusinessException } from '@supertoolmarket/admin-common';
 import { runWithSecurityContext } from '../dist/database/internal-security-context.js';
 import { ComplianceService } from '../dist/auth/compliance.service.js';
 import { SetupService } from '../dist/auth/setup.service.js';

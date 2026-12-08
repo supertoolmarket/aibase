@@ -263,7 +263,7 @@ REVOKE ALL ON FUNCTION fn_admin_plugin_is_app_session_active(VARCHAR) FROM PUBLI
 GRANT EXECUTE ON FUNCTION fn_admin_plugin_is_app_session_active(VARCHAR) TO admin2_app_user;
 
 INSERT INTO public.admin_internal_session_validators (plugin_name, validator_func)
-VALUES ('@stm/admin-plugin-api-key', 'public.fn_admin_plugin_is_app_session_active')
+VALUES ('@supertoolmarket/admin-plugin-api-key', 'public.fn_admin_plugin_is_app_session_active')
 ON CONFLICT (plugin_name) DO UPDATE SET validator_func = EXCLUDED.validator_func;
 
 CREATE OR REPLACE FUNCTION admin_fn_check_api_rate_limit(

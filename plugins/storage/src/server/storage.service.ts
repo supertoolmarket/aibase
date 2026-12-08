@@ -1,8 +1,8 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import pg from 'pg';
 import { createHash } from 'crypto';
-import { BusinessException, type StorageProviderSPI, type StorageUploadContext, type StoredFileRecord, type StorageFileDownloadResult, type CredentialVerifyResult } from '@stm/admin-common';
-import { generateId, TenantContextService } from '@stm/admin-core';
+import { BusinessException, type StorageProviderSPI, type StorageUploadContext, type StoredFileRecord, type StorageFileDownloadResult, type CredentialVerifyResult } from '@supertoolmarket/admin-common';
+import { generateId, TenantContextService } from '@supertoolmarket/admin-core';
 import { STORAGE_DATABASE_POOL, STORAGE_ADAPTER, isValidBucket, getMaxSizeBytes, HARD_CAP } from './storage.constants.js';
 import type { StorageAdapter, StorageBinaryRef } from './storage.adapter.js';
 

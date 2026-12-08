@@ -17,7 +17,7 @@ import {
   useAuthStore,
   useExtensionRoutes,
   useLanguageSwitch,
-} from '@stm/admin-ui';
+} from '@supertoolmarket/admin-ui';
 import {
   definePageAction,
   serializeActiveToolsSnapshot,
@@ -34,7 +34,7 @@ import {
   type ApprovalActionCardPayload,
   type ApplyBusinessPatchResult,
   type McpElicitationResponse,
-} from '@stm/ai-agent-core';
+} from '@supertoolmarket/ai-agent-core';
 import {
   AiI18nProvider,
   AiViewportProvider,
@@ -48,8 +48,8 @@ import {
   useRegisterPageActions,
   useSafeChat,
   useViewportInfo,
-} from '@stm/ai-agent-react';
-import type { AiChatMessage } from '@stm/ai-agent-ui';
+} from '@supertoolmarket/ai-agent-react';
+import type { AiChatMessage } from '@supertoolmarket/ai-agent-ui';
 import { admin2SilentAiAdminApi } from './Admin2AiHostAdapter.js';
 
 const {

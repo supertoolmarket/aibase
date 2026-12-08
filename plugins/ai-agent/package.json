@@ -1,5 +1,5 @@
 {
-  "name": "@stm/admin-plugin-ai-agent",
+  "name": "@supertoolmarket/admin-plugin-ai-agent",
   "version": "0.1.0",
   "description": "AIBase AI Agent plugin (conversations, HITL approval, RAG, and audit)",
   "type": "module",
@@ -28,17 +28,17 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@stm/ai-agent-core": "workspace:*",
-    "@stm/ai-agent-nestjs": "workspace:*",
-    "@stm/ai-agent-react": "workspace:*",
-    "@stm/ai-agent-ui": "workspace:*",
+    "@supertoolmarket/ai-agent-core": "^0.1.0",
+    "@supertoolmarket/ai-agent-nestjs": "^0.1.0",
+    "@supertoolmarket/ai-agent-react": "^0.1.0",
+    "@supertoolmarket/ai-agent-ui": "^0.1.0",
     "@nestjs/common": "^11.0.0",
     "@nestjs/core": "^11.0.0",
     "@nestjs/platform-express": "^11.0.0",
-    "@stm/admin-common": "workspace:*",
-    "@stm/admin-core": "workspace:*",
-    "@stm/admin-ui": "workspace:*",
-    "@stm/pg-scheduler-nestjs": "workspace:*",
+    "@supertoolmarket/admin-common": "workspace:*",
+    "@supertoolmarket/admin-core": "workspace:*",
+    "@supertoolmarket/admin-ui": "workspace:*",
+    "@supertoolmarket/pg-scheduler-nestjs": "^0.1.0",
     "ai": "^4.3.19",
     "drizzle-orm": "^0.39.0",
     "lucide-react": "^1.16.0",
@@ -51,16 +51,16 @@
     "zod": "^3.24.0"
   },
   "peerDependencies": {
-    "@stm/bpmn-engine": "workspace:*"
+    "@supertoolmarket/bpmn-engine": "^0.1.0"
   },
   "peerDependenciesMeta": {
-    "@stm/bpmn-engine": {
+    "@supertoolmarket/bpmn-engine": {
       "optional": true
     }
   },
   "devDependencies": {
     "@playwright/test": "^1.50.0",
-    "@stm/bpmn-engine": "workspace:*",
+    "@supertoolmarket/bpmn-engine": "^0.1.0",
     "@types/express": "^5.0.0",
     "@types/node": "^22.0.0",
     "@types/pg": "^8.11.10",

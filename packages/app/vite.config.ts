@@ -2,7 +2,7 @@ import os from 'node:os';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import { adminPlugin } from '@stm/admin-vite-plugin';
+import { adminPlugin } from '@supertoolmarket/admin-vite-plugin';
 
 export function resolveIsWsl(
   platform: string = process.platform,
@@ -39,19 +39,19 @@ export function createViteConfig(options: { mode?: string; isWsl?: boolean } = {
     plugins: [adminPlugin(), react(), tailwindcss()],
     optimizeDeps: {
       exclude: [
-        '@stm/admin-common',
-        '@stm/admin-ui',
-        '@stm/admin-plugin-audit',
-        '@stm/admin-plugin-dict',
-        '@stm/admin-plugin-org',
-        '@stm/admin-plugin-storage',
-        '@stm/admin-plugin-api-key',
-        '@stm/admin-plugin-message',
-        '@stm/admin-plugin-bpmn',
-        '@stm/admin-plugin-ai-agent',
-        '@stm/ai-agent-core',
-        '@stm/ai-agent-react',
-        '@stm/ai-agent-ui',
+        '@supertoolmarket/admin-common',
+        '@supertoolmarket/admin-ui',
+        '@supertoolmarket/admin-plugin-audit',
+        '@supertoolmarket/admin-plugin-dict',
+        '@supertoolmarket/admin-plugin-org',
+        '@supertoolmarket/admin-plugin-storage',
+        '@supertoolmarket/admin-plugin-api-key',
+        '@supertoolmarket/admin-plugin-message',
+        '@supertoolmarket/admin-plugin-bpmn',
+        '@supertoolmarket/admin-plugin-ai-agent',
+        '@supertoolmarket/ai-agent-core',
+        '@supertoolmarket/ai-agent-react',
+        '@supertoolmarket/ai-agent-ui',
       ],
     },
     server: {

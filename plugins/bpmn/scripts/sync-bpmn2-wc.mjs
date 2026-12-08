@@ -11,7 +11,7 @@ const uiPkgPath = path.join(repoRoot, 'bpmn2/packages/ui/package.json');
 const destDir = path.join(repoRoot, 'aibase/packages/app/public/stm-wc-v2');
 
 if (!fs.existsSync(srcDir)) {
-  throw new Error(`[sync-bpmn2-wc] 找不到构建产物目录: ${srcDir}，请先运行 pnpm --filter @stm/bpmn2-ui build`);
+  throw new Error(`[sync-bpmn2-wc] 找不到构建产物目录: ${srcDir}，请先运行 pnpm --filter @supertoolmarket/bpmn2-ui build`);
 }
 
 const uiPkg = JSON.parse(fs.readFileSync(uiPkgPath, 'utf8'));

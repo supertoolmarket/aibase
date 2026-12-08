@@ -4,7 +4,7 @@ import {
   Button,
   Badge,
   useTranslation,
-} from '@stm/admin-ui';
+} from '@supertoolmarket/admin-ui';
 import {
   Search,
   RotateCcw,

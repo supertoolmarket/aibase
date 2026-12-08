@@ -5,7 +5,7 @@ import type {
   HostRuleResolver,
   RuleInstance,
   RuleExecutionResult,
-} from '@stm/bpmn-engine';
+} from '@supertoolmarket/bpmn-engine';
 import { ApproverResolverService } from './approver-resolver.service.js';
 
 @Injectable()

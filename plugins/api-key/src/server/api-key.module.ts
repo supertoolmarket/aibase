@@ -9,7 +9,7 @@ import {
   Inject,
 } from '@nestjs/common';
 import pg from 'pg';
-import { PluginExtensionService, resolveRestrictedPoolConfig } from '@stm/admin-core';
+import { PluginExtensionService, resolveRestrictedPoolConfig } from '@supertoolmarket/admin-core';
 import { ApiKeyService } from './api-key.service.js';
 import { ApiKeyController } from './api-key.controller.js';
 import { OpenOAuthController } from './open-oauth.controller.js';

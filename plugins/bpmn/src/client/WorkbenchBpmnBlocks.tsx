@@ -27,7 +27,7 @@ import {
   ChevronRight,
   Laptop,
 } from 'lucide-react';
-import { apiGet, apiPost, spaNavigate, useAuthStore } from '@stm/admin-ui';
+import { apiGet, apiPost, spaNavigate, useAuthStore } from '@supertoolmarket/admin-ui';
 import { DelegationRules } from './task-governance/components/DelegationRules.js';
 
 interface TodoItem {

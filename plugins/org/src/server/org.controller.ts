@@ -15,8 +15,8 @@ import {
   JwtAuthGuard,
   PermissionGuard,
   type RequestContext,
-} from '@stm/admin-core';
-import { BusinessException } from '@stm/admin-common';
+} from '@supertoolmarket/admin-core';
+import { BusinessException } from '@supertoolmarket/admin-common';
 import {
   DepartmentService,
   UserGroupService,

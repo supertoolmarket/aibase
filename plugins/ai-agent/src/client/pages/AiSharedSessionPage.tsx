@@ -1,5 +1,5 @@
 import React from 'react';
-import { AiSharedSessionViewer } from '@stm/ai-agent-ui';
+import { AiSharedSessionViewer } from '@supertoolmarket/ai-agent-ui';
 import { Admin2AiAdminLayout } from '../context/Admin2AiHostAdapter.js';
 
 export function AiSharedSessionPage() {

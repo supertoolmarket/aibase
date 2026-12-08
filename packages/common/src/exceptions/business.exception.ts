@@ -1,4 +1,4 @@
-export const IS_BUSINESS_EXCEPTION = Symbol.for('@stm/admin:IS_BUSINESS_EXCEPTION');
+export const IS_BUSINESS_EXCEPTION = Symbol.for('@supertoolmarket/admin:IS_BUSINESS_EXCEPTION');
 
 export const DEFAULT_ERROR_CODE_HTTP_STATUS: Record<string, number> = {
   // 401 Unauthorized
@@ -104,7 +104,7 @@ export class BusinessException extends Error {
 }
 
 export class StorageNotConfiguredException extends BusinessException {
-  constructor(message = '系统未启用对象存储插件 (@stm/admin-plugin-storage)，无法处理文件上传、下载与附件操作') {
+  constructor(message = '系统未启用对象存储插件 (@supertoolmarket/admin-plugin-storage)，无法处理文件上传、下载与附件操作') {
     super('STORAGE_NOT_CONFIGURED', message, 400);
     this.name = 'StorageNotConfiguredException';
   }

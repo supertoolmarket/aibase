@@ -1,5 +1,5 @@
 import React from 'react';
-import type { AdminFrontendPlugin } from '@stm/admin-common';
+import type { AdminFrontendPlugin } from '@supertoolmarket/admin-common';
 import { HeaderNotificationBell } from './HeaderNotificationBell.js';
 import { MessageCenterPage } from './MessageCenterPage.js';
 
