@@ -11,7 +11,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const APP_ROOT = path.resolve(__dirname, '../..');
 const PORT = 3098;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
-const TEMP_DB = `admin2_setup_e2e_${Date.now().toString(36)}`;
+const suffix = Date.now().toString(36);
+const TEMP_DB = `admin2_setup_e2e_${suffix}`;
+const TEMP_APP_USER = `admin2_e2e_app_${suffix}`;
+const TEMP_SCHED_USER = `admin2_e2e_sched_${suffix}`;
 const TEMP_ENV = path.join(os.tmpdir(), `${TEMP_DB}.env`);
 
 async function waitForReady(url, timeoutMs = 20000) {
@@ -87,6 +90,8 @@ test('Admin 2.0 无库冷启动 → 自动建库 → 生成 .env → 热切换 �
         port: '5432',
         database: TEMP_DB,
         username: 'superme',
+        appUser: TEMP_APP_USER,
+        schedulerUser: TEMP_SCHED_USER,
         createDatabaseIfMissing: true,
         writeEnvFile: true,
       }),
@@ -152,6 +157,8 @@ test('Admin 2.0 无库冷启动 → 自动建库 → 生成 .env → 热切换 �
     });
     await cleanup.connect();
     await cleanup.query(`DROP DATABASE IF EXISTS "${TEMP_DB}" WITH (FORCE)`);
+    await cleanup.query(`DROP ROLE IF EXISTS "${TEMP_APP_USER}"`);
+    await cleanup.query(`DROP ROLE IF EXISTS "${TEMP_SCHED_USER}"`);
     await cleanup.end();
   }
 });

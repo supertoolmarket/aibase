@@ -27,6 +27,7 @@
     "rate_limited": "Too many requests, please try again later",
     "internal_server_error": "Internal server error",
     "service_unavailable": "Service temporarily unavailable",
+    "db_unavailable": "Unable to establish a database connection. Please check network connectivity and database availability, then retry.",
     "db_error": "Database error",
     "perm": {
       "denied": "Access denied",

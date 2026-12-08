@@ -171,6 +171,8 @@ import {
   assertM13DbConfig,
   resolveRestrictedDbPassword,
   SetupService,
+  isDatabaseMissingError,
+  isDbAuthError,
 } from '@stm/admin-core';
 import {
   BusinessException,
@@ -292,47 +294,45 @@ export async function bootstrap(options: { listen?: boolean | number; initOnly?:
   let probeErr: any = null;
 
   if (adminUser) {
-    const probeHost = (process.env.DB_HOST || '').trim() || '127.0.0.1';
-    const probePort = parseInt(process.env.DB_PORT || '5432', 10) || 5432;
-    const probeDb = (process.env.DB_NAME || '').trim() || 'admin2_dev';
-    const probePool = new pg.Pool({
-      host: probeHost,
-      port: probePort,
-      user: adminUser,
-      password: adminPassword,
-      database: probeDb,
-    });
-    try {
-      await probePool.query('SELECT 1');
-      dbReachable = true;
-      const tblRes = await probePool.query(
-        "SELECT to_regclass('public.admin_tenants') IS NOT NULL AS ready",
-      );
-      coreTablesReady = Boolean(tblRes.rows?.[0]?.ready);
-    } catch (err: any) {
-      probeErr = err;
-    } finally {
-      await probePool.end();
-    }
+    const probe = await probeDatabaseState(adminUser, adminPassword);
+    dbReachable = probe.dbReachable;
+    coreTablesReady = probe.coreTablesReady;
+    probeErr = probe.probeErr;
   }
 
   if (!dbReachable) {
     if (options.listen === false) {
       throw probeErr || new Error('[Admin 2.0 Server] Missing required database credentials (DB_ADMIN_USER / DB_USER)');
     }
-    const reason = !adminUser
-      ? '尚未配置数据库连接凭据'
-      : probeErr?.message || probeErr || 'database unreachable';
-    // Normal cold-start fallback must log to stdout so dev.mjs does not label it as an ERROR
-    console.log(
-      `\x1b[33m[Admin 2.0 Server] 未检测到可用数据库 (${reason})，已进入「首次启用向导」模式 → http://localhost:${CLIENT_DEV_PORT}\x1b[0m`,
+    const envFilePath = process.env.ADMIN_ENV_FILE_PATH || path.join(__appRoot, '.env');
+    if (
+      shouldEnterSetupOnProbeError({
+        adminUser,
+        probeErr,
+        envFilePath,
+        nodeEnv: process.env.NODE_ENV,
+      })
+    ) {
+      const reason = !adminUser
+        ? 'database credentials not configured yet'
+        : probeErr?.message || probeErr || 'target database missing';
+      // Normal cold-start fallback logs to stdout so dev.mjs does not label it as an ERROR
+      console.log(
+        `\x1b[33m[Admin 2.0 Server] Entering first-run setup mode (${reason}) -> http://localhost:${CLIENT_DEV_PORT}\x1b[0m`,
+      );
+      return startSetupOnlyFallbackServer(options, backendPlugins, frontendPlugins);
+    }
+
+    const reason = probeErr?.message || String(probeErr || 'database unreachable');
+    console.error(
+      `\x1b[31m[Admin 2.0 Server] Database is unreachable (${reason}); serving HTTP 503 maintenance mode instead of setup wizard -> http://localhost:${CLIENT_DEV_PORT}\x1b[0m`,
     );
-    return startSetupOnlyFallbackServer(options, backendPlugins, frontendPlugins);
+    return startDbUnavailableFallbackServer(options, backendPlugins, frontendPlugins, reason, adminUser, adminPassword);
   }
 
   if (!coreTablesReady && options.listen !== false) {
     console.log(
-      `\x1b[33m[Admin 2.0 Server] 检测到数据库为空库或缺少内核表结构，已进入「首次启用向导」模式 → http://localhost:${CLIENT_DEV_PORT}\x1b[0m`,
+      `\x1b[33m[Admin 2.0 Server] Database reachable without core tables; entering first-run setup mode -> http://localhost:${CLIENT_DEV_PORT}\x1b[0m`,
     );
     return startSetupOnlyFallbackServer(options, backendPlugins, frontendPlugins);
   }
@@ -479,13 +479,167 @@ export async function bootstrap(options: { listen?: boolean | number; initOnly?:
   return app;
 }
 
-async function startSetupOnlyFallbackServer(
-  options: { listen?: boolean | number },
-  backendPlugins: any[],
-  frontendPlugins: any[],
+async function probeDatabaseState(adminUser: string, adminPassword: string | undefined) {
+  const probeHost = (process.env.DB_HOST || '').trim() || '127.0.0.1';
+  const probePort = parseInt(process.env.DB_PORT || '5432', 10) || 5432;
+  const probeDb = (process.env.DB_NAME || '').trim() || 'admin2_dev';
+  const probePool = new pg.Pool({
+    host: probeHost,
+    port: probePort,
+    user: adminUser,
+    password: adminPassword,
+    database: probeDb,
+    connectionTimeoutMillis: 3000,
+  });
+  let dbReachable = false;
+  let coreTablesReady = false;
+  let probeErr: any = null;
+  try {
+    await probePool.query('SELECT 1');
+    dbReachable = true;
+    const tblRes = await probePool.query(
+      "SELECT to_regclass('public.admin_tenants') IS NOT NULL AS ready",
+    );
+    coreTablesReady = Boolean(tblRes.rows?.[0]?.ready);
+  } catch (err: any) {
+    probeErr = err;
+  } finally {
+    await probePool.end();
+  }
+  return { dbReachable, coreTablesReady, probeErr };
+}
+
+export function hasConfiguredDbEnvFile(envFilePath?: string): boolean {
+  if (!envFilePath || !existsSync(envFilePath)) return false;
+  try {
+    const content = readFileSync(envFilePath, 'utf8');
+    for (const rawLine of content.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith('#')) continue;
+      const cleaned = line.startsWith('export ') ? line.slice(7).trim() : line;
+      const eqIdx = cleaned.indexOf('=');
+      if (eqIdx <= 0) continue;
+      const key = cleaned.slice(0, eqIdx).trim();
+      const val = cleaned.slice(eqIdx + 1).trim();
+      if (
+        val &&
+        (key === 'DB_HOST' ||
+          key === 'DB_NAME' ||
+          key === 'DB_ADMIN_USER' ||
+          key === 'DB_USER' ||
+          key === 'DATABASE_URL')
+      ) {
+        return true;
+      }
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+/**
+ * Distinguishes unconfigured/fresh-install states (like WordPress missing wp-config.php or empty DB)
+ * from connectivity outages on an already-configured deployment (WordPress dead_db 503).
+ */
+export function shouldEnterSetupOnProbeError(opts: {
+  adminUser: string;
+  probeErr: unknown;
+  envFilePath?: string;
+  nodeEnv?: string;
+}): boolean {
+  if (!opts.adminUser) return true;
+  if (isDatabaseMissingError(opts.probeErr)) return true;
+  if (
+    isDbAuthError(opts.probeErr) &&
+    opts.nodeEnv !== 'production' &&
+    !hasConfiguredDbEnvFile(opts.envFilePath)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function sendFallbackJson(res: any, status: number, payload: any) {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With',
+  });
+  res.end(JSON.stringify(payload));
+}
+
+function readFallbackJsonBody(req: any): Promise<any> {
+  return new Promise((resolve, reject) => {
+    let raw = '';
+    req.on('data', (chunk: any) => { raw += chunk; });
+    req.on('end', () => {
+      if (!raw.trim()) return resolve({});
+      try {
+        resolve(JSON.parse(raw));
+      } catch {
+        reject(new BusinessException('BAD_REQUEST', 'Invalid JSON request body', 400));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+async function startFallbackHttpServer(
+  listenPort: number,
+  logBanner: string,
+  createHandler: (controls: {
+    setHandler: (h: (req: any, res: any) => void) => void;
+    setApp: (app: NestExpressApplication) => void;
+  }) => (req: any, res: any) => void,
 ) {
   const { createServer } = await import('node:http');
+  let activeApp: NestExpressApplication | null = null;
+  let activeHandler: (req: any, res: any) => void = () => {};
 
+  activeHandler = createHandler({
+    setHandler: (h) => { activeHandler = h; },
+    setApp: (app) => { activeApp = app; },
+  });
+
+  const server = createServer((req, res) => activeHandler(req, res));
+
+  await new Promise<void>((resolve, reject) => {
+    const onError = (err: any) => {
+      server.off('listening', onListening);
+      reject(formatListenError(err, listenPort));
+    };
+    const onListening = () => {
+      server.off('error', onError);
+      const addr = server.address();
+      const actualPort = typeof addr === 'object' && addr ? addr.port : listenPort;
+      console.log(`${logBanner} http://${SERVER_HOST}:${actualPort}/api`);
+      resolve();
+    };
+    server.once('error', onError);
+    server.once('listening', onListening);
+    server.listen(listenPort, SERVER_HOST);
+  });
+
+  return {
+    getHttpServer: () => server,
+    close: async () => {
+      try {
+        await activeApp?.close?.();
+      } catch {}
+      await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()));
+    },
+  };
+}
+
+function createSetupFallbackHandler(
+  options: { listen?: boolean | number },
+  backendPlugins: any[],
+  setHandler: (h: (req: any, res: any) => void) => void,
+  setApp: (app: NestExpressApplication) => void,
+  listenPort: number,
+) {
   const pluginSchemas = [...backendPlugins]
     .filter((p) => p?.schemaSql)
     .map((p) => ({
@@ -504,39 +658,12 @@ async function startSetupOnlyFallbackServer(
       ? (err.httpStatus ?? 400)
       : (err?.status || err?.statusCode || 500);
 
-  const sendJson = (res: any, status: number, payload: any) => {
-    res.writeHead(status, {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With',
-    });
-    res.end(JSON.stringify(payload));
-  };
-
-  const readJsonBody = (req: any): Promise<any> =>
-    new Promise((resolve, reject) => {
-      let raw = '';
-      req.on('data', (chunk: any) => { raw += chunk; });
-      req.on('end', () => {
-        if (!raw.trim()) return resolve({});
-        try {
-          resolve(JSON.parse(raw));
-        } catch {
-          reject(new BusinessException('BAD_REQUEST', '请求体 JSON 格式错误', 400));
-        }
-      });
-      req.on('error', reject);
-    });
-
-  const listenPort = typeof options.listen === 'number' ? options.listen : PORT;
-  let activeApp: any = null;
   let hotSwitching = false;
 
-  const fallbackHandler = (req: any, res: any) => {
+  return (req: any, res: any) => {
     void (async () => {
       if (req.method === 'OPTIONS') {
-        sendJson(res, 204, {});
+        sendFallbackJson(res, 204, {});
         return;
       }
       const pathname = (req.url || '/').split('?')[0];
@@ -547,7 +674,7 @@ async function startSetupOnlyFallbackServer(
           }
         }
         if (req.method === 'GET' && pathname === '/api/health') {
-          sendJson(res, 200, {
+          sendFallbackJson(res, 200, {
             code: 200,
             data: { status: hotSwitching ? 'initializing' : 'setup_required', service: 'admin2-app-server' },
             message: 'ok',
@@ -555,13 +682,13 @@ async function startSetupOnlyFallbackServer(
           return;
         }
         if (req.method === 'GET' && pathname === '/api/setup/status') {
-          sendJson(res, 200, { code: 200, data: { setupCompleted: false }, message: 'ok' });
+          sendFallbackJson(res, 200, { code: 200, data: { setupCompleted: false }, message: 'ok' });
           return;
         }
         if (req.method === 'GET' && pathname === '/api/setup/db-status') {
           // While NestJS is initializing in the background, keep returning HTTP 200 so polling never hits 503
           if (hotSwitching) {
-            sendJson(res, 200, {
+            sendFallbackJson(res, 200, {
               code: 200,
               data: { ok: true, connected: false, tablesCreated: false, switching: true },
               message: 'ok',
@@ -569,76 +696,173 @@ async function startSetupOnlyFallbackServer(
             return;
           }
           const data = await setupSvc.getDbStatus();
-          sendJson(res, 200, { code: 200, data, message: 'ok' });
+          sendFallbackJson(res, 200, { code: 200, data, message: 'ok' });
           return;
         }
         if (req.method === 'POST' && pathname === '/api/setup/test-db') {
-          const body = await readJsonBody(req);
+          const body = await readFallbackJsonBody(req);
           const data = await setupSvc.testDbConnection(body);
-          sendJson(res, 200, { code: 200, data, message: 'ok' });
+          sendFallbackJson(res, 200, { code: 200, data, message: 'ok' });
           return;
         }
         if (req.method === 'POST' && pathname === '/api/setup/init-db') {
-          const body = await readJsonBody(req);
+          const body = await readFallbackJsonBody(req);
           const data = await setupSvc.initDbTables(body);
           const shouldSwitch = Boolean(data?.ok) && !hotSwitching;
           if (shouldSwitch) {
             hotSwitching = true;
           }
-          sendJson(res, 200, { code: 200, data, message: 'ok' });
+          sendFallbackJson(res, 200, { code: 200, data, message: 'ok' });
           if (shouldSwitch) {
             setImmediate(async () => {
               try {
-                console.log('\x1b[32m[Admin 2.0 Server] 数据库初始化完成，正在平滑切换至完整业务服务...\x1b[0m');
+                console.log('\x1b[32m[Admin 2.0 Server] Database setup initialized; switching to full API server...\x1b[0m');
                 const fullApp = (await bootstrap({ ...options, listen: false, initOnly: true })) as NestExpressApplication;
                 const expressHandler = fullApp.getHttpAdapter().getInstance() as (req: any, res: any) => void;
-                // Swap request handler in place on the open HTTP server for zero-downtime transition (no 503 gap)
-                activeApp = fullApp;
-                activeHandler = expressHandler;
+                // Swap request handler in place on the open HTTP server for zero-downtime transition
+                setApp(fullApp);
+                setHandler(expressHandler);
                 hotSwitching = false;
                 console.log(`[Admin 2.0 Server] Micro-kernel API server is running on http://localhost:${listenPort}/api (Web: http://localhost:${CLIENT_DEV_PORT})`);
               } catch (bootErr) {
                 hotSwitching = false;
-                console.error('[Admin 2.0 Server] 热切换启动失败:', bootErr);
+                console.error('[Admin 2.0 Server] Hot-switch startup failed:', bootErr);
               }
             });
           }
           return;
         }
-        sendJson(res, 404, { code: 404, message: '系统尚未初始化，请先完成安装向导' });
+        sendFallbackJson(res, 404, { code: 404, message: 'System is not initialized yet; complete setup first.' });
       } catch (err: any) {
         const status = resolveErrStatus(err);
         const message = err?.message || 'Internal Server Error';
-        sendJson(res, status, { code: status, message, error: message });
+        sendFallbackJson(res, status, { code: status, message, error: message });
       }
     })();
   };
+}
 
-  let activeHandler: (req: any, res: any) => void = fallbackHandler;
-  const server = createServer((req, res) => activeHandler(req, res));
+async function startSetupOnlyFallbackServer(
+  options: { listen?: boolean | number },
+  backendPlugins: any[],
+  _frontendPlugins: any[],
+) {
+  const listenPort = typeof options.listen === 'number' ? options.listen : PORT;
+  return startFallbackHttpServer(
+    listenPort,
+    '🚀 Admin 2.0 Setup-Only Fallback listening on',
+    ({ setHandler, setApp }) => createSetupFallbackHandler(options, backendPlugins, setHandler, setApp, listenPort),
+  );
+}
 
-  await new Promise<void>((resolve, reject) => {
-    const onError = (err: any) => {
-      server.off('listening', onListening);
-      reject(formatListenError(err, listenPort));
-    };
-    const onListening = () => {
-      server.off('error', onError);
-      console.log(`🚀 Admin 2.0 Setup-Only Fallback listening on http://${SERVER_HOST}:${listenPort}/api`);
-      resolve();
-    };
-    server.once('error', onError);
-    server.once('listening', onListening);
-    server.listen(listenPort, SERVER_HOST);
-  });
-  return {
-    close: async () => {
-      try {
-        await activeApp?.close?.();
-      } catch {}
-      await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()));
+/**
+ * Fallback HTTP 503 maintenance mode when database credentials already exist
+ * but the database/network is temporarily unreachable (WordPress dead_db pattern).
+ * Never serves setupCompleted: false or exposes setup endpoints while offline.
+ */
+async function startDbUnavailableFallbackServer(
+  options: { listen?: boolean | number },
+  backendPlugins: any[],
+  _frontendPlugins: any[],
+  initialReason: string,
+  adminUser: string,
+  adminPassword: string | undefined,
+) {
+  const listenPort = typeof options.listen === 'number' ? options.listen : PORT;
+  let lastReason = initialReason;
+  let lastProbeAt = 0;
+  let inflightRecovery: Promise<((req: any, res: any) => void) | null> | null = null;
+
+  return startFallbackHttpServer(
+    listenPort,
+    '⚠️ Admin 2.0 DB-Unavailable Maintenance Server (HTTP 503) listening on',
+    ({ setHandler, setApp }) => {
+      const tryRecover = async (): Promise<((req: any, res: any) => void) | null> => {
+        if (inflightRecovery) return inflightRecovery;
+        const now = Date.now();
+        if (now - lastProbeAt < 1000) return null;
+        lastProbeAt = now;
+        inflightRecovery = (async () => {
+          try {
+            const probe = await probeDatabaseState(adminUser, adminPassword);
+            if (!probe.dbReachable) {
+              if (probe.probeErr) {
+                lastReason = probe.probeErr?.message || String(probe.probeErr);
+              }
+              return null;
+            }
+            if (probe.coreTablesReady) {
+              const fullApp = (await bootstrap({ ...options, listen: false, initOnly: true })) as NestExpressApplication;
+              const expressHandler = fullApp.getHttpAdapter().getInstance() as (req: any, res: any) => void;
+              setApp(fullApp);
+              setHandler(expressHandler);
+              console.log('\x1b[32m[Admin 2.0 Server] Database connection restored; switched to full API server.\x1b[0m');
+              return expressHandler;
+            }
+            const setupHandler = createSetupFallbackHandler(options, backendPlugins, setHandler, setApp, listenPort);
+            setHandler(setupHandler);
+            console.log('\x1b[33m[Admin 2.0 Server] Database reachable without core tables; switched to setup mode.\x1b[0m');
+            return setupHandler;
+          } catch (recoverErr: any) {
+            lastReason = recoverErr?.message || String(recoverErr);
+            return null;
+          } finally {
+            inflightRecovery = null;
+          }
+        })();
+        return inflightRecovery;
+      };
+
+      return (req: any, res: any) => {
+        void (async () => {
+          if (req.method === 'OPTIONS') {
+            sendFallbackJson(res, 204, {});
+            return;
+          }
+          const pathname = (req.url || '/').split('?')[0];
+          if ((req.method === 'GET' || req.method === 'HEAD') && pathname !== '/api' && !pathname.startsWith('/api/')) {
+            if (tryServeSpaStatic(pathname, req.method, res)) {
+              return;
+            }
+          }
+
+          if (req.method === 'GET' && (pathname === '/api/setup/status' || pathname === '/api/health')) {
+            const recovered = await tryRecover();
+            if (recovered) {
+              recovered(req, res);
+              return;
+            }
+          }
+
+          const message = 'Database service is unavailable. Please verify network connectivity and database availability.';
+          if (req.method === 'GET' && pathname === '/api/health') {
+            sendFallbackJson(res, 503, {
+              code: 503,
+              data: {
+                status: 'db_unavailable',
+                service: 'admin2-app-server',
+                errorCode: 'DB_UNAVAILABLE',
+                reason: lastReason,
+              },
+              message,
+            });
+            return;
+          }
+
+          sendFallbackJson(res, 503, {
+            code: 503,
+            message,
+            error: {
+              code: 'DB_UNAVAILABLE',
+              message,
+              i18nKey: 'errors:error.db_unavailable',
+              extra: { reason: lastReason },
+            },
+          });
+        })();
+      };
     },
-  };
+  );
 }
 
 export function checkAndRunMainCli(entryArg = process.argv[1], bootstrapFn = bootstrap, listenPort = PORT) {

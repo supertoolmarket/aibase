@@ -32,6 +32,7 @@ import {
 } from './unified-seed.js';
 import {
   defaultLoginMethods,
+  isRelationMissingError,
   patchPlatformSettings,
   readPlatformSettings,
   SYSTEM_TENANT_SLUG,
@@ -64,10 +65,30 @@ export class SetupService {
     @Optional() private readonly tenantContext?: TenantContextService,
   ) {}
 
+  private throwDbUnavailable(err: unknown): never {
+    const detail = err instanceof Error ? err.message : String(err ?? 'Unknown database error');
+    this.logger.warn(`Database unavailable during setup status check: ${detail}`);
+    throw new BusinessException(
+      'DB_UNAVAILABLE',
+      '暂时无法连接数据库服务，请检查网络或数据库运行状态后重试',
+      {
+        httpStatus: 503,
+        i18nKey: 'errors:error.db_unavailable',
+      },
+    );
+  }
+
   async isCompleted(): Promise<boolean> {
     if (!this.db) return false;
-    if ((await readPlatformSettings(this.db)).setupCompleted) {
-      return true;
+    try {
+      if ((await readPlatformSettings(this.db)).setupCompleted) {
+        return true;
+      }
+    } catch (err) {
+      if (isRelationMissingError(err)) {
+        return false;
+      }
+      this.throwDbUnavailable(err);
     }
     // Allow pre-seeded dev environments to bypass the first-run wizard when at least one account exists
     if (process.env.ADMIN_SKIP_SETUP === 'true') {
@@ -77,8 +98,11 @@ export class SetupService {
           .from(accounts)
           .limit(1);
         return Array.isArray(rows) && rows.length > 0;
-      } catch {
-        return false;
+      } catch (err) {
+        if (isRelationMissingError(err)) {
+          return false;
+        }
+        this.throwDbUnavailable(err);
       }
     }
     return false;

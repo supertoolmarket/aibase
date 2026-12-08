@@ -52,6 +52,53 @@ interface RawPlatformSettings {
 
 export type PlatformSettingsDb = Pick<NodePgDatabase<typeof schema>, 'select' | 'update'>;
 
+function readErrorMessage(err: unknown): string {
+  if (!err || typeof err !== 'object') return String(err ?? '');
+  const e = err as { message?: unknown; cause?: unknown };
+  const msg = typeof e.message === 'string' ? e.message : '';
+  const causeMsg = e.cause ? readErrorMessage(e.cause) : '';
+  return causeMsg ? `${msg} ${causeMsg}` : msg;
+}
+
+function readErrorCode(err: unknown): string {
+  if (!err || typeof err !== 'object') return '';
+  const e = err as { code?: unknown; cause?: unknown };
+  if (typeof e.code === 'string' && e.code) return e.code;
+  return e.cause ? readErrorCode(e.cause) : '';
+}
+
+/**
+ * Returns true only when PostgreSQL reports a missing core relation/table (SQLSTATE 42P01),
+ * which indicates a connected but uninitialized database rather than a connectivity outage.
+ */
+export function isRelationMissingError(err: unknown): boolean {
+  if (readErrorCode(err) === '42P01') return true;
+  const msg = readErrorMessage(err);
+  return /relation\s+["'`]?[\w.]+["'`]?\s+does not exist/i.test(msg);
+}
+
+/**
+ * Returns true when PostgreSQL reports that the target database itself does not exist (SQLSTATE 3D000).
+ */
+export function isDatabaseMissingError(err: unknown): boolean {
+  if (readErrorCode(err) === '3D000') return true;
+  const msg = readErrorMessage(err);
+  return /database\s+["'`]?[^"'`\s]+["'`]?\s+does not exist/i.test(msg);
+}
+
+/**
+ * Returns true when PostgreSQL reports an authentication failure (SQLSTATE 28P01 / 28000).
+ */
+export function isDbAuthError(err: unknown): boolean {
+  const code = readErrorCode(err);
+  if (code === '28P01' || code === '28000') return true;
+  const msg = readErrorMessage(err);
+  return (
+    msg.includes('password authentication failed') ||
+    msg.includes('client password must be a string')
+  );
+}
+
 export async function findSystemTenant(db: PlatformSettingsDb) {
   const rows = await db
     .select()
@@ -65,8 +112,12 @@ async function readRaw(db: PlatformSettingsDb): Promise<RawPlatformSettings | nu
   try {
     const t = await findSystemTenant(db);
     return ((t?.settings as RawPlatformSettings | undefined) ?? {}) as RawPlatformSettings;
-  } catch {
-    return null;
+  } catch (err) {
+    // Only missing tables indicate an uninitialized database; connection/runtime errors must propagate.
+    if (isRelationMissingError(err)) {
+      return null;
+    }
+    throw err;
   }
 }
 

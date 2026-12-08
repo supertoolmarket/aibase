@@ -116,7 +116,63 @@ const LEAVE_MANAGER_FORM_SCHEMA = {
     {
       type: 'text',
       id: 'Field_header_mgr',
-      text: '### 部门经理核准\n请核实申请人请假事由，并填写最终核准天数与说明（核准天数 > 3 天需总监复核）。',
+      layout: { row: 'Row_mgr_intro' },
+      text: '请核实申请人、所属部门、请假类型与周期，并填写最终核准天数与审批说明（核准天数 > 3 天需总监复核）。',
+    },
+    {
+      type: 'userSelect',
+      id: 'Field_mgr_applicantId',
+      key: 'applicantId',
+      label: '发起人',
+      disabled: true,
+      layout: { row: 'Row_mgr_person', columns: 8 },
+    },
+    {
+      type: 'deptSelect',
+      id: 'Field_mgr_applicantDeptId',
+      key: 'applicantDeptId',
+      label: '发起人部门',
+      disabled: true,
+      layout: { row: 'Row_mgr_person', columns: 8 },
+    },
+    {
+      type: 'select',
+      id: 'Field_mgr_leaveType',
+      key: 'leaveType',
+      label: '请假类型',
+      disabled: true,
+      layout: { row: 'Row_mgr_type', columns: 8 },
+      values: [
+        { label: '年假', value: 'annual' },
+        { label: '调休', value: 'comp' },
+        { label: '事假', value: 'personal' },
+        { label: '病假', value: 'sick' },
+        { label: '婚/产/其他', value: 'other' },
+      ],
+    },
+    {
+      type: 'userSelect',
+      id: 'Field_mgr_handoverUserId',
+      key: 'handoverUserId',
+      label: '工作交接人',
+      disabled: true,
+      layout: { row: 'Row_mgr_type', columns: 8 },
+    },
+    {
+      type: 'textfield',
+      id: 'Field_mgr_startDate',
+      key: 'startDate',
+      label: '开始日期',
+      disabled: true,
+      layout: { row: 'Row_mgr_dates', columns: 8 },
+    },
+    {
+      type: 'textfield',
+      id: 'Field_mgr_endDate',
+      key: 'endDate',
+      label: '结束日期',
+      disabled: true,
+      layout: { row: 'Row_mgr_dates', columns: 8 },
     },
     {
       type: 'number',
@@ -124,6 +180,23 @@ const LEAVE_MANAGER_FORM_SCHEMA = {
       key: 'requestedDays',
       label: '原申请天数 (天)',
       disabled: true,
+      layout: { row: 'Row_mgr_days', columns: 8 },
+    },
+    {
+      type: 'number',
+      id: 'Field_mgr_leaveDays',
+      key: 'leaveDays',
+      label: '最终核准天数 (天)',
+      layout: { row: 'Row_mgr_days', columns: 8 },
+      validate: { required: true, min: 0.5 },
+    },
+    {
+      type: 'textfield',
+      id: 'Field_mgr_contactPhone',
+      key: 'contactPhone',
+      label: '紧急联系电话',
+      disabled: true,
+      layout: { row: 'Row_mgr_contact' },
     },
     {
       type: 'textarea',
@@ -131,19 +204,14 @@ const LEAVE_MANAGER_FORM_SCHEMA = {
       key: 'reason',
       label: '请假事由',
       disabled: true,
-    },
-    {
-      type: 'number',
-      id: 'Field_mgr_leaveDays',
-      key: 'leaveDays',
-      label: '最终核准天数 (天)',
-      validate: { required: true, min: 0.5 },
+      layout: { row: 'Row_mgr_reason' },
     },
     {
       type: 'textarea',
       id: 'Field_mgr_managerRemark',
       key: 'managerRemark',
       label: '经理核准说明',
+      layout: { row: 'Row_mgr_remark' },
     },
   ],
 };
@@ -187,7 +255,7 @@ export function buildExpenseSampleXml(tenant: SampleSeedTenantInfo): string {
   targetNamespace="http://gocats.io/bpmn/finance">
 
   <bpmn:process id="expense_reimbursement_approval" name="企业差旅及费用报销审批" isExecutable="true">
-    <bpmn:documentation>配置式表单示例流程：验证 deptSelect/userSelect 控件、金额路由与 AI 财务制度核查</bpmn:documentation>
+    <bpmn:documentation>填写报销部门、出差天数与报销金额；单笔超过 5000 元自动升级至财务总监特批。</bpmn:documentation>
 
     <bpmn:startEvent id="StartEvent_Expense" name="提交报销申请" flowable:initiator="starter" flowable:formKey="form:expense_apply">
       <bpmn:outgoing>Flow_exp_1</bpmn:outgoing>
@@ -307,7 +375,7 @@ export function buildLeaveMultiFormSampleXml(tenant: SampleSeedTenantInfo): stri
   targetNamespace="http://gocats.io/bpmn/hr">
 
   <bpmn:process id="leave_multi_form_demo" name="员工请假与人事核算审批" isExecutable="true">
-    <bpmn:documentation>独立开发 React 表单示例流程：验证 custom:leave_apply_demo 与 custom:leave_hr_demo 跨节点联动</bpmn:documentation>
+    <bpmn:documentation>填写请假类型、起止时间与交接人；超过 3 天自动升级至总监复核，终审后由人事核算年度累计假期。</bpmn:documentation>
 
     <bpmn:startEvent id="StartEvent_Leave" name="提交请假申请" flowable:initiator="starter" flowable:formKey="custom:leave_apply_demo">
       <bpmn:outgoing>Flow_lv_1</bpmn:outgoing>
@@ -453,7 +521,7 @@ export class BpmnSampleSeederService implements PluginSampleSeederSPI, OnModuleI
             name: '企业差旅及费用报销审批',
             groupCode: 'finance',
             groupName: '财务报销',
-            description: '配置式表单示例流程：验证 deptSelect/userSelect 控件、金额分支及 AI 财务制度审查',
+            description: '填写报销部门、出差天数与报销金额；单笔超过 5000 元自动升级至财务总监特批。',
             integrationType: 'studio',
             visibleInLaunch: true,
             forms: [
@@ -476,7 +544,7 @@ export class BpmnSampleSeederService implements PluginSampleSeederSPI, OnModuleI
             name: '员工请假与人事核算审批',
             groupCode: 'hr',
             groupName: '人事行政',
-            description: '独立开发 React 表单示例流程：串联 custom:leave_apply_demo、form:leave_manager_demo 与 custom:leave_hr_demo',
+            description: '填写请假类型、起止时间与交接人；超过 3 天自动升级至总监复核，终审后由人事核算年度累计假期。',
             integrationType: 'studio',
             visibleInLaunch: true,
             forms: [
@@ -488,8 +556,15 @@ export class BpmnSampleSeederService implements PluginSampleSeederSPI, OnModuleI
                 isMain: true,
                 schema: { type: 'custom', id: 'leave_apply_demo', name: '请假申请表 (React 自定义)' },
                 variables: [
+                  { key: 'applicantId', label: { zh_cn: '发起人' }, type: 'string', required: true },
+                  { key: 'applicantDeptId', label: { zh_cn: '发起人部门' }, type: 'string', required: true },
+                  { key: 'handoverUserId', label: { zh_cn: '工作交接人' }, type: 'string' },
+                  { key: 'leaveType', label: { zh_cn: '请假类型' }, type: 'string', required: true },
+                  { key: 'startDate', label: { zh_cn: '开始日期' }, type: 'string', required: true },
+                  { key: 'endDate', label: { zh_cn: '结束日期' }, type: 'string', required: true },
                   { key: 'requestedDays', label: { zh_cn: '申请天数' }, type: 'number', required: true },
                   { key: 'reason', label: { zh_cn: '请假事由' }, type: 'string', required: true },
+                  { key: 'contactPhone', label: { zh_cn: '紧急联系电话' }, type: 'string' },
                   { key: 'leaveDays', label: { zh_cn: '最终核准天数' }, type: 'number', required: true },
                 ],
               },
@@ -498,6 +573,34 @@ export class BpmnSampleSeederService implements PluginSampleSeederSPI, OnModuleI
                 name: '部门经理核准表',
                 type: 'default',
                 schema: LEAVE_MANAGER_FORM_SCHEMA,
+                permissions: {
+                  Task_LeaveManager: {
+                    applicantId: 'readonly',
+                    applicantDeptId: 'readonly',
+                    leaveType: 'readonly',
+                    handoverUserId: 'readonly',
+                    startDate: 'readonly',
+                    endDate: 'readonly',
+                    requestedDays: 'readonly',
+                    leaveDays: 'required',
+                    contactPhone: 'readonly',
+                    reason: 'readonly',
+                    managerRemark: 'editable',
+                  },
+                  Task_DirectorReview: {
+                    applicantId: 'readonly',
+                    applicantDeptId: 'readonly',
+                    leaveType: 'readonly',
+                    handoverUserId: 'readonly',
+                    startDate: 'readonly',
+                    endDate: 'readonly',
+                    requestedDays: 'readonly',
+                    leaveDays: 'readonly',
+                    contactPhone: 'readonly',
+                    reason: 'readonly',
+                    managerRemark: 'readonly',
+                  },
+                },
               },
               {
                 code: 'leave_hr_demo',
@@ -505,7 +608,27 @@ export class BpmnSampleSeederService implements PluginSampleSeederSPI, OnModuleI
                 formKey: 'custom:leave_hr_demo',
                 type: 'custom',
                 schema: { type: 'custom', id: 'leave_hr_demo', name: '人事核算表 (React 自定义)' },
+                permissions: {
+                  Task_HrCalculate: {
+                    applicantId: 'readonly',
+                    applicantDeptId: 'readonly',
+                    leaveType: 'readonly',
+                    startDate: 'readonly',
+                    endDate: 'readonly',
+                    requestedDays: 'readonly',
+                    leaveDays: 'readonly',
+                    managerRemark: 'readonly',
+                    yearUsedDays: 'required',
+                    yearTotalDays: 'required',
+                    hrRemark: 'editable',
+                  },
+                },
                 variables: [
+                  { key: 'applicantId', label: { zh_cn: '发起人' }, type: 'string' },
+                  { key: 'applicantDeptId', label: { zh_cn: '发起人部门' }, type: 'string' },
+                  { key: 'leaveType', label: { zh_cn: '请假类型' }, type: 'string' },
+                  { key: 'startDate', label: { zh_cn: '开始日期' }, type: 'string' },
+                  { key: 'endDate', label: { zh_cn: '结束日期' }, type: 'string' },
                   { key: 'requestedDays', label: { zh_cn: '原申请天数' }, type: 'number' },
                   { key: 'leaveDays', label: { zh_cn: '核准天数' }, type: 'number' },
                   { key: 'managerRemark', label: { zh_cn: '经理核准说明' }, type: 'string' },

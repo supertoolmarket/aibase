@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { AdminCustomProvider, AdminDashboardExtensionConfig } from '@stm/admin-common';
-import { RefreshCw, Building2 } from 'lucide-react';
+import { RefreshCw, Building2, DatabaseZap, RotateCw } from 'lucide-react';
 import { Toaster } from 'sonner';
 import { spaNavigate } from './router/spaNavigate.js';
 import { LoginPage } from './pages/login/LoginPage.js';
@@ -25,6 +26,7 @@ import {
   DialogDescription,
 } from './components/ui/dialog.js';
 import { Badge } from './components/ui/badge.js';
+import { Button } from './components/ui/button.js';
 import { TooltipProvider } from './components/ui/tooltip.js';
 
 export interface AdminAppProps {
@@ -41,6 +43,7 @@ export function AdminApp({
   registry,
   customExtensions = EMPTY_EXTENSIONS,
 }: AdminAppProps) {
+  const { t } = useTranslation();
   const account = useAuthStore((s) => s.account);
   const currentTenant = useAuthStore((s) => s.currentTenant);
   const member = useAuthStore((s) => s.member);
@@ -100,19 +103,43 @@ export function AdminApp({
   const setShowSelectTenantDialog = useAuthStore((s) => s.setShowSelectTenantDialog);
 
   const [notification, setNotification] = useState<string | null>(null);
-  const [setupStatus, setSetupStatus] = useState<{ checked: boolean; completed: boolean }>(() => ({
+  const [setupStatus, setSetupStatus] = useState<{
+    checked: boolean;
+    completed: boolean;
+    unavailable: boolean;
+    errorCode?: string;
+    errorMessage?: string;
+  }>(() => ({
     checked: Boolean(account),
     completed: true,
+    unavailable: false,
   }));
+  const [setupRetryNonce, setSetupRetryNonce] = useState(0);
 
   useEffect(() => {
     if (account) {
-      setSetupStatus({ checked: true, completed: true });
+      setSetupStatus({ checked: true, completed: true, unavailable: false });
       return;
     }
     let cancelled = false;
+    let sleepTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const isExplicitServiceOutage = (err: unknown): boolean => {
+      if (!err || typeof err !== 'object') return false;
+      const e = err as { code?: string; errorCode?: string; status?: number };
+      return (
+        e.code === 'DB_UNAVAILABLE' ||
+        e.errorCode === 'DB_UNAVAILABLE' ||
+        e.code === 'SERVICE_UNAVAILABLE' ||
+        e.errorCode === 'SERVICE_UNAVAILABLE' ||
+        e.status === 503
+      );
+    };
+
     (async () => {
-      for (let attempt = 0; attempt < 12; attempt++) {
+      let lastErr: { code?: string; errorCode?: string; status?: number; message?: string } | null = null;
+      const maxAttempts = 5;
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
         if (cancelled) return;
         try {
           const res = await apiGet<{ setupCompleted?: boolean }>('/setup/status');
@@ -122,23 +149,41 @@ export function AdminApp({
             clearAccessToken();
           }
           if (!cancelled) {
-            setSetupStatus({ checked: true, completed });
+            setSetupStatus({ checked: true, completed, unavailable: false });
           }
           return;
-        } catch {
-          if (attempt < 11) {
-            await new Promise((r) => setTimeout(r, 800));
+        } catch (err: any) {
+          lastErr = err ?? null;
+          // Explicit 503 / DB_UNAVAILABLE means the backend is already responding; do not retry blindly or enter setup.
+          if (isExplicitServiceOutage(err) || attempt === maxAttempts - 1) {
+            break;
           }
+          await new Promise<void>((resolve) => {
+            sleepTimer = setTimeout(resolve, 600);
+          });
         }
       }
       if (!cancelled) {
-        setSetupStatus({ checked: true, completed: true });
+        const errorCode =
+          lastErr?.code ||
+          lastErr?.errorCode ||
+          (lastErr?.status ? `HTTP_${lastErr.status}` : 'NETWORK_UNAVAILABLE');
+        setSetupStatus({
+          checked: true,
+          completed: true,
+          unavailable: true,
+          errorCode,
+          errorMessage: lastErr?.message,
+        });
       }
     })();
     return () => {
       cancelled = true;
+      if (sleepTimer) {
+        clearTimeout(sleepTimer);
+      }
     };
-  }, [account]);
+  }, [account, setupRetryNonce]);
 
   useEffect(() => {
     if (effectiveTenantId && effectiveSessionId) {
@@ -163,10 +208,10 @@ export function AdminApp({
   });
 
   useEffect(() => {
-    if (setupStatus.checked && setupStatus.completed && !ready) {
+    if (setupStatus.checked && setupStatus.completed && !setupStatus.unavailable && !ready) {
       bootstrap();
     }
-  }, [setupStatus.checked, setupStatus.completed, ready, bootstrap]);
+  }, [setupStatus.checked, setupStatus.completed, setupStatus.unavailable, ready, bootstrap]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -279,7 +324,7 @@ export function AdminApp({
   }, [customProviders, staticAppProviders, dynamicProviders]);
 
   useEffect(() => {
-    if (!setupStatus.checked) return;
+    if (!setupStatus.checked || setupStatus.unavailable) return;
     const norm = currentPath.toLowerCase();
     if (!setupStatus.completed && norm !== '/setup') {
       window.history.replaceState({}, '', '/setup');
@@ -288,11 +333,15 @@ export function AdminApp({
       window.history.replaceState({}, '', '/login');
       setCurrentPath('/login');
     }
-  }, [setupStatus.checked, setupStatus.completed, currentPath]);
+  }, [setupStatus.checked, setupStatus.unavailable, setupStatus.completed, currentPath]);
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const brandName = currentTenant?.brandTitle || platformBranding?.brandTitle || '智搭 AIBase';
+    if (setupStatus.unavailable) {
+      document.title = `${t('ui:serviceUnavailable.title')} - ${brandName}`;
+      return;
+    }
     if (!setupStatus.completed) {
       document.title = `首次安装向导 - ${brandName}`;
       return;
@@ -303,11 +352,11 @@ export function AdminApp({
     }
     const tenantSuffix = currentTenant?.name && !currentTenant?.brandTitle ? ` · ${currentTenant.name}` : '';
     document.title = `${brandName}${tenantSuffix}`;
-  }, [setupStatus.completed, shouldRenderLoginPage, currentTenant?.brandTitle, currentTenant?.name, platformBranding?.brandTitle]);
+  }, [setupStatus.unavailable, setupStatus.completed, shouldRenderLoginPage, currentTenant?.brandTitle, currentTenant?.name, platformBranding?.brandTitle, t]);
 
   let content: React.ReactNode;
 
-  if (!setupStatus.checked || (setupStatus.completed && !ready)) {
+  if (!setupStatus.checked || (setupStatus.completed && !setupStatus.unavailable && !ready)) {
     content = (
       <div
         data-slot="boot-loading"
@@ -316,12 +365,61 @@ export function AdminApp({
         <RefreshCw className="size-8 animate-spin text-primary" />
       </div>
     );
+  } else if (setupStatus.unavailable) {
+    content = (
+      <div
+        data-slot="service-unavailable"
+        className="flex min-h-screen w-screen items-center justify-center bg-background px-4 py-12"
+      >
+        <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-sm">
+          <div className="mb-4 flex items-center gap-3">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-destructive/20 bg-destructive/10 text-destructive">
+              <DatabaseZap className="size-5" />
+            </div>
+            <div>
+              <h1 className="text-base font-semibold text-foreground">
+                {t('ui:serviceUnavailable.title')}
+              </h1>
+              {setupStatus.errorCode && (
+                <p className="font-mono text-xs text-muted-foreground">
+                  {t('ui:serviceUnavailable.dbCodeLabel')}: {setupStatus.errorCode}
+                </p>
+              )}
+            </div>
+          </div>
+          <p className="mb-4 text-sm leading-relaxed text-muted-foreground">
+            {t('ui:serviceUnavailable.description')}
+          </p>
+          <ul className="mb-4 space-y-1.5 rounded-lg bg-muted/50 px-3.5 py-2.5 text-xs text-muted-foreground">
+            <li>• {t('ui:serviceUnavailable.hintNetwork')}</li>
+            <li>• {t('ui:serviceUnavailable.hintDatabase')}</li>
+          </ul>
+          {setupStatus.errorMessage && (
+            <div className="mb-5 rounded-md border border-border bg-muted/30 px-3 py-2 font-mono text-xs text-muted-foreground break-words">
+              {setupStatus.errorMessage}
+            </div>
+          )}
+          <Button
+            type="button"
+            data-testid="retry-connection-btn"
+            className="w-full"
+            onClick={() => {
+              setSetupStatus({ checked: false, completed: true, unavailable: false });
+              setSetupRetryNonce((n) => n + 1);
+            }}
+          >
+            <RotateCw className="mr-2 size-4" />
+            {t('ui:serviceUnavailable.retry')}
+          </Button>
+        </div>
+      </div>
+    );
   } else if (!setupStatus.completed) {
     content = (
       <SetupPage
         onCompleted={async () => {
           clearAccessToken();
-          setSetupStatus({ checked: true, completed: true });
+          setSetupStatus({ checked: true, completed: true, unavailable: false });
           window.history.replaceState({}, '', '/login');
           setCurrentPath('/login');
           await bootstrap();

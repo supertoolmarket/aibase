@@ -26,6 +26,15 @@
     "unknown": "未知错误",
     "appCrashed": "应用出错了"
   },
+  "serviceUnavailable": {
+    "title": "无法连接后台服务或数据库",
+    "description": "系统已完成配置，当前因网络异常或数据库服务不可达而暂停提供访问。这不会影响已有配置与数据，请恢复连接后点击重试。",
+    "dbCodeLabel": "错误代码",
+    "hintNetwork": "请检查本机/容器网络连接、VPN 或防火墙状态",
+    "hintDatabase": "请确认 PostgreSQL 数据库服务已启动且可连通",
+    "retry": "重新连接",
+    "retrying": "正在尝试重连..."
+  },
   "nav": {
     "expand": "展开导航",
     "collapse": "收起导航"

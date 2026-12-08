@@ -1230,13 +1230,15 @@ console.log('--- Testing PlatformSettingsController & SettingsService Edge Branc
   assert.equal(listNoRoles.length, 1);
   assert.deepEqual(listNoRoles[0].admins, []);
 
-  // 6. SetupService isCompleted catch branch (L62)
+  // 6. SetupService isCompleted outage propagation (503 DB_UNAVAILABLE)
   const dbThrowOnSelect = {
     select: () => { throw new Error('DB_QUERY_CRASH'); },
   };
   const setupSvcCrash = new SetupService(dbThrowOnSelect, complianceSvc);
-  const isCompCrash = await setupSvcCrash.isCompleted();
-  assert.equal(isCompCrash, false);
+  await assert.rejects(
+    () => setupSvcCrash.isCompleted(),
+    (err) => err.code === 'DB_UNAVAILABLE' && err.httpStatus === 503,
+  );
 
   // 7. SetupService getDbStatus client.query throw catch branch (L117)
   const mockPoolDbStatusCrash = {
@@ -1391,13 +1393,15 @@ console.log('--- Testing PlatformSettingsController & SettingsService Edge Branc
   assert.equal(activePendingRes.active, false);
   assert.equal(activePendingRes.pending.requestId, 'req_pending_1');
 
-  // 12. SetupService isCompleted error handling (L62)
+  // 12. SetupService isCompleted error handling (503 DB_UNAVAILABLE)
   const dbSetupThrow = createMockDb({
     select: () => { throw new Error('DB_DOWN'); },
   });
   const setupSvcThrow = new SetupService(dbSetupThrow, null, mockAuditSinkCtrl, null, null);
-  const isCompletedFalse = await setupSvcThrow.isCompleted();
-  assert.equal(isCompletedFalse, false);
+  await assert.rejects(
+    () => setupSvcThrow.isCompleted(),
+    (err) => err.code === 'DB_UNAVAILABLE' && err.httpStatus === 503,
+  );
 
   // 13. SetupService getDbStatus query error handling (L117)
   const poolSetupErr = {
@@ -1512,10 +1516,12 @@ console.log('--- Testing PlatformSettingsController & SettingsService Edge Branc
       execute: async () => { throw new Error('EXEC_DOWN'); },
     });
     const setupSvcThrowIsCompleted = new SetupService(dbSetupThrowIsComp, new ComplianceService(dbSetupThrowIsComp));
-    const completedRes = await setupSvcThrowIsCompleted.isCompleted();
-    assert.equal(completedRes, false);
+    await assert.rejects(
+      () => setupSvcThrowIsCompleted.isCompleted(),
+      (err) => err.code === 'DB_UNAVAILABLE' && err.httpStatus === 503,
+    );
 
-    const statusRes2 = await setupSvcThrowIsCompleted.getDbStatus();
+    const statusRes2 = await new SetupService(null, new ComplianceService(dbSetupThrowIsComp)).getDbStatus();
     assert.equal(statusRes2.ok, true);
     assert.equal(statusRes2.connected, false);
 
@@ -2285,20 +2291,28 @@ console.log('--- Testing PlatformSettingsController & SettingsService Edge Branc
     });
     assert.ok(updPlatRes);
 
-    // 6. SetupService: isCompleted() throwing (L63), getDbStatus with connected false (L101)
+    // 6. SetupService: isCompleted() DB error propagates 503, getDbStatus with connected false
     const dbSetupThrow = {
       select: () => { throw new Error('DB_DOWN'); },
       execute: async (sql) => {
         const s = typeof sql === 'string' ? sql : sql?.text || '';
-        if (s.includes('SELECT 1 as alive')) return { rows: [] }; // L101 false
+        if (s.includes('SELECT 1 as alive')) return { rows: [] };
         return { rows: [] };
       },
       transaction: async (cb) => cb(dbSetupThrow),
     };
     const setupThrow = new SetupService(dbSetupThrow, complianceSvc);
-    const isComp = await setupThrow.isCompleted(); // L63
-    assert.equal(isComp, false);
-    const statusDisconnected = await setupThrow.getDbStatus();
+    await assert.rejects(
+      () => setupThrow.isCompleted(),
+      (err) => err.code === 'DB_UNAVAILABLE' && err.httpStatus === 503,
+    );
+    const dbSetupEmptyTable = {
+      select: () => {
+        throw new Error('relation "admin_tenants" does not exist');
+      },
+      execute: async () => ({ rows: [] }),
+    };
+    const statusDisconnected = await new SetupService(dbSetupEmptyTable, complianceSvc).getDbStatus();
     assert.equal(statusDisconnected.connected, false);
 
     // 7. SetupService.run with complianceSettings & tValue === value (L331, L363)

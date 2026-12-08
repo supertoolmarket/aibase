@@ -44,6 +44,10 @@ export const DEFAULT_ERROR_CODE_HTTP_STATUS: Record<string, number> = {
   BAD_REQUEST: 400,
   INVALID_INPUT: 400,
   STORAGE_NOT_CONFIGURED: 400,
+
+  // 503 Service Unavailable
+  SERVICE_UNAVAILABLE: 503,
+  DB_UNAVAILABLE: 503,
 };
 
 export interface BusinessExceptionOptions {

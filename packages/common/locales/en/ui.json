@@ -26,6 +26,15 @@
     "unknown": "Unknown error",
     "appCrashed": "Application crashed"
   },
+  "serviceUnavailable": {
+    "title": "Error establishing a server or database connection",
+    "description": "The system is already configured, but access is paused because the network or database service is currently unreachable. Your configuration and data remain intact—restore connectivity and retry.",
+    "dbCodeLabel": "Error code",
+    "hintNetwork": "Check local/container network connectivity, VPN, or firewall rules",
+    "hintDatabase": "Verify that the PostgreSQL database service is running and reachable",
+    "retry": "Retry Connection",
+    "retrying": "Reconnecting..."
+  },
   "nav": {
     "expand": "Expand sidebar",
     "collapse": "Collapse sidebar"

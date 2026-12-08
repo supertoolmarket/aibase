@@ -26,8 +26,17 @@ function parseEnvContent(content) {
 }
 
 export function loadAppEnv(appRoot, shellEnv = process.env) {
-  const lockedKeys = new Set(Object.keys(shellEnv));
+  const lockedKeys = new Set(
+    Object.keys(shellEnv).filter((k) => shellEnv[k] !== undefined && String(shellEnv[k]).trim() !== ''),
+  );
   const files = [path.join(appRoot, '.env'), path.join(appRoot, '.env.local')];
+  const explicitEnvPath = shellEnv.ADMIN_ENV_FILE_PATH || process.env.ADMIN_ENV_FILE_PATH;
+  if (explicitEnvPath) {
+    const resolvedExplicit = path.resolve(explicitEnvPath);
+    if (!files.some((filePath) => path.resolve(filePath) === resolvedExplicit)) {
+      files.push(resolvedExplicit);
+    }
+  }
   for (const filePath of files) {
     if (!fs.existsSync(filePath)) continue;
     const parsed = parseEnvContent(fs.readFileSync(filePath, 'utf8'));

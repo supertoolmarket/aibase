@@ -71,7 +71,7 @@ function makeMockDb({ setupCompleted = false, selectQueue = [] } = {}) {
 }
 
 describe('M4-06 首次安装向导 (SetupService) 与防重入锁死', () => {
-  it('isCompleted() 空库/异常时安全返回 false，已初始化时返回 true', async () => {
+  it('isCompleted() 空库(42P01)安全返回 false，断网/数据库连接异常抛 503 DB_UNAVAILABLE，已初始化时返回 true', async () => {
     const emptyDb = {
       select: () => ({
         from: () => ({
@@ -85,6 +85,25 @@ describe('M4-06 首次安装向导 (SetupService) 与防重入锁死', () => {
     };
     const svcEmpty = new SetupService(emptyDb, new ComplianceService());
     assert.equal(await svcEmpty.isCompleted(), false);
+
+    const outageDb = {
+      select: () => ({
+        from: () => ({
+          where: () => ({
+            limit: async () => {
+              const err = new Error('connect ECONNREFUSED 127.0.0.1:5432');
+              err.code = 'ECONNREFUSED';
+              throw err;
+            },
+          }),
+        }),
+      }),
+    };
+    const svcOutage = new SetupService(outageDb, new ComplianceService());
+    await assert.rejects(
+      () => svcOutage.isCompleted(),
+      (err) => err.code === 'DB_UNAVAILABLE' && err.httpStatus === 503,
+    );
 
     const doneDb = makeMockDb({ setupCompleted: true });
     const svcDone = new SetupService(doneDb, new ComplianceService());

@@ -151,6 +151,14 @@ describe('BpmnSampleSeederService', () => {
       published[1].forms.map((f) => `${f.type}:${f.code}`),
       ['custom:leave_apply_demo', 'default:leave_manager_demo', 'custom:leave_hr_demo'],
     );
+    const managerForm = published[1].forms[1];
+    assert.equal(managerForm.permissions?.Task_LeaveManager?.leaveDays, 'required');
+    assert.equal(managerForm.permissions?.Task_LeaveManager?.managerRemark, 'editable');
+    assert.equal(managerForm.permissions?.Task_LeaveManager?.reason, 'readonly');
+    const hrForm = published[1].forms[2];
+    assert.equal(hrForm.permissions?.Task_HrCalculate?.yearUsedDays, 'required');
+    assert.equal(hrForm.permissions?.Task_HrCalculate?.yearTotalDays, 'required');
+    assert.equal(hrForm.permissions?.Task_HrCalculate?.hrRemark, 'editable');
     assert.deepEqual(firstRun.seededItems, [
       'demo:expense_reimbursement_approval',
       'demo:leave_multi_form_demo',
