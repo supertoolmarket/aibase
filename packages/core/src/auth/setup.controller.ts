@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Post } from '@nestjs/common';
 import { Public } from './public.decorator.js';
 import { SetupService } from './setup.service.js';
-import { DbConfigDto, SetupDto } from './dto/setup.dto.js';
+import { DbConfigDto, QuickSetupDto, SetupDto } from './dto/setup.dto.js';
 
 @Controller('setup')
 export class SetupController {
@@ -35,5 +35,11 @@ export class SetupController {
   @Post()
   async run(@Body() body: SetupDto) {
     return this.setup.run(body);
+  }
+
+  @Public()
+  @Post('quick')
+  async runQuick(@Body() body: QuickSetupDto) {
+    return this.setup.runQuick(body);
   }
 }

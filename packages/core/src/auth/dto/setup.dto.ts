@@ -143,3 +143,17 @@ export class SetupDto {
   @IsBoolean()
   loadSampleData?: boolean;
 }
+
+export class QuickSetupDto {
+  @IsIn(['singleTenant', 'multiTenant'], { message: '部署模式仅支持 singleTenant / multiTenant' })
+  mode!: 'singleTenant' | 'multiTenant';
+
+  @IsString()
+  @MinLength(8, { message: '体验初始密码至少 8 位' })
+  @Matches(/^(?=.*[A-Za-z])(?=.*\d).+$/, { message: '体验初始密码需同时包含字母和数字' })
+  password!: string;
+
+  @IsOptional()
+  @IsIn(['basic', 'standard', 'strict'])
+  complianceTier?: 'basic' | 'standard' | 'strict';
+}

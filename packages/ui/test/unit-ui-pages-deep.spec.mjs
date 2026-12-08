@@ -247,6 +247,40 @@ async function runTests() {
     if (url === '/setup' && method === 'POST') {
       return { data: { code: 0, data: { success: true } }, status: 200, statusText: 'OK', headers: {}, config };
     }
+    if (url === '/setup/quick' && method === 'POST') {
+      return {
+        data: {
+          code: 0,
+          data: {
+            ok: true,
+            mode: data?.mode || 'singleTenant',
+            sampleDataLoaded: true,
+            credentials: [
+              {
+                tenantSlug: 'default',
+                tenantName: '我的企业',
+                roleCode: 'admin',
+                roleLabel: '租户管理员 / 部门主管',
+                displayName: '李肖',
+                username: 'lixiao',
+                phone: '13800000001',
+                email: 'lixiao@demo.local',
+                department: '研发部',
+              },
+            ],
+            seededPluginItems: [
+              'default:expense_reimbursement_approval',
+              'default:leave_multi_form_demo',
+            ],
+            seederWarnings: [],
+          },
+        },
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      };
+    }
     if (url === '/setup/complete') {
       return { data: { code: 0, data: { success: true } }, status: 200, statusText: 'OK', headers: {}, config };
     }
@@ -1250,7 +1284,9 @@ async function runTests() {
       'Missing superuser password must prompt validation error',
     );
   }
-  const dbPassInput = Array.from(setupRender.container.querySelectorAll('input[type="password"]'))[0];
+  const dbPassInput =
+    setupRender.container.querySelector('[data-testid="setup-db-password"]') ||
+    Array.from(setupRender.container.querySelectorAll('input[type="password"]'))[0];
   if (dbPassInput) {
     await act(async () => {
       setInputValue(dbPassInput, 'TestPgSecret!99');
@@ -1351,6 +1387,65 @@ async function runTests() {
   }
 
   setupRender.unmount();
+  await i18n?.changeLanguage?.('zh');
+
+  // SetupPage: Quick Experience flow
+  let quickDoneCalled = false;
+  const quickRender = renderToContainer(
+    React.createElement(SetupPage, {
+      onCompleted: () => {
+        quickDoneCalled = true;
+      },
+    }),
+  );
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 50));
+  });
+  const enterQuickBtn = quickRender.container.querySelector('[data-testid="setup-quick-mode-btn"]');
+  assert.ok(enterQuickBtn, 'SetupPage Step 1 must display Quick Experience button when tables are ready');
+  await act(async () => {
+    enterQuickBtn.click();
+  });
+  const quickDbToggle = quickRender.container.querySelector('[data-testid="setup-quick-db-toggle"]');
+  assert.ok(quickDbToggle, 'Quick Experience screen must provide inline DB config toggle');
+  await act(async () => {
+    quickDbToggle.click();
+  });
+  const quickPwdInput = quickRender.container.querySelector('[data-testid="setup-quick-password"]');
+  const quickFinishBtn = quickRender.container.querySelector('[data-testid="setup-quick-finish-btn"]');
+  assert.ok(quickPwdInput && quickFinishBtn, 'Quick Experience screen must show password input and finish button');
+
+  // Empty password triggers policy validation alert
+  await act(async () => {
+    quickFinishBtn.click();
+  });
+  assert.ok(quickRender.container.querySelector('[data-testid="setup-error-alert"]'));
+
+  await act(async () => {
+    setInputValue(quickPwdInput, 'Demo@12345');
+  });
+  await act(async () => {
+    quickFinishBtn.click();
+    await new Promise((r) => setTimeout(r, 50));
+  });
+  const doneCard = quickRender.container.querySelector('[data-testid="setup-quick-done-card"]');
+  assert.ok(doneCard, 'Quick setup success must render credentials summary card');
+  assert.ok(doneCard.textContent?.includes('lixiao'));
+  assert.ok(doneCard.textContent?.includes('企业差旅及费用报销审批'));
+  const copyAllBtn = quickRender.container.querySelector('[data-testid="setup-quick-copy-all-btn"]');
+  const downloadBtn = quickRender.container.querySelector('[data-testid="setup-quick-download-btn"]');
+  assert.ok(copyAllBtn && downloadBtn, 'Quick setup summary card must provide copy-all and download buttons');
+  await act(async () => {
+    copyAllBtn.click();
+    downloadBtn.click();
+  });
+  const goLoginBtn = quickRender.container.querySelector('[data-testid="setup-quick-login-btn"]');
+  assert.ok(goLoginBtn);
+  await act(async () => {
+    goLoginBtn.click();
+  });
+  assert.equal(quickDoneCalled, true);
+  quickRender.unmount();
 
   console.log('  ✓ RegisterPage & SetupPage tests passed');
 

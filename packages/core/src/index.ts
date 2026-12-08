@@ -66,6 +66,7 @@ export * from './auth/data-scope.service.js';
 export * from './auth/setup.service.js';
 export * from './auth/setup.controller.js';
 export * from './auth/dto/setup.dto.js';
+export * from './auth/unified-seed.js';
 export * from './auth/dto/session.dto.js';
 export * from './auth/current-user.decorator.js';
 export * from './auth/dto/auth.dto.js';

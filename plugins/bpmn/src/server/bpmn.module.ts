@@ -22,6 +22,7 @@ import { AssignmentProviderService } from './assignment-provider.service.js';
 import { AdminCcResolverService } from './admin-cc-resolver.service.js';
 import { ApprovalNotifierService } from './approval-notifier.service.js';
 import { EngineEventBridgeService } from './engine-event-bridge.service.js';
+import { BpmnSampleSeederService } from './bpmn-sample-seeder.service.js';
 import { BadgesController } from './badges.controller.js';
 import { FormAttachmentService } from './form-attachment.service.js';
 import { BpmnAuthGuard } from './guards/bpmn-auth.guard.js';
@@ -578,6 +579,7 @@ function createEngineAsyncOptions(configModule: DynamicModule) {
     FormAttachmentService,
     ApprovalNotifierService,
     EngineEventBridgeService,
+    BpmnSampleSeederService,
     {
       provide: APP_INTERCEPTOR,
       useClass: EngineTenantContextInterceptor,
@@ -588,6 +590,7 @@ function createEngineAsyncOptions(configModule: DynamicModule) {
     FormAttachmentService,
     ApprovalNotifierService,
     EngineEventBridgeService,
+    BpmnSampleSeederService,
   ],
 })
 export class AdminBpmnModule implements OnModuleInit, OnModuleDestroy {
@@ -816,6 +819,7 @@ export class AdminBpmnModule implements OnModuleInit, OnModuleDestroy {
         FormAttachmentService,
         ApprovalNotifierService,
         EngineEventBridgeService,
+        BpmnSampleSeederService,
         {
           provide: APP_INTERCEPTOR,
           useClass: EngineTenantContextInterceptor,
@@ -826,6 +830,7 @@ export class AdminBpmnModule implements OnModuleInit, OnModuleDestroy {
         FormAttachmentService,
         ApprovalNotifierService,
         EngineEventBridgeService,
+        BpmnSampleSeederService,
       ],
     };
   }

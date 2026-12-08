@@ -267,4 +267,137 @@ describe('M4-06 首次安装向导 (SetupService) 与防重入锁死', () => {
       else delete process.env.ADMIN_ENV_FILE_PATH;
     }
   });
+
+  it('runQuick() 应校验防重入、密码复杂度与模式，并按单/多租户统一样例分发 SPI', async () => {
+    const { KernelSpiRegistry } = await import('../dist/auth/kernel-spi.registry.js');
+
+    // 1. Setup already completed -> 403
+    const svcDone = new SetupService(makeMockDb({ setupCompleted: true }), new ComplianceService());
+    await assert.rejects(
+      () => svcDone.runQuick({ mode: 'singleTenant', password: 'Password123' }),
+      (err) => err.code === 'FORBIDDEN' && err.httpStatus === 403,
+    );
+
+    // 2. Weak password -> 400
+    const svcWeak = new SetupService(makeMockDb({ selectQueue: [[]] }), new ComplianceService());
+    await assert.rejects(
+      () => svcWeak.runQuick({ mode: 'singleTenant', password: 'weak' }),
+      (err) => err.code === 'BAD_REQUEST' && err.httpStatus === 400,
+    );
+
+    const makeSeedTestDb = () => {
+      const updates = [];
+      const inserts = [];
+      let createdPlatform = null;
+      const makeChain = () => {
+        const obj = {
+          where: () => obj,
+          limit: async (n) => (n === 5 && createdPlatform ? [createdPlatform] : []),
+          then: (resolve, reject) => Promise.resolve([]).then(resolve, reject),
+        };
+        return obj;
+      };
+      const db = {
+        updates,
+        inserts,
+        select: () => ({
+          from: () => makeChain(),
+        }),
+        insert: () => ({
+          values: (vals) => {
+            inserts.push(vals);
+            if (vals?.slug === 'platform') {
+              createdPlatform = { id: vals?.id || 'tnt_sys', slug: 'platform', name: '平台', settings: {} };
+            }
+            return {
+              returning: async () => [{ id: vals?.id || 'id_1', slug: vals?.slug || 'default', name: vals?.name || 'org' }],
+              onConflictDoNothing: async () => {},
+              then: (resolve, reject) => Promise.resolve(undefined).then(resolve, reject),
+            };
+          },
+        }),
+        update: () => ({
+          set: (vals) => {
+            updates.push(vals);
+            return { where: async () => {} };
+          },
+        }),
+        execute: async () => ({ rows: [{ dept_tbl: null, md_tbl: null }] }),
+        transaction: async (fn) => fn(db),
+      };
+      return db;
+    };
+
+    // 3. singleTenant quick setup dispatches SPI & returns 3 personas (lixiao/xiaowang/zhaomin)
+    const spiSingle = new KernelSpiRegistry();
+    const capturedSingle = [];
+    spiSingle.registerSampleSeeder({
+      key: 'test-single-seeder',
+      seedSampleData: async (ctx) => {
+        capturedSingle.push(ctx);
+        return { seededItems: ['default:expense_reimbursement_approval'] };
+      },
+    });
+    const dbSingle = makeSeedTestDb();
+    const svcSingle = new SetupService(
+      dbSingle,
+      { setPlatformConfig: async () => {}, setTenantConfig: async () => {} },
+      undefined,
+      undefined,
+      spiSingle,
+    );
+    const resSingle = await svcSingle.runQuick({ mode: 'singleTenant', password: 'Password123' });
+    assert.equal(resSingle.ok, true);
+    assert.equal(resSingle.mode, 'singleTenant');
+    assert.equal(resSingle.tenants.length, 1);
+    assert.equal(resSingle.tenants[0].slug, 'default');
+    assert.equal(resSingle.tenants[0].isPrimaryDemo, true);
+    assert.deepEqual(
+      resSingle.credentials.map((c) => c.username),
+      ['lixiao', 'xiaowang', 'zhaomin'],
+    );
+    assert.deepEqual(resSingle.seededPluginItems, ['default:expense_reimbursement_approval']);
+    assert.equal(capturedSingle.length, 1);
+    assert.equal(typeof capturedSingle[0].grantRolePermissions, 'function');
+    const singleSettingsWrite = dbSingle.updates.find((u) => u.settings?.setupCompleted === true);
+    assert.ok(singleSettingsWrite);
+    assert.equal(singleSettingsWrite.settings.deploymentMode, 'singleTenant');
+
+    // 4. multiTenant quick setup creates platform + demo + acme
+    const spiMulti = new KernelSpiRegistry();
+    const capturedMulti = [];
+    spiMulti.registerSampleSeeder({
+      key: 'test-multi-seeder',
+      seedSampleData: async (ctx) => {
+        capturedMulti.push(ctx);
+        return { seededItems: ['demo:leave_multi_form_demo'] };
+      },
+    });
+    const dbMulti = makeSeedTestDb();
+    const svcMulti = new SetupService(
+      dbMulti,
+      { setPlatformConfig: async () => {}, setTenantConfig: async () => {} },
+      undefined,
+      undefined,
+      spiMulti,
+    );
+    const resMulti = await svcMulti.runQuick({ mode: 'multiTenant', password: 'Password123' });
+    assert.equal(resMulti.ok, true);
+    assert.equal(resMulti.mode, 'multiTenant');
+    assert.deepEqual(
+      resMulti.tenants.map((t) => ({ slug: t.slug, primary: t.isPrimaryDemo })),
+      [
+        { slug: 'demo', primary: true },
+        { slug: 'acme', primary: false },
+      ],
+    );
+    assert.deepEqual(
+      resMulti.credentials.map((c) => `${c.tenantSlug}:${c.username}`),
+      ['platform:admin', 'demo:lixiao', 'demo:xiaowang', 'demo:zhaomin', 'acme:zhanghua'],
+    );
+    assert.equal(capturedMulti.length, 1);
+    const multiSettingsWrite = dbMulti.updates.find((u) => u.settings?.setupCompleted === true);
+    assert.ok(multiSettingsWrite);
+    assert.equal(multiSettingsWrite.settings.deploymentMode, 'multiTenant');
+  });
 });

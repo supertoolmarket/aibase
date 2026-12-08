@@ -75,152 +75,50 @@ export function AuthPortalShell({
   return (
     <div
       data-testid={dataTestId}
-      className="min-h-screen w-full flex flex-col bg-[#eceef2] text-zinc-950 dark:bg-[#030406] dark:text-zinc-50 relative overflow-hidden selection:bg-zinc-900 selection:text-white dark:selection:bg-white dark:selection:text-zinc-950 transition-colors duration-300"
+      className="min-h-screen w-full flex flex-col bg-[#f4f5f8] text-zinc-950 dark:bg-[#050608] dark:text-zinc-50 relative overflow-hidden selection:bg-zinc-900 selection:text-white dark:selection:bg-white dark:selection:text-zinc-950 transition-colors duration-300"
     >
-      {/* ── TRON 创：战纪风格全屏黑白光影背景（Light Studio 钛银高定光场 / Dark Mainframe 曜石主机） ── */}
+      {/* Scale-invariant studio backdrop that stays balanced across laptop and ultrawide viewports */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
-        <style>{`
-          @keyframes tronTraceDash {
-            0% { stroke-dashoffset: 1200; }
-            100% { stroke-dashoffset: -1200; }
-          }
-          @keyframes tronHorizonPulse {
-            0%, 100% { opacity: 0.55; transform: scaleX(0.92); }
-            50% { opacity: 1; transform: scaleX(1.04); }
-          }
-          .tron-pulse-fast {
-            stroke-dasharray: 140 1060;
-            animation: tronTraceDash 7.5s linear infinite;
-          }
-          .tron-pulse-slow {
-            stroke-dasharray: 220 980;
-            animation: tronTraceDash 12s linear infinite;
-            animation-delay: -4s;
-          }
-          .tron-horizon-glow {
-            animation: tronHorizonPulse 6s ease-in-out infinite;
-          }
-          @media (prefers-reduced-motion: reduce) {
-            .tron-pulse-fast, .tron-pulse-slow, .tron-horizon-glow {
-              animation: none;
-            }
-          }
-        `}</style>
-
-        {/* 1. 环境体积光晕：明亮为铂银雕塑感摄影棚光斑（衬托纯白卡片），暗黑为地平线曜石辉光 */}
+        {/* Soft studio radial wash in light and obsidian glow in dark mode */}
         <div
           className="absolute inset-0 dark:hidden"
           style={{
             background:
-              'radial-gradient(circle at 26% 38%, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0.35) 34%, rgba(236,238,242,0) 64%), radial-gradient(ellipse 80% 50% at 75% 20%, rgba(255,255,255,0.85) 0%, rgba(226,230,236,0.9) 70%, #dfe3ea 100%)',
+              'radial-gradient(circle at 28% 42%, rgba(255,255,255,0.96) 0%, rgba(255,255,255,0.45) 36%, rgba(244,245,248,0) 68%), radial-gradient(ellipse 85% 60% at 72% 35%, rgba(255,255,255,0.85) 0%, rgba(235,238,243,0.92) 70%, #eaedf2 100%)',
           }}
         />
         <div
           className="hidden dark:block absolute inset-0"
           style={{
             background:
-              'radial-gradient(ellipse 75% 46% at 50% 45%, rgba(255,255,255,0.12) 0%, rgba(228,228,231,0.03) 42%, rgba(3,4,6,0) 72%)',
+              'radial-gradient(ellipse 68% 48% at 50% 44%, rgba(255,255,255,0.09) 0%, rgba(228,228,231,0.025) 45%, rgba(5,6,8,0) 76%)',
           }}
         />
 
-        {/* 2. 极简 TRON 透视网格地板（下移至 38vh，地平线避开左侧文字阅读区） */}
+        {/* Fine architectural dot matrix fading cleanly toward viewport edges (no stretched perspective lines) */}
         <div
-          className="absolute inset-x-0 bottom-0 h-[38vh]"
+          className="absolute inset-0 dark:hidden"
           style={{
-            perspective: '680px',
-            maskImage: 'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.92) 28%, rgba(0,0,0,0.08) 100%)',
+            backgroundImage: 'radial-gradient(rgba(9,9,11,0.11) 1px, transparent 1px)',
+            backgroundSize: '28px 28px',
+            maskImage: 'radial-gradient(ellipse 70% 62% at 50% 48%, rgba(0,0,0,0.85) 15%, transparent 78%)',
             WebkitMaskImage:
-              'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.92) 28%, rgba(0,0,0,0.08) 100%)',
+              'radial-gradient(ellipse 70% 62% at 50% 48%, rgba(0,0,0,0.85) 15%, transparent 78%)',
           }}
-        >
-          <div
-            className="w-[180%] -ml-[40%] h-[220%] origin-top border-t border-zinc-900/15 dark:hidden"
-            style={{
-              transform: 'rotateX(70deg)',
-              backgroundImage:
-                'linear-gradient(to right, rgba(9,9,11,0.085) 1px, transparent 1px), linear-gradient(to bottom, rgba(9,9,11,0.085) 1px, transparent 1px)',
-              backgroundSize: '60px 60px',
-            }}
-          />
-          <div
-            className="hidden dark:block w-[180%] -ml-[40%] h-[220%] origin-top border-t border-white/45"
-            style={{
-              transform: 'rotateX(70deg)',
-              backgroundImage:
-                'linear-gradient(to right, rgba(255,255,255,0.16) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.16) 1px, transparent 1px)',
-              backgroundSize: '60px 60px',
-              boxShadow: 'inset 0 24px 60px -12px rgba(255,255,255,0.2)',
-            }}
-          />
-        </div>
-
-        {/* 3. 极简光轨：顶部天际线导轨 + 地平线导轨 */}
-        <svg
-          className="absolute inset-0 h-full w-full"
-          viewBox="0 0 1440 900"
-          preserveAspectRatio="xMidYMid slice"
-          fill="none"
-        >
-          <defs>
-            <filter id="tronGlowDark" x="-30%" y="-30%" width="160%" height="160%">
-              <feGaussianBlur stdDeviation="3.5" result="blur1" />
-              <feGaussianBlur stdDeviation="9" result="blur2" />
-              <feMerge>
-                <feMergeNode in="blur2" />
-                <feMergeNode in="blur1" />
-                <feMergeNode in="SourceGraphic" />
-              </feMerge>
-            </filter>
-          </defs>
-
-          <g className="stroke-zinc-900/[0.08] dark:stroke-white/[0.12]" strokeWidth="1">
-            <path d="M -40 135 L 360 135 L 405 180 L 920 180 L 965 135 L 1480 135" />
-            <path d="M -40 558 L 1480 558" />
-          </g>
-
-          <g className="dark:hidden">
-            <path
-              d="M -40 135 L 360 135 L 405 180 L 920 180 L 965 135 L 1480 135"
-              stroke="#09090b"
-              strokeOpacity="0.45"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              className="tron-pulse-slow"
-            />
-            <path
-              d="M -40 558 L 1480 558"
-              stroke="#09090b"
-              strokeOpacity="0.28"
-              strokeWidth="1.4"
-              strokeLinecap="round"
-              className="tron-pulse-fast"
-            />
-          </g>
-
-          <g className="hidden dark:block" filter="url(#tronGlowDark)">
-            <path
-              d="M -40 135 L 360 135 L 405 180 L 920 180 L 965 135 L 1480 135"
-              stroke="#ffffff"
-              strokeWidth="2"
-              strokeLinecap="round"
-              className="tron-pulse-slow"
-            />
-            <path
-              d="M -40 558 L 1480 558"
-              stroke="#ffffff"
-              strokeOpacity="0.75"
-              strokeWidth="2"
-              strokeLinecap="round"
-              className="tron-pulse-fast"
-            />
-          </g>
-        </svg>
-
-        {/* 4. 地平线细锐分界线 */}
-        <div className="tron-horizon-glow absolute inset-x-0 top-[62%] h-px bg-gradient-to-r from-transparent via-white dark:via-white/80 to-transparent shadow-[0_0_12px_rgba(255,255,255,0.9)] dark:shadow-[0_0_18px_1px_rgba(255,255,255,0.6)]" />
+        />
+        <div
+          className="hidden dark:block absolute inset-0"
+          style={{
+            backgroundImage: 'radial-gradient(rgba(255,255,255,0.13) 1px, transparent 1px)',
+            backgroundSize: '28px 28px',
+            maskImage: 'radial-gradient(ellipse 70% 62% at 50% 48%, rgba(0,0,0,0.85) 15%, transparent 78%)',
+            WebkitMaskImage:
+              'radial-gradient(ellipse 70% 62% at 50% 48%, rgba(0,0,0,0.85) 15%, transparent 78%)',
+          }}
+        />
       </div>
 
-      {/* ── 统一通栏顶栏（左品牌 Lockup + 右主题/语言切换） ── */}
+      {/* Unified top header (brand lockup + theme/language controls) */}
       <header className="relative z-10 w-full max-w-6xl mx-auto px-6 sm:px-10 pt-6 pb-2 flex items-center justify-between gap-4">
         <div className="flex items-center gap-3 select-none">
           {platformBranding?.logo ? (
@@ -318,18 +216,9 @@ export function AuthPortalShell({
             </div>
           </section>
 
-          {/* 右侧：极简悬浮高定认证卡片 */}
+          {/* Right: elevated auth card */}
           <section className="lg:col-span-6 xl:col-span-5 flex justify-center lg:justify-end">
-            <div className="relative w-full max-w-[390px] rounded-2xl border border-zinc-900/[0.08] dark:border-white/18 bg-white dark:bg-zinc-950/75 backdrop-blur-xl p-7 sm:p-8 shadow-[0_32px_80px_-20px_rgba(9,9,11,0.16),0_4px_14px_-2px_rgba(9,9,11,0.06),inset_0_1px_0_rgba(255,255,255,1)] dark:shadow-[0_0_70px_-18px_rgba(255,255,255,0.16),inset_0_1px_0_rgba(255,255,255,0.2)]">
-              <div
-                aria-hidden="true"
-                className="dark:hidden pointer-events-none absolute top-0 left-8 h-[2px] w-12 bg-zinc-950 rounded-b-full"
-              />
-              <div
-                aria-hidden="true"
-                className="hidden dark:block pointer-events-none absolute inset-x-10 -top-px h-[1.5px] bg-gradient-to-r from-transparent via-white/90 to-transparent shadow-[0_0_12px_rgba(255,255,255,0.85)]"
-              />
-
+            <div className="relative w-full max-w-[400px] rounded-2xl border border-zinc-900/[0.08] dark:border-white/15 bg-white/95 dark:bg-zinc-950/80 backdrop-blur-xl p-7 sm:p-8 shadow-[0_24px_64px_-16px_rgba(9,9,11,0.12),0_4px_14px_-2px_rgba(9,9,11,0.05),inset_0_1px_0_rgba(255,255,255,1)] dark:shadow-[0_24px_70px_-16px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.12)]">
               <div className="space-y-2 mb-6">
                 <div className="flex items-center justify-between">
                   <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-zinc-950 dark:text-white">

@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import { of, firstValueFrom } from 'rxjs';
 import { SystemController, TransformInterceptor, bootstrap, validateCorsOrigin, createCorsOriginValidator, checkAndRunMainCli } from '../main.ts';
-import { runSeed, checkAndRunSeedCli } from '../seed.ts';
+import { runSeed, parseSeedCliArgs, checkAndRunSeedCli } from '../seed.ts';
 import pg from 'pg';
 
 console.log('=== [SUITE APP-MAIN-SEED] Testing main.ts and seed.ts ===');
@@ -107,261 +107,100 @@ try {
 }
 console.log('✓ main.ts bootstrap 与 CLI 分支测试通过');
 
-const testPool = new pg.Pool({
-  host: 'localhost',
-  port: 5432,
-  user: 'superme',
-  password: 'superme',
-  database: 'admin2_dev',
-});
+const parsedMulti = parseSeedCliArgs(['--mode=multi', '--password=TestSeed!1']);
+assert.equal(parsedMulti.mode, 'multiTenant');
+assert.equal(parsedMulti.password, 'TestSeed!1');
 
-try {
-  await runSeed(testPool);
-  await runSeed();
-  console.log('✓ seed.ts 实库双跑测试通过');
+const parsedSingle = parseSeedCliArgs(['--mode=single', '--password=TestSeed!2', '--tier=strict']);
+assert.equal(parsedSingle.mode, 'singleTenant');
+assert.equal(parsedSingle.password, 'TestSeed!2');
+assert.equal(parsedSingle.complianceTier, 'strict');
 
-  const mockInsertRet = [{
-    id: 'mock_gen_id',
-    name: 'mock_name',
-    accountId: 'mock_acc_id',
-    username: 'mock_user',
-    status: 'active',
-  }];
-  const mockEmptyDb = {
-    select: () => ({
-      from: () => ({
-        where: () => ({
-          limit: async () => [],
-        }),
-      }),
-    }),
-    insert: () => ({
-      values: () => ({
-        returning: async () => mockInsertRet,
-        then: (resolve) => Promise.resolve(mockInsertRet).then(resolve),
-      }),
-    }),
-    update: () => ({
-      set: () => ({
-        where: async () => {},
-      }),
-    }),
+const makeSeedMockDb = () => {
+  const inserts = [];
+  const updates = [];
+  const thenable = (fn) => {
+    const obj = {
+      where: () => obj,
+      limit: () => Promise.resolve(fn()),
+      then: (resolve, reject) => Promise.resolve(fn()).then(resolve, reject),
+    };
+    return obj;
   };
-  await runSeed(testPool, mockEmptyDb);
-  console.log('✓ seed.ts 纯净冷库全插入分支打通');
-
-  let adminOccupiedErr = null;
-  try {
-    let sc = 0;
-    const mockDbAdmin = {
-      select: () => ({
-        from: () => ({
-          where: () => ({
-            limit: async () => {
-              sc++;
-              if (sc === 1) return [{ id: 't_demo', name: 'demo' }];
-              if (sc === 2) return [{ id: 'ident_super', accountId: 'super_acc' }];
-              if (sc === 3) return [{ id: 'ident_admin', accountId: 'conflict_acc' }];
-              return [];
-            },
-          }),
-        }),
-      }),
-      insert: () => ({ values: () => ({ returning: async () => [{ id: 'mock_row' }] }) }),
-      update: () => ({ set: () => ({ where: async () => {} }) }),
-    };
-    await runSeed(testPool, mockDbAdmin);
-  } catch (err) {
-    adminOccupiedErr = err;
-  }
-  assert.ok(adminOccupiedErr?.message?.includes('已被其他账号绑定'));
-
-  let roleNotSystemErr = null;
-  try {
-    let sc = 0;
-    const mockDbRole = {
-      select: () => ({
-        from: () => ({
-          where: () => ({
-            limit: async () => {
-              sc++;
-              if (sc === 1) return [{ id: 't_demo', name: 'demo' }];
-              if (sc === 2) return [{ id: 'ident_super', accountId: 'super_acc' }];
-              if (sc === 3) return [{ id: 'ident_admin', accountId: 'super_acc' }];
-              if (sc === 4) return [{ id: 'ident_mgr', accountId: 'mgr_acc' }];
-              if (sc === 5) return [{ id: 'ident_lixiao', accountId: 'mgr_acc' }];
-              if (sc === 6) return [{ id: 'mem_mgr', tenantId: 't_demo', accountId: 'mgr_acc', username: 'lixiao' }];
-              if (sc === 7) return [{ id: 'r_admin', tenantId: 't_demo', code: 'admin', isSystem: false }];
-              return [];
-            },
-          }),
-        }),
-      }),
-      insert: () => ({ values: () => ({ returning: async () => [{ id: 'mock_row' }] }) }),
-      update: () => ({ set: () => ({ where: async () => {} }) }),
-    };
-    await runSeed(testPool, mockDbRole);
-  } catch (err) {
-    roleNotSystemErr = err;
-  }
-  assert.ok(roleNotSystemErr?.message?.includes('存在同名非系统内置角色'));
-
-  let mgrOccupiedErr = null;
-  try {
-    let sc = 0;
-    const mockDbMgr = {
-      select: () => ({
-        from: () => ({
-          where: () => ({
-            limit: async () => {
-              sc++;
-              if (sc === 1) return [{ id: 't_demo', name: 'demo' }];
-              if (sc === 2) return [{ id: 'ident_super', accountId: 'super_acc' }];
-              if (sc === 3) return [{ id: 'ident_admin', accountId: 'super_acc' }];
-              if (sc === 4) return [{ id: 'ident_mgr', accountId: 'mgr_acc' }];
-              if (sc === 5) return [{ id: 'ident_lixiao', accountId: 'conflict_acc' }];
-              return [];
-            },
-          }),
-        }),
-      }),
-      insert: () => ({ values: () => ({ returning: async () => [{ id: 'mock_row' }] }) }),
-      update: () => ({ set: () => ({ where: async () => {} }) }),
-    };
-    await runSeed(testPool, mockDbMgr);
-  } catch (err) {
-    mgrOccupiedErr = err;
-  }
-  assert.ok(mgrOccupiedErr?.message?.includes('已被其他账号绑定'));
-
-  let memberOccupiedErr = null;
-  try {
-    let sc = 0;
-    const mockDbMemOcc = {
-      select: () => ({
-        from: () => ({
-          where: () => ({
-            limit: async () => {
-              sc++;
-              if (sc === 1) return [{ id: 't_demo', name: 'demo' }];
-              if (sc === 2) return [{ id: 'ident_super', accountId: 'super_acc' }];
-              if (sc === 3) return [{ id: 'ident_admin', accountId: 'super_acc' }];
-              if (sc === 4) return [{ id: 'ident_mgr', accountId: 'mgr_acc' }];
-              if (sc === 5) return [{ id: 'ident_lixiao', accountId: 'mgr_acc' }];
-              if (sc === 6) return []; // mgrMember not found
-              if (sc === 7) return [{ id: 'mem_other', accountId: 'other_acc' }]; // existingUserMember exists!
-              return [];
-            },
-          }),
-        }),
-      }),
-      insert: () => ({ values: () => ({ returning: async () => [{ id: 'mock_row' }] }) }),
-      update: () => ({ set: () => ({ where: async () => {} }) }),
-    };
-    await runSeed(testPool, mockDbMemOcc);
-  } catch (err) {
-    memberOccupiedErr = err;
-  }
-  assert.ok(memberOccupiedErr?.message?.includes('已被其他成员占用'));
-
-  let wrongUsernameErr = null;
-  try {
-    let sc = 0;
-    const mockDbWrongUser = {
-      select: () => ({
-        from: () => ({
-          where: () => ({
-            limit: async () => {
-              sc++;
-              if (sc === 1) return [{ id: 't_demo', name: 'demo' }];
-              if (sc === 2) return [{ id: 'ident_super', accountId: 'super_acc' }];
-              if (sc === 3) return [{ id: 'ident_admin', accountId: 'super_acc' }];
-              if (sc === 4) return [{ id: 'ident_mgr', accountId: 'mgr_acc' }];
-              if (sc === 5) return [{ id: 'ident_lixiao', accountId: 'mgr_acc' }];
-              if (sc === 6) return [{ id: 'mem_mgr', tenantId: 't_demo', accountId: 'mgr_acc', username: 'wrong_username' }];
-              return [];
-            },
-          }),
-        }),
-      }),
-      insert: () => ({ values: () => ({ returning: async () => [{ id: 'mock_row' }] }) }),
-      update: () => ({ set: () => ({ where: async () => {} }) }),
-    };
-    await runSeed(testPool, mockDbWrongUser);
-  } catch (err) {
-    wrongUsernameErr = err;
-  }
-  assert.ok(wrongUsernameErr?.message?.includes('用户名不符'));
-
-  let roleUpdated = false;
-  let wildcardInserted = false;
-  let scF = 0;
-  const mockDbRoleFix = {
+  const db = {
+    inserts,
+    updates,
     select: () => ({
-      from: () => ({
-        where: () => ({
-          limit: async () => {
-            scF++;
-            if (scF === 1) return [{ id: 't_demo', name: 'demo' }];
-            if (scF === 2) return [{ id: 'ident_super', accountId: 'super_acc' }];
-            if (scF === 3) return [{ id: 'ident_admin', accountId: 'super_acc' }];
-            if (scF === 4) return [{ id: 'ident_mgr', accountId: 'mgr_acc' }];
-            if (scF === 5) return [{ id: 'ident_lixiao', accountId: 'mgr_acc' }];
-            if (scF === 6) return [{ id: 'mem_mgr', tenantId: 't_demo', accountId: 'mgr_acc', username: 'lixiao' }];
-            if (scF === 7) return [{ id: 'r_admin', tenantId: 't_demo', code: 'admin', isSystem: true, isSuperAdmin: false, status: 'disabled' }];
-            if (scF === 8) return []; // wildcard not found
-            if (scF === 9) return [{ id: 'mock_assign' }]; // assignment exists
-            if (scF === 10) return [{ id: 'mock_super_mem' }];
-            if (scF === 11) return [{ id: 'mock_super_assign' }];
-            if (scF === 12) return [{ id: 'mock_mem_ident' }];
-            if (scF === 13) return [{ id: 'mock_mem_user' }];
-            if (scF === 14) return [{ id: 'mock_wang_mem' }];
-            if (scF === 15) return [{ id: 'mock_tenant_b' }];
-            if (scF === 16) return [{ id: 'mock_mgr_b_ident' }];
-            if (scF === 17) return [{ id: 'mock_b_member' }];
-            if (scF === 18) return [{ id: 'mock_admin_role_b' }];
-            if (scF === 19) return [{ id: 'mock_assign_b' }];
-            return [];
-          },
-        }),
-      }),
+      from: () => thenable(() => []),
     }),
     insert: () => ({
-      values: () => {
-        wildcardInserted = true;
+      values: (vals) => {
+        inserts.push(vals);
         return {
-          returning: async () => [{ id: 'mock_row' }],
-          then: (res) => Promise.resolve([{ id: 'mock_row' }]).then(res),
+          returning: async () => [{ id: vals?.id || 'id_1', slug: vals?.slug || 'default', name: vals?.name || 'org' }],
+          onConflictDoNothing: async () => {},
+          then: (resolve, reject) => Promise.resolve(undefined).then(resolve, reject),
         };
       },
     }),
     update: () => ({
-      set: () => {
-        roleUpdated = true;
-        return { where: async () => {} };
+      set: (vals) => {
+        updates.push(vals);
+        return {
+          where: async () => {},
+        };
       },
     }),
+    execute: async () => ({ rows: [{ dept_tbl: 'admin_departments', md_tbl: 'admin_member_departments' }] }),
+    transaction: async (fn) => fn(db),
   };
-  await runSeed(testPool, mockDbRoleFix);
-  assert.equal(roleUpdated, true);
-  assert.equal(wildcardInserted, true);
+  return db;
+};
 
-  assert.equal(checkAndRunSeedCli(undefined), null);
-  assert.equal(checkAndRunSeedCli('other.ts'), null);
-  await checkAndRunSeedCli('server/seed.ts');
+const singleMockDb = makeSeedMockDb();
+const singleSeedRes = await runSeed(undefined, singleMockDb, {
+  mode: 'singleTenant',
+  password: 'SeedPassword!1',
+});
+assert.equal(singleSeedRes.mode, 'singleTenant');
+assert.deepEqual(singleSeedRes.tenants.map((t) => t.slug), ['default']);
+assert.deepEqual(singleSeedRes.credentials.map((c) => c.username), ['lixiao', 'xiaowang', 'zhaomin']);
 
-  let seedExitCode = null;
-  try {
-    process.exit = (code) => { seedExitCode = code; };
-    console.error = () => {};
-    await checkAndRunSeedCli('server/seed.ts', () => Promise.reject(new Error('forced seed error')));
-    assert.equal(seedExitCode, 1);
-  } finally {
-    process.exit = origExit;
-    console.error = origConsoleError;
-  }
+const multiMockDb = makeSeedMockDb();
+const multiSeedRes = await runSeed(undefined, multiMockDb, {
+  mode: 'multiTenant',
+  password: 'SeedPassword!1',
+});
+assert.equal(multiSeedRes.mode, 'multiTenant');
+assert.deepEqual(multiSeedRes.tenants.map((t) => t.slug), ['demo', 'acme']);
+assert.deepEqual(
+  multiSeedRes.credentials.map((c) => `${c.tenantSlug}:${c.username}`),
+  ['platform:admin', 'demo:lixiao', 'demo:xiaowang', 'demo:zhaomin', 'acme:zhanghua'],
+);
 
-  console.log('✓ seed.ts 安全防护与 CLI 分支全部测试通过');
+await assert.rejects(
+  () => runSeed(undefined, makeSeedMockDb(), { mode: 'singleTenant', password: 'weak' }),
+  /at least 8 characters/,
+);
+
+assert.equal(checkAndRunSeedCli(undefined), null);
+assert.equal(checkAndRunSeedCli('other.ts'), null);
+let cliRan = false;
+await checkAndRunSeedCli('server/seed.ts', async () => {
+  cliRan = true;
+  return singleSeedRes;
+});
+assert.equal(cliRan, true);
+
+let seedExitCode = null;
+try {
+  process.exit = (code) => { seedExitCode = code; };
+  console.error = () => {};
+  await checkAndRunSeedCli('server/seed.ts', () => Promise.reject(new Error('forced seed error')));
+  assert.equal(seedExitCode, 1);
 } finally {
-  await testPool.end();
+  process.exit = origExit;
+  console.error = origConsoleError;
 }
+
+console.log('✓ 统一 seed.ts 单/多租户与 CLI 分支全部测试通过');

@@ -5,6 +5,7 @@ import type {
   MessageChannelSPI,
   SudoApprovalProviderSPI,
   SudoApprovalTerminalHandler,
+  PluginSampleSeederSPI,
 } from '@stm/admin-common';
 import { NoopStorageProvider, NoopOrgMembershipProvider, NoopMessageChannel, isNoopSpi } from '@stm/admin-common';
 
@@ -22,6 +23,7 @@ export class KernelSpiRegistry {
   #messageChannel?: MessageChannelSPI;
   #sudoApprovalProvider?: SudoApprovalProviderSPI;
   #sudoApprovalTerminalHandler?: SudoApprovalTerminalHandler;
+  #sampleSeeders: PluginSampleSeederSPI[] = [];
 
   registerOrgRoleResolver(resolver: OrgRoleResolverSPI): void {
     this.#orgRoleResolver = resolver;
@@ -124,6 +126,28 @@ export class KernelSpiRegistry {
     return this.#sudoApprovalTerminalHandler;
   }
 
+  registerSampleSeeder(seeder: PluginSampleSeederSPI): void {
+    const idx = this.#sampleSeeders.findIndex((item) => item.key === seeder.key);
+    if (idx !== -1) {
+      this.#sampleSeeders[idx] = seeder;
+    } else {
+      this.#sampleSeeders.push(seeder);
+    }
+  }
+
+  getSampleSeeders(): PluginSampleSeederSPI[] {
+    return [...this.#sampleSeeders];
+  }
+
+  unregisterSampleSeeder(seederOrKey?: PluginSampleSeederSPI | string): void {
+    if (!seederOrKey) {
+      this.#sampleSeeders = [];
+      return;
+    }
+    const key = typeof seederOrKey === 'string' ? seederOrKey : seederOrKey.key;
+    this.#sampleSeeders = this.#sampleSeeders.filter((item) => item.key !== key);
+  }
+
   clearRegistry(): void {
     this.#orgRoleResolver = undefined;
     this.#orgContext = undefined;
@@ -131,6 +155,7 @@ export class KernelSpiRegistry {
     this.#messageChannel = undefined;
     this.#sudoApprovalProvider = undefined;
     this.#sudoApprovalTerminalHandler = undefined;
+    this.#sampleSeeders = [];
   }
 }
 

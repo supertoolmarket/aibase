@@ -13,6 +13,7 @@ import {
   type AuditSinkSPI,
 } from '@stm/admin-common';
 import { KERNEL_DRIZZLE } from '../database/kernel-tokens.js';
+import { TenantContextService } from '../database/tenant-context.service.js';
 import * as schema from '../database/schema.js';
 import {
   PluginSchemaInstaller,
@@ -22,6 +23,13 @@ import { generateId, ID_PREFIXES } from '../common/utils/id.js';
 import { hashPassword } from '../common/utils/password.js';
 import { ComplianceService, parseTierFromEnv } from './compliance.service.js';
 import { setDeploymentModeCache, type DeploymentMode } from './deployment.config.js';
+import { KernelSpiRegistry } from './kernel-spi.registry.js';
+import {
+  DEFAULT_MEMBER_PERMS,
+  runPluginSampleSeeders,
+  seedBizTenantSampleDataset,
+  seedQuickExperience,
+} from './unified-seed.js';
 import {
   defaultLoginMethods,
   patchPlatformSettings,
@@ -29,7 +37,7 @@ import {
   SYSTEM_TENANT_SLUG,
   type LoginMethods,
 } from './platform-settings.util.js';
-import type { DbConfigDto, SetupDto } from './dto/setup.dto.js';
+import type { DbConfigDto, QuickSetupDto, SetupDto } from './dto/setup.dto.js';
 
 const {
   accounts,
@@ -43,8 +51,6 @@ const {
 
 export const SETUP_PLUGIN_SCHEMAS = Symbol.for('@stm/admin:SETUP_PLUGIN_SCHEMAS');
 
-const DEFAULT_MEMBER_PERMS = ['workbench:view'];
-
 @Injectable()
 export class SetupService {
   private readonly logger = new Logger(SetupService.name);
@@ -54,6 +60,8 @@ export class SetupService {
     private readonly compliance: ComplianceService,
     @Optional() @Inject(AUDIT_SINK_SPI) private readonly auditSink?: AuditSinkSPI,
     @Optional() @Inject(SETUP_PLUGIN_SCHEMAS) private readonly pluginSchemas?: PluginSchemaDefinition[],
+    @Optional() private readonly spiRegistry?: KernelSpiRegistry,
+    @Optional() private readonly tenantContext?: TenantContextService,
   ) {}
 
   async isCompleted(): Promise<boolean> {
@@ -219,20 +227,37 @@ export class SetupService {
             hasTables: false,
             databaseCreated: false,
             message: dto?.createDatabaseIfMissing
-              ? `PostgreSQL 服务与账号凭据连通正常；目标数据库 "${targetDb}" 尚不存在，点击「初始化数据库并继续」时将自动新建。`
-              : `PostgreSQL 服务与账号凭据连通正常；但目标数据库 "${targetDb}" 尚不存在，请勾选自动新建或先手动建库。`,
+              ? `已连上数据库服务，但没有找到名为「${targetDb}」的数据库。请检查库名是否拼错；如确实需要新建该库，请点击「初始化数据库」自动创建。`
+              : `已连上数据库服务，但没有找到名为「${targetDb}」的数据库。请检查库名是否拼错，或勾选自动创建后重试。`,
           };
         } catch (maintErr: any) {
           try { await maintClient.end(); } catch {}
-          throw new BusinessException(
-            'BAD_REQUEST',
-            `无法连接到数据库: ${maintErr?.message || err?.message || '未知错误'}`,
-            400,
-          );
+          throw new BusinessException('BAD_REQUEST', this.formatDbConnectError(maintErr || err), 400);
         }
       }
-      throw new BusinessException('BAD_REQUEST', `无法连接到数据库: ${(err as Error).message}`, 400);
+      throw new BusinessException('BAD_REQUEST', this.formatDbConnectError(err), 400);
     }
+  }
+
+  private formatDbConnectError(err: any): string {
+    const msg = String(err?.message || '未知错误');
+    const isAuthErr =
+      err?.code === '28P01' ||
+      err?.code === '28000' ||
+      msg.includes('client password must be a string') ||
+      msg.includes('password authentication failed');
+    if (isAuthErr) {
+      return '数据库账号或密码不正确，请核对后再试。';
+    }
+    const isConnErr =
+      err?.code === 'ECONNREFUSED' ||
+      err?.code === 'ENOTFOUND' ||
+      err?.code === 'ETIMEDOUT' ||
+      err?.code === 'EHOSTUNREACH';
+    if (isConnErr) {
+      return '无法连上数据库服务，请确认数据库已启动，并检查服务器地址和端口是否正确。';
+    }
+    return `数据库连接未通过：${msg}`;
   }
 
   async initDbTables(dto?: DbConfigDto) {
@@ -545,9 +570,49 @@ export class SetupService {
       } catch {}
     }
 
+    let sampleDataMeta:
+      | { seededPluginItems: string[]; seederWarnings: string[] }
+      | undefined;
+
     if (dto.loadSampleData) {
       try {
-        await this.seedSampleData(result.bizTenantId);
+        const targetTenantId =
+          result.bizTenantId ||
+          (await this.db.transaction((tx) => this.ensureBizTenant(tx, 'demo', '博云霁演示租户')));
+        const [tenantRow] = await this.db
+          .select({ slug: tenants.slug, name: tenants.name })
+          .from(tenants)
+          .where(eq(tenants.id, targetTenantId))
+          .limit(1);
+
+        const dataset = await this.db.transaction((tx) =>
+          seedBizTenantSampleDataset(tx, {
+            tenantId: targetTenantId,
+            tenantSlug: tenantRow?.slug || 'default',
+            tenantName: tenantRow?.name || dto.orgName?.trim() || '我的企业',
+            password,
+            preset: 'primary',
+            updatePasswordIfExists: false,
+          }),
+        );
+
+        sampleDataMeta = await runPluginSampleSeeders(this.spiRegistry?.getSampleSeeders(), {
+          mode,
+          db: this.db,
+          tenantContext: this.tenantContext,
+          tenants: [
+            {
+              id: dataset.tenantId,
+              slug: dataset.tenantSlug,
+              name: dataset.tenantName,
+              isPrimaryDemo: true,
+              departments: dataset.departments,
+              users: dataset.users,
+              memberRoleId: dataset.memberRoleId,
+              adminRoleId: dataset.adminRoleId,
+            },
+          ],
+        });
       } catch (err) {
         this.logger.warn(`加载样例数据失败（已忽略，不影响主初始化）：${(err as Error).message}`);
       }
@@ -559,9 +624,45 @@ export class SetupService {
       mode,
       adminIdentifier: value,
       sampleDataLoaded: !!dto.loadSampleData,
+      seededPluginItems: sampleDataMeta?.seededPluginItems,
+      seederWarnings: sampleDataMeta?.seederWarnings,
       platformAdmin: mode === 'multiTenant' ? { identifier: value, displayName } : undefined,
       tenantAdmin: result.createdTenantInfo,
     };
+  }
+
+  async runQuick(dto: QuickSetupDto) {
+    if (await this.isCompleted()) {
+      throw new BusinessException('FORBIDDEN', '系统已完成初始化，禁止重复执行安装向导', 403);
+    }
+    return this.runQuickSeedIdempotent(dto);
+  }
+
+  async runQuickSeedIdempotent(dto: QuickSetupDto) {
+    if (dto.mode !== 'singleTenant' && dto.mode !== 'multiTenant') {
+      throw new BusinessException('BAD_REQUEST', '部署模式不正确（仅支持 singleTenant / multiTenant）', 400);
+    }
+
+    const password = dto.password ?? '';
+    if (password.length < 8 || !/^(?=.*[A-Za-z])(?=.*\d).+$/.test(password)) {
+      throw new BusinessException('BAD_REQUEST', '体验初始密码至少 8 位且需同时包含字母和数字', 400);
+    }
+
+    const result = await seedQuickExperience(this.db, {
+      mode: dto.mode,
+      password,
+      complianceTier: dto.complianceTier,
+      complianceService: this.compliance,
+      sampleSeeders: this.spiRegistry?.getSampleSeeders(),
+      auditSink: this.auditSink,
+      tenantContext: this.tenantContext,
+      updatePasswordIfExists: true,
+    });
+
+    this.logger.log(
+      `✅ 快速体验初始化完成：mode=${result.mode}, tenants=${result.tenants.map((t) => t.slug).join(',')}, pluginItems=${result.seededPluginItems.join(',')}`,
+    );
+    return result;
   }
 
   private parseAndValidateIdentifier(
@@ -659,7 +760,7 @@ export class SetupService {
       try { await testClient.end(); } catch {}
       // 3D000: invalid_catalog_name (database does not exist)
       if (err?.code !== '3D000') {
-        throw new BusinessException('BAD_REQUEST', `无法连接到数据库: ${err?.message || '未知错误'}`, 400);
+        throw new BusinessException('BAD_REQUEST', this.formatDbConnectError(err), 400);
       }
       const parsed = new URL(connStr);
       const targetDb = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
@@ -863,51 +964,6 @@ export class SetupService {
       this.logger.warn(`写入 .env 失败（回退为页面手动复制）: ${(err as Error).message}`);
       return { envWritten: false, envPath, envContent: this.formatEnvPreview(connStr, roleCreds) };
     }
-  }
-
-  private async seedSampleData(preferredTenantId?: string): Promise<void> {
-    await this.db.transaction(async (tx) => {
-      const targetTenantId =
-        preferredTenantId || (await this.ensureBizTenant(tx, 'demo', '博云霁演示租户'));
-
-      const samplePhone = '13800000002';
-      const [existingIdent] = await tx
-        .select({ id: identities.id, accountId: identities.accountId })
-        .from(identities)
-        .where(and(eq(identities.type, 'phone'), eq(identities.value, samplePhone)))
-        .limit(1);
-
-      let sampleAccountId = existingIdent?.accountId;
-      if (!sampleAccountId) {
-        sampleAccountId = await this.createAccount(tx, '小王（演示成员）', 'user12345', false);
-        await this.createIdentity(tx, sampleAccountId, 'phone', samplePhone);
-      }
-
-      const [existingMem] = await tx
-        .select({ id: memberships.id })
-        .from(memberships)
-        .where(and(eq(memberships.tenantId, targetTenantId), eq(memberships.accountId, sampleAccountId)))
-        .limit(1);
-
-      const sampleMemberId =
-        existingMem?.id ||
-        (await this.createMembership(tx, sampleAccountId, targetTenantId, '小王', {
-          zh_cn: '小王',
-          en_us: 'Xiaowang',
-          ja_jp: '王さん',
-        }));
-
-      const memberRoleId = await this.ensureRole(tx, targetTenantId, 'member', '普通成员', {
-        isSuperAdmin: false,
-        dataScope: 'self',
-        i18n_name: { zh_cn: '普通成员', en_us: 'Member', ja_jp: 'メンバー' },
-      });
-      for (const perm of DEFAULT_MEMBER_PERMS) {
-        await this.grantPermission(tx, targetTenantId, memberRoleId, perm);
-      }
-      await this.assignRole(tx, targetTenantId, memberRoleId, sampleMemberId);
-    });
-    this.logger.log('✅ 已加载演示样例数据（普通成员账号 13800000002 / user12345）');
   }
 
   private loadCoreSchemaSql(): string {
