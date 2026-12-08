@@ -7,7 +7,7 @@ import { LoginPage } from './pages/login/LoginPage.js';
 import { RegisterPage } from './pages/register/RegisterPage.js';
 import { SetupPage } from './pages/setup/SetupPage.js';
 import { CredentialUpgradeDialog } from './pages/login/CredentialUpgradeDialog.js';
-import { apiGet } from './http/client.js';
+import { apiGet, clearAccessToken } from './http/client.js';
 import { useAuthStore, bindExtensionRegistry } from './stores/auth.store.js';
 import { realtimeClient } from './realtime/realtime-client.js';
 import { AppShell } from './layout/AppShell.js';
@@ -116,8 +116,13 @@ export function AdminApp({
         if (cancelled) return;
         try {
           const res = await apiGet<{ setupCompleted?: boolean }>('/setup/status');
+          const completed = res?.setupCompleted !== false;
+          if (!completed) {
+            // Clear stale tokens from any prior environment so setup mode never triggers /auth/* calls
+            clearAccessToken();
+          }
           if (!cancelled) {
-            setSetupStatus({ checked: true, completed: res?.setupCompleted !== false });
+            setSetupStatus({ checked: true, completed });
           }
           return;
         } catch {
@@ -158,10 +163,10 @@ export function AdminApp({
   });
 
   useEffect(() => {
-    if (!ready) {
+    if (setupStatus.checked && setupStatus.completed && !ready) {
       bootstrap();
     }
-  }, [ready, bootstrap]);
+  }, [setupStatus.checked, setupStatus.completed, ready, bootstrap]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -302,7 +307,7 @@ export function AdminApp({
 
   let content: React.ReactNode;
 
-  if (!setupStatus.checked || !ready) {
+  if (!setupStatus.checked || (setupStatus.completed && !ready)) {
     content = (
       <div
         data-slot="boot-loading"
@@ -315,6 +320,7 @@ export function AdminApp({
     content = (
       <SetupPage
         onCompleted={async () => {
+          clearAccessToken();
           setSetupStatus({ checked: true, completed: true });
           window.history.replaceState({}, '', '/login');
           setCurrentPath('/login');

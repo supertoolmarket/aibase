@@ -1,4 +1,12 @@
-const NO_RETRY_PREFIXES = ['/auth/login', '/auth/register', '/auth/refresh'];
+const NO_RETRY_PREFIXES = [
+  '/auth/login',
+  '/auth/register',
+  '/auth/refresh',
+  '/auth/logout',
+  '/setup',
+  '/health',
+  '/platform-settings',
+];
 
 function normalizePath(url?: string): string {
   if (!url) return '';

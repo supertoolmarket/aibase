@@ -231,8 +231,9 @@ export class AuthController {
     return { accessToken: r.accessToken };
   }
 
-  @UseGuards(JwtAuthGuard)
+  @Public()
   @Post('logout')
+  @HttpCode(HttpStatus.OK)
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     await this.#auth.logout(req.cookies?.[refreshCookieName()], reqMeta(req));
     res.clearCookie(refreshCookieName(), { path: '/api/auth' });

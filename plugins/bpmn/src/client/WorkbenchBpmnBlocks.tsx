@@ -602,6 +602,11 @@ export const WorkbenchBpmnDashboard: React.FC<{
   const c = BPMN_WORKBENCH_COPY[langKey] || BPMN_WORKBENCH_COPY.zh;
 
   const storeTenantId = useAuthStore((s) => s.currentTenant?.id);
+  const storeAccountId = useAuthStore((s) => s.account?.id);
+  const hadSessionRef = React.useRef(Boolean(storeAccountId));
+  if (storeAccountId) {
+    hadSessionRef.current = true;
+  }
   const tenantId = context?.tenant?.id ?? storeTenantId;
 
   const [activeTab, setActiveTab] = useState<'todo' | 'my' | 'cc'>('todo');
@@ -621,6 +626,11 @@ export const WorkbenchBpmnDashboard: React.FC<{
   const [delegationOpen, setDelegationOpen] = useState(false);
 
   const loadData = () => {
+    // Do not refetch workbench data when a previously active session just logged out
+    if (hadSessionRef.current && !useAuthStore.getState().account && !context?.tenant?.id) {
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
     setLoading(true);
 
@@ -635,6 +645,7 @@ export const WorkbenchBpmnDashboard: React.FC<{
       safeGet('/bpmn/ops/delegation/my-rules'),
     ])
       .then(([todoRes, myRes, ccRes, defsRes, msgRes, delRes]) => {
+        if (cancelled) return;
         const todos = Array.isArray(todoRes?.items) ? todoRes.items : [];
         setTodoList(todos);
         setTodoTotal(todoRes?.total ?? todos.length);
@@ -656,8 +667,12 @@ export const WorkbenchBpmnDashboard: React.FC<{
         setHasDelegation(rules.some((r: any) => r.status === 'ACTIVE'));
       })
       .finally(() => {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       });
+
+    return () => {
+      cancelled = true;
+    };
   };
 
   useEffect(() => {

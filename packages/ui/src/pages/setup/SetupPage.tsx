@@ -187,14 +187,16 @@ export const SetupPage: React.FC<SetupPageProps> = ({ onCompleted }) => {
     seederWarnings?: string[];
   } | null>(null);
 
-  const loadDbStatus = useCallback(async (retries = 0, requireTables = false) => {
-    setDbLoading(true);
+  const loadDbStatus = useCallback(async (retries = 0, requireTables = false, silent = false) => {
+    if (!silent) {
+      setDbLoading(true);
+    }
     try {
       let res: any = null;
       for (let i = 0; i <= retries; i++) {
         try {
           res = await apiGet<any>('/setup/db-status');
-          if (!requireTables || (res?.connected && res?.tablesCreated)) {
+          if (!requireTables || (!res?.switching && res?.connected && res?.tablesCreated)) {
             break;
           }
         } catch (err: any) {
@@ -203,25 +205,29 @@ export const SetupPage: React.FC<SetupPageProps> = ({ onCompleted }) => {
           }
         }
         if (i < retries) {
-          await new Promise((r) => setTimeout(r, 500));
+          await new Promise((r) => setTimeout(r, 250));
         }
       }
-      setDbStatus(res);
-      if (res && !res.tablesCreated) {
-        setStep(1);
-      }
-      if (res?.info) {
-        if (res.info.host) setDbHost(res.info.host);
-        if (res.info.port) setDbPort(String(res.info.port));
-        if (res.info.database) setDbName(res.info.database);
-        if (res.info.username) setDbUser(res.info.username);
+      if (!res?.switching) {
+        setDbStatus(res);
+        if (res && !res.tablesCreated) {
+          setStep(1);
+        }
+        if (res?.info) {
+          if (res.info.host) setDbHost(res.info.host);
+          if (res.info.port) setDbPort(String(res.info.port));
+          if (res.info.database) setDbName(res.info.database);
+          if (res.info.username) setDbUser(res.info.username);
+        }
       }
       return res;
     } catch (err: any) {
       setErrorMsg(err?.message);
       return null;
     } finally {
-      setDbLoading(false);
+      if (!silent) {
+        setDbLoading(false);
+      }
     }
   }, []);
 
@@ -235,12 +241,12 @@ export const SetupPage: React.FC<SetupPageProps> = ({ onCompleted }) => {
     } catch {}
   }, [step]);
 
-  const buildDbPayload = () => ({
+  const buildDbPayload = (passwordOverride?: string) => ({
     host: dbHost.trim() || undefined,
     port: dbPort.trim() || undefined,
     database: dbName.trim() || undefined,
     username: dbUser.trim() || undefined,
-    password: dbPassword || undefined,
+    password: (passwordOverride !== undefined ? passwordOverride : dbPassword) || undefined,
     appUser: appDbUser.trim() || undefined,
     appPassword: appDbPassword || undefined,
     schedulerUser: schedulerDbUser.trim() || undefined,
@@ -349,7 +355,7 @@ export const SetupPage: React.FC<SetupPageProps> = ({ onCompleted }) => {
           content: res.envContent,
         });
       }
-      await loadDbStatus(12, true);
+      await loadDbStatus(24, true, true);
       if (res?.ok) {
         setVerifiedSignature(currentDbSignature);
         setShowDbConfig(false);
@@ -476,20 +482,26 @@ export const SetupPage: React.FC<SetupPageProps> = ({ onCompleted }) => {
     let readyForQuick = dbHealthyAndReady && !dbTargetChanged && !(dbFormDirty && verifiedSignature !== currentDbSignature);
 
     if (!readyForQuick) {
-      const validationErr = validateDbInputs(true);
-      if (validationErr) {
-        setShowDbConfig(true);
-        setErrorMsg(validationErr);
-        return;
+      const triedAutoDefault = !showDbConfig && !dbPassword && !dbStatus?.info?.hasSavedCredentials;
+      if (showDbConfig) {
+        const validationErr = validateDbInputs(true);
+        if (validationErr) {
+          setErrorMsg(validationErr);
+          return;
+        }
       }
+      const attemptPassword = triedAutoDefault ? 'postgres' : dbPassword;
+      const attemptPayload = buildDbPayload(attemptPassword);
+
       setSubmitting(true);
       try {
-        const testRes = await apiPost<any>('/setup/test-db', buildDbPayload());
+        const testRes = await apiPost<any>('/setup/test-db', attemptPayload);
         if (!testRes?.ok) {
+          const reason = testRes?.message || t('ui:setup.quickDbNotReadyErr');
           setVerifiedSignature(null);
           setShowDbConfig(true);
           setShowAdvancedDbFields(true);
-          setErrorMsg(testRes?.message || t('ui:setup.quickDbNotReadyErr'));
+          setErrorMsg(triedAutoDefault ? t('ui:setup.quickDbDefaultFailedPrompt', { reason }) : reason);
           return;
         }
 
@@ -503,7 +515,7 @@ export const SetupPage: React.FC<SetupPageProps> = ({ onCompleted }) => {
 
         if (needsInitDb) {
           const initRes = await apiPost<any>('/setup/init-db', {
-            ...buildDbPayload(),
+            ...attemptPayload,
             confirmOverwrite,
             writeEnvFile: true,
           });
@@ -513,11 +525,13 @@ export const SetupPage: React.FC<SetupPageProps> = ({ onCompleted }) => {
           }
           setOverwriteConfirm({ open: false, tableCount: 0, pendingQuick: false });
           if (!initRes?.ok) {
+            const reason = initRes?.message || t('ui:setup.quickDbNotReadyErr');
             setShowDbConfig(true);
-            setErrorMsg(initRes?.message || t('ui:setup.quickDbNotReadyErr'));
+            setShowAdvancedDbFields(true);
+            setErrorMsg(triedAutoDefault ? t('ui:setup.quickDbDefaultFailedPrompt', { reason }) : reason);
             return;
           }
-          const refreshed = await loadDbStatus(16, true);
+          const refreshed = await loadDbStatus(28, true, true);
           if (!refreshed?.connected || !refreshed?.tablesCreated) {
             setShowDbConfig(true);
             setErrorMsg(t('ui:setup.quickDbNotReadyErr'));
@@ -532,14 +546,18 @@ export const SetupPage: React.FC<SetupPageProps> = ({ onCompleted }) => {
           }));
         }
 
+        if (triedAutoDefault && attemptPassword) {
+          setDbPassword(attemptPassword);
+        }
         setVerifiedSignature(currentDbSignature);
         setShowDbConfig(false);
         readyForQuick = true;
       } catch (testErr: any) {
+        const reason = testErr?.message || t('ui:setup.quickDbNotReadyErr');
         setVerifiedSignature(null);
         setShowDbConfig(true);
         setShowAdvancedDbFields(true);
-        setErrorMsg(testErr?.message || t('ui:setup.quickDbNotReadyErr'));
+        setErrorMsg(triedAutoDefault ? t('ui:setup.quickDbDefaultFailedPrompt', { reason }) : reason);
         return;
       } finally {
         setSubmitting(false);
@@ -657,10 +675,12 @@ export const SetupPage: React.FC<SetupPageProps> = ({ onCompleted }) => {
   };
 
   const dbHealthyAndReady = Boolean(dbStatus?.connected && dbStatus?.tablesCreated);
-  const dbFormVisible = !dbHealthyAndReady || showDbConfig;
 
-  const renderDbConnectionSection = (showPanelActions: boolean) => {
-    const advancedDbVisible = showDbConfig || showAdvancedDbFields || showPanelActions;
+  const renderDbConnectionSection = (modeContext: 'quick' | 'manual') => {
+    const isQuickMode = modeContext === 'quick';
+    const showPanelActions = !isQuickMode && Boolean(dbStatus?.tablesCreated);
+    const panelDbFormVisible = isQuickMode ? showDbConfig : !dbHealthyAndReady || showDbConfig;
+    const advancedDbVisible = showDbConfig || showAdvancedDbFields;
     const targetSummary = `${dbStatus?.info?.host || dbHost}:${dbStatus?.info?.port || dbPort}/${dbStatus?.info?.database || dbName}`;
     return (
       <div className="space-y-3">
@@ -691,34 +711,37 @@ export const SetupPage: React.FC<SetupPageProps> = ({ onCompleted }) => {
                   </span>
                 )}
               </div>
-              {dbHealthyAndReady ? (
+              {dbHealthyAndReady || isQuickMode ? (
                 <button
                   type="button"
                   data-testid="setup-quick-db-toggle"
-                  onClick={() => setShowDbConfig((v) => !v)}
+                  onClick={() => {
+                    setShowDbConfig((v) => !v);
+                    setShowAdvancedDbFields(true);
+                  }}
                   className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
                 >
                   <span>{showDbConfig ? t('ui:setup.dbToggleHide') : t('ui:setup.dbToggleModify')}</span>
                   {showDbConfig ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
                 </button>
               ) : (
-                !showPanelActions && (
-                  <button
-                    type="button"
-                    data-testid="setup-db-advanced-toggle"
-                    onClick={() => setShowAdvancedDbFields((v) => !v)}
-                    className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                  >
-                    <span>{showAdvancedDbFields ? t('ui:setup.dbAdvancedHide') : t('ui:setup.dbAdvancedToggle')}</span>
-                    {showAdvancedDbFields ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
-                  </button>
-                )
+                <button
+                  type="button"
+                  data-testid="setup-db-advanced-toggle"
+                  onClick={() => setShowAdvancedDbFields((v) => !v)}
+                  className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                >
+                  <span>{showAdvancedDbFields ? t('ui:setup.dbAdvancedHide') : t('ui:setup.dbAdvancedToggle')}</span>
+                  {showAdvancedDbFields ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+                </button>
               )}
             </div>
             {!dbHealthyAndReady && (
               <p className="text-[11px] text-muted-foreground leading-relaxed pl-4">
-                {showPanelActions
-                  ? t('ui:setup.quickDbWarnNeedFix')
+                {isQuickMode
+                  ? showDbConfig
+                    ? t('ui:setup.quickDbWarnNeedFix')
+                    : t('ui:setup.quickDbDefaultAutoHint')
                   : t('ui:setup.dbPendingSimple', { target: dbName || 'aibase' })}
               </p>
             )}
@@ -726,7 +749,7 @@ export const SetupPage: React.FC<SetupPageProps> = ({ onCompleted }) => {
         )}
 
         {/* Keep DB inputs mounted in DOM inside hidden container when collapsed so automation & advanced overrides work seamlessly */}
-        <div hidden={!dbFormVisible} className="space-y-4 pt-1">
+        <div hidden={!panelDbFormVisible} className="space-y-4 pt-1">
           <div className="space-y-3">
             {/* Use masked text input (not type="password") so browsers never save/autofill DB secrets into user login */}
             <div className="space-y-1">
@@ -854,7 +877,7 @@ export const SetupPage: React.FC<SetupPageProps> = ({ onCompleted }) => {
             </div>
           </div>
 
-          {showPanelActions && (
+          {(showPanelActions || isQuickMode) && (
             <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
               <Button
                 type="button"
@@ -865,30 +888,31 @@ export const SetupPage: React.FC<SetupPageProps> = ({ onCompleted }) => {
               >
                 {t('ui:setup.testDbBtn')}
               </Button>
-              {dbStatus?.tablesCreated ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={initLoading}
-                  onClick={() => void handleInitDb(false, false)}
-                  data-testid="setup-quick-init-db-btn"
-                >
-                  {initLoading && <Loader2 className="size-3.5 mr-1.5 animate-spin" />}
-                  {t('ui:setup.recheckTablesBtn')}
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={initLoading}
-                  onClick={() => void handleInitDb(false, false)}
-                  data-testid="setup-quick-init-db-btn"
-                >
-                  {initLoading && <Loader2 className="size-3.5 mr-1.5 animate-spin" />}
-                  {t('ui:setup.initDbBtn')}
-                </Button>
-              )}
+              {!isQuickMode &&
+                (dbStatus?.tablesCreated ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={initLoading}
+                    onClick={() => void handleInitDb(false, false)}
+                    data-testid="setup-quick-init-db-btn"
+                  >
+                    {initLoading && <Loader2 className="size-3.5 mr-1.5 animate-spin" />}
+                    {t('ui:setup.recheckTablesBtn')}
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={initLoading}
+                    onClick={() => void handleInitDb(false, false)}
+                    data-testid="setup-quick-init-db-btn"
+                  >
+                    {initLoading && <Loader2 className="size-3.5 mr-1.5 animate-spin" />}
+                    {t('ui:setup.initDbBtn')}
+                  </Button>
+                ))}
             </div>
           )}
         </div>
@@ -1041,6 +1065,7 @@ export const SetupPage: React.FC<SetupPageProps> = ({ onCompleted }) => {
                       data-testid="setup-quick-mode-btn"
                       onClick={() => {
                         setErrorMsg(null);
+                        setShowDbConfig(false);
                         setWizardPath('quick');
                       }}
                     >
@@ -1116,7 +1141,7 @@ export const SetupPage: React.FC<SetupPageProps> = ({ onCompleted }) => {
                   </div>
                 </div>
 
-                {renderDbConnectionSection(true)}
+                {renderDbConnectionSection('quick')}
 
                 <div className="space-y-2">
                   <Label>{t('ui:setup.deploymentMode')}</Label>
@@ -1387,7 +1412,7 @@ export const SetupPage: React.FC<SetupPageProps> = ({ onCompleted }) => {
 
               {step === 1 && (
                 <div className="space-y-4">
-                  {renderDbConnectionSection(Boolean(dbStatus?.tablesCreated))}
+                  {renderDbConnectionSection('manual')}
                 </div>
               )}
 
@@ -1403,6 +1428,7 @@ export const SetupPage: React.FC<SetupPageProps> = ({ onCompleted }) => {
                       data-testid="setup-step2-quick-btn"
                       onClick={() => {
                         setErrorMsg(null);
+                        setShowDbConfig(false);
                         setWizardPath('quick');
                       }}
                     >

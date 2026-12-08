@@ -516,14 +516,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   async logout() {
-    boundExtensionRegistry.setScope(null, null);
-    try {
-      await runSessionTransition('logout', () => apiPost('/auth/logout'));
-    } catch {
-      // 忽略登出失败，前端一律清空状态
-    }
+    // Immediately clear token, auth store, and extension scope before revoking on the server
+    // so mounted shell/plugin widgets unmount synchronously and never fire 401 bursts.
     clearAccessToken();
-    boundExtensionRegistry.setScope(null, null);
     set({
       sessionId: null,
       account: null,
@@ -541,6 +536,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       showSelectTenantDialog: false,
       ready: true,
     });
+    boundExtensionRegistry.setScope(null, null);
+    try {
+      await runSessionTransition('logout', () => apiPost('/auth/logout'));
+    } catch {
+      // Ignore logout API errors; client state is already cleared
+    }
   },
 
   async reloadContext() {

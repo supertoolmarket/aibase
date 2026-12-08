@@ -370,6 +370,7 @@ async function resolveUnauthorized(error: AxiosError, instance: AxiosInstance): 
   const isAuthEndpoint =
     url.includes('/auth/login') ||
     url.includes('/auth/register') ||
+    url.includes('/auth/logout') ||
     url.includes('/auth/change-password');
   if (isAuthEndpoint) {
     return Promise.reject(toApiError(error));

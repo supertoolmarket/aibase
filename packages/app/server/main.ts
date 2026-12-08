@@ -264,7 +264,7 @@ function formatListenError(err: any, port: number | string): Error {
   return err instanceof Error ? err : new Error(String(err));
 }
 
-export async function bootstrap(options: { listen?: boolean | number } = {}) {
+export async function bootstrap(options: { listen?: boolean | number; initOnly?: boolean } = {}) {
   const runtimeRole = process.env.DB_APP_USER || 'admin2_app_user';
   const rlsUser = process.env.DB_RLS_USER || process.env.DB_APP_USER || 'admin2_app_user';
   const schedulerUser = process.env.DB_SCHEDULER_USER || 'admin2_scheduler_worker';
@@ -463,6 +463,11 @@ export async function bootstrap(options: { listen?: boolean | number } = {}) {
     return next();
   });
 
+  if (options.initOnly) {
+    await app.init();
+    return app;
+  }
+
   if (typeof options.listen === 'number') {
     try {
       await app.listen(options.listen, SERVER_HOST);
@@ -524,8 +529,11 @@ async function startSetupOnlyFallbackServer(
       req.on('error', reject);
     });
 
-  let server: any = null;
-  server = createServer((req, res) => {
+  const listenPort = typeof options.listen === 'number' ? options.listen : PORT;
+  let activeApp: any = null;
+  let hotSwitching = false;
+
+  const fallbackHandler = (req: any, res: any) => {
     void (async () => {
       if (req.method === 'OPTIONS') {
         sendJson(res, 204, {});
@@ -541,7 +549,7 @@ async function startSetupOnlyFallbackServer(
         if (req.method === 'GET' && pathname === '/api/health') {
           sendJson(res, 200, {
             code: 200,
-            data: { status: 'setup_required', service: 'admin2-app-server' },
+            data: { status: hotSwitching ? 'initializing' : 'setup_required', service: 'admin2-app-server' },
             message: 'ok',
           });
           return;
@@ -551,6 +559,15 @@ async function startSetupOnlyFallbackServer(
           return;
         }
         if (req.method === 'GET' && pathname === '/api/setup/db-status') {
+          // While NestJS is initializing in the background, keep returning HTTP 200 so polling never hits 503
+          if (hotSwitching) {
+            sendJson(res, 200, {
+              code: 200,
+              data: { ok: true, connected: false, tablesCreated: false, switching: true },
+              message: 'ok',
+            });
+            return;
+          }
           const data = await setupSvc.getDbStatus();
           sendJson(res, 200, { code: 200, data, message: 'ok' });
           return;
@@ -564,19 +581,26 @@ async function startSetupOnlyFallbackServer(
         if (req.method === 'POST' && pathname === '/api/setup/init-db') {
           const body = await readJsonBody(req);
           const data = await setupSvc.initDbTables(body);
+          const shouldSwitch = Boolean(data?.ok) && !hotSwitching;
+          if (shouldSwitch) {
+            hotSwitching = true;
+          }
           sendJson(res, 200, { code: 200, data, message: 'ok' });
-          if (data?.ok) {
-            setImmediate(() => {
-              server?.close(async () => {
-                try {
-                  console.log('\x1b[32m[Admin 2.0 Server] 数据库初始化完成，正在热切换至完整业务服务...\x1b[0m');
-                  await bootstrap(options);
-                } catch (bootErr) {
-                  console.error('[Admin 2.0 Server] 热切换启动失败:', bootErr);
-                }
-              });
-              // Close lingering browser keep-alive sockets so port rebind happens immediately
-              setTimeout(() => server?.closeAllConnections?.(), 100);
+          if (shouldSwitch) {
+            setImmediate(async () => {
+              try {
+                console.log('\x1b[32m[Admin 2.0 Server] 数据库初始化完成，正在平滑切换至完整业务服务...\x1b[0m');
+                const fullApp = (await bootstrap({ ...options, listen: false, initOnly: true })) as NestExpressApplication;
+                const expressHandler = fullApp.getHttpAdapter().getInstance() as (req: any, res: any) => void;
+                // Swap request handler in place on the open HTTP server for zero-downtime transition (no 503 gap)
+                activeApp = fullApp;
+                activeHandler = expressHandler;
+                hotSwitching = false;
+                console.log(`[Admin 2.0 Server] Micro-kernel API server is running on http://localhost:${listenPort}/api (Web: http://localhost:${CLIENT_DEV_PORT})`);
+              } catch (bootErr) {
+                hotSwitching = false;
+                console.error('[Admin 2.0 Server] 热切换启动失败:', bootErr);
+              }
             });
           }
           return;
@@ -588,9 +612,11 @@ async function startSetupOnlyFallbackServer(
         sendJson(res, status, { code: status, message, error: message });
       }
     })();
-  });
+  };
 
-  const listenPort = typeof options.listen === 'number' ? options.listen : PORT;
+  let activeHandler: (req: any, res: any) => void = fallbackHandler;
+  const server = createServer((req, res) => activeHandler(req, res));
+
   await new Promise<void>((resolve, reject) => {
     const onError = (err: any) => {
       server.off('listening', onListening);
@@ -605,7 +631,14 @@ async function startSetupOnlyFallbackServer(
     server.once('listening', onListening);
     server.listen(listenPort, SERVER_HOST);
   });
-  return { close: () => new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve())) };
+  return {
+    close: async () => {
+      try {
+        await activeApp?.close?.();
+      } catch {}
+      await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()));
+    },
+  };
 }
 
 export function checkAndRunMainCli(entryArg = process.argv[1], bootstrapFn = bootstrap, listenPort = PORT) {

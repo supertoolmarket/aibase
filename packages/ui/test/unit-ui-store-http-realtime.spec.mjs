@@ -1015,16 +1015,30 @@ async function runTests() {
   useAuthStore.getState().setShowSelectTenantDialog(true);
   assert.equal(useAuthStore.getState().showSelectTenantDialog, true);
 
-  // logout
+  // logout (must clear accessToken & Zustand account BEFORE awaiting /auth/logout so widgets unmount without 401 bursts)
+  setAccessToken('active_tok');
+  useAuthStore.setState({
+    sessionId: 'sid_1',
+    account: { id: 'acc_1', displayName: 'Tester' },
+    currentTenant: { id: 't_1', name: 'Demo' },
+    authStage: 'authenticated',
+  });
+  let tokenDuringLogoutReq = 'UNSET';
+  let accountDuringLogoutReq = 'UNSET';
   apiClient.defaults.adapter = async (config) => {
     if (config.url === '/auth/logout') {
+      tokenDuringLogoutReq = getAccessToken();
+      accountDuringLogoutReq = useAuthStore.getState().account;
       return { data: { code: 0, data: 'ok' }, status: 200, statusText: 'OK', headers: {}, config };
     }
     return { data: {}, status: 200, statusText: 'OK', headers: {}, config };
   };
   await useAuthStore.getState().logout();
+  assert.equal(tokenDuringLogoutReq, null);
+  assert.equal(accountDuringLogoutReq, null);
   assert.equal(useAuthStore.getState().authStage, 'unauthenticated');
   assert.equal(useAuthStore.getState().ready, true);
+  assert.equal(shouldAttemptRefresh({ hasAccessToken: true, url: '/auth/logout' }), false);
 
   // bootstrap (no token)
   clearAccessToken();

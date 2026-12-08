@@ -1454,13 +1454,15 @@ async function runTests() {
   assert.equal(quickDoneCalled, true);
   quickRender.unmount();
 
-  // SetupPage: Uninitialized DB -> Choice screen shows Quick Trial first & auto-initializes DB in one click
+  // SetupPage: Uninitialized DB -> Quick Trial tries postgres/postgres first without showing DBA form; expands on mismatch
   const prevAdapter = apiClient.defaults.adapter;
   let quickColdInitCalled = false;
   let quickColdSetupCalled = false;
   let tablesInitialized = false;
+  let triedDefaultPostgres = false;
   apiClient.defaults.adapter = async (config) => {
     const u = config.url || '';
+    const payload = config.data ? (typeof config.data === 'string' ? JSON.parse(config.data) : config.data) : {};
     if (u.includes('/setup/db-status')) {
       return {
         status: 200,
@@ -1477,6 +1479,10 @@ async function runTests() {
       };
     }
     if (u.includes('/setup/test-db')) {
+      if (payload.password === 'postgres') {
+        triedDefaultPostgres = true;
+        return { status: 200, data: { code: 200, data: { ok: false, message: '数据库账号或密码不正确' } } };
+      }
       return { status: 200, data: { code: 200, data: { ok: true, databaseExists: true, hasTables: false, tableCount: 0 } } };
     }
     if (u.includes('/setup/init-db')) {
@@ -1496,13 +1502,24 @@ async function runTests() {
   assert.ok(coldQuickBtn, 'SetupPage must show One-Step Quick Trial option even before DB initialization');
   await act(async () => { coldQuickBtn.click(); });
   const coldDbPwd = coldQuickRender.container.querySelector('[data-testid="setup-db-password"]');
+  const coldDbPanel = coldDbPwd?.closest('div[hidden]');
+  assert.ok(coldDbPanel, 'Quick Trial must keep DBA form hidden initially for non-IT users');
   const coldQuickPwd = coldQuickRender.container.querySelector('[data-testid="setup-quick-password"]');
   const coldFinishBtn = coldQuickRender.container.querySelector('[data-testid="setup-quick-finish-btn"]');
   assert.ok(coldDbPwd && coldQuickPwd && coldFinishBtn);
-  act(() => {
-    setInputValue(coldDbPwd, 'PgPass!123');
-    setInputValue(coldQuickPwd, 'Demo@12345');
+
+  // First click with only quick password -> tries default postgres/postgres, fails, and reveals DB settings
+  act(() => { setInputValue(coldQuickPwd, 'Demo@12345'); });
+  await act(async () => {
+    coldFinishBtn.click();
+    await new Promise((r) => setTimeout(r, 50));
   });
+  assert.equal(triedDefaultPostgres, true, 'Quick Trial must automatically attempt default postgres/postgres first');
+  assert.equal(coldDbPanel.hasAttribute('hidden'), false, 'DB configuration must auto-expand when default postgres/postgres fails');
+  assert.ok(coldQuickRender.container.querySelector('[data-testid="setup-error-alert"]'));
+
+  // Enter real DB password and retry -> auto-inits DB and finishes Quick Trial in one flow
+  act(() => { setInputValue(coldDbPwd, 'PgPass!123'); });
   await act(async () => {
     coldFinishBtn.click();
     await new Promise((r) => setTimeout(r, 80));
@@ -1511,6 +1528,51 @@ async function runTests() {
   assert.equal(quickColdSetupCalled, true, 'One-step Quick Trial must proceed directly to /setup/quick after init');
   assert.ok(coldQuickRender.container.querySelector('[data-testid="setup-quick-done-card"]'));
   coldQuickRender.unmount();
+
+  // Case B: Default postgres/postgres succeeds -> zero DB inputs needed at all
+  let defaultSuccessInitCalled = false;
+  let defaultSuccessQuickCalled = false;
+  let defaultTablesReady = false;
+  apiClient.defaults.adapter = async (config) => {
+    const u = config.url || '';
+    const payload = config.data ? (typeof config.data === 'string' ? JSON.parse(config.data) : config.data) : {};
+    if (u.includes('/setup/db-status')) {
+      return {
+        status: 200,
+        data: {
+          code: 200,
+          data: { ok: true, connected: defaultTablesReady, tablesCreated: defaultTablesReady, tableCount: defaultTablesReady ? 15 : 0, info: { host: '127.0.0.1', port: '5432', database: 'aibase', username: 'postgres', hasSavedCredentials: false } },
+        },
+      };
+    }
+    if (u.includes('/setup/test-db')) {
+      assert.equal(payload.password, 'postgres');
+      return { status: 200, data: { code: 200, data: { ok: true, databaseExists: true, hasTables: false, tableCount: 0 } } };
+    }
+    if (u.includes('/setup/init-db')) {
+      assert.equal(payload.password, 'postgres');
+      defaultSuccessInitCalled = true;
+      defaultTablesReady = true;
+      return { status: 200, data: { code: 200, data: { ok: true, envWritten: true } } };
+    }
+    if (u.includes('/setup/quick')) {
+      defaultSuccessQuickCalled = true;
+      return { status: 200, data: { code: 200, data: { ok: true, mode: 'singleTenant', credentials: [] } } };
+    }
+    return prevAdapter(config);
+  };
+  const zeroItRender = renderToContainer(React.createElement(SetupPage, { onCompleted: () => {} }));
+  await act(async () => { await new Promise((r) => setTimeout(r, 40)); });
+  await act(async () => { zeroItRender.container.querySelector('[data-testid="setup-quick-mode-btn"]')?.click(); });
+  act(() => { setInputValue(zeroItRender.container.querySelector('[data-testid="setup-quick-password"]'), 'Demo@12345'); });
+  await act(async () => {
+    zeroItRender.container.querySelector('[data-testid="setup-quick-finish-btn"]')?.click();
+    await new Promise((r) => setTimeout(r, 80));
+  });
+  assert.equal(defaultSuccessInitCalled, true);
+  assert.equal(defaultSuccessQuickCalled, true);
+  assert.ok(zeroItRender.container.querySelector('[data-testid="setup-quick-done-card"]'));
+  zeroItRender.unmount();
   apiClient.defaults.adapter = prevAdapter;
 
   console.log('  ✓ RegisterPage & SetupPage tests passed');
@@ -2311,15 +2373,31 @@ async function runTests() {
   assert.ok(appLoadingRender.container);
   appLoadingRender.unmount();
 
-  // Stage 2: Setup stage
+  // Stage 2: Setup stage (must NOT fire /platform-settings, /auth/me, or /auth/refresh even with stale expired token)
+  const prevStage2Adapter = apiClient.defaults.adapter;
+  const setupBootRequestedUrls = [];
+  const staleExpiredHeader = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const staleExpiredPayload = btoa(JSON.stringify({ sub: 'stale', exp: Math.floor(Date.now() / 1000) - 3600 }));
+  localStorage.setItem('admin2_accessToken', `${staleExpiredHeader}.${staleExpiredPayload}.sig`);
+  apiClient.defaults.adapter = async (cfg) => {
+    setupBootRequestedUrls.push(cfg.url || '');
+    return prevStage2Adapter(cfg);
+  };
   mockSetupCompleted = false;
-  useAuthStore.setState({ ready: true, authStage: 'setup', account: null });
+  useAuthStore.setState({ ready: false, authStage: 'unauthenticated', account: null });
   const appSetupRender = renderToContainer(React.createElement(AdminApp));
   await act(async () => {
-    await new Promise((r) => setTimeout(r, 50));
+    await new Promise((r) => setTimeout(r, 60));
   });
   assert.ok(appSetupRender.container.textContent.includes('数据库') || appSetupRender.container.textContent.includes('就绪'));
+  assert.equal(
+    setupBootRequestedUrls.some((u) => u.includes('/platform-settings') || u.includes('/auth/')),
+    false,
+    `Setup cold-start must not call /platform-settings or /auth/* (saw: ${setupBootRequestedUrls.join(', ')})`,
+  );
+  assert.equal(localStorage.getItem('admin2_accessToken'), null, 'Setup cold-start must clear stale access token');
   appSetupRender.unmount();
+  apiClient.defaults.adapter = prevStage2Adapter;
   mockSetupCompleted = true;
 
   // Stage 3: Unauthenticated /register

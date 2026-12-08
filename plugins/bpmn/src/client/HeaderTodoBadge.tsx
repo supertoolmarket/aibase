@@ -15,8 +15,10 @@ export function HeaderTodoBadge({ initialCount = 0, sseClient }: HeaderTodoBadge
 
   const reqGenRef = React.useRef(0);
   const scopeIdRef = React.useRef(0);
+  const loggedOutRef = React.useRef(false);
 
   const fetchCount = React.useCallback(async () => {
+    if (loggedOutRef.current) return;
     const currentGen = ++reqGenRef.current;
     const currentScope = scopeIdRef.current;
 
@@ -70,19 +72,26 @@ export function HeaderTodoBadge({ initialCount = 0, sseClient }: HeaderTodoBadge
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
 
-    const onScopeChange = () => {
+    const onTenantChange = () => {
+      loggedOutRef.current = false;
       scopeIdRef.current++;
       setTodoCount(0);
       void fetchCount();
     };
-    window.addEventListener('admin:tenant-changed', onScopeChange);
-    window.addEventListener('admin:logout', onScopeChange);
+    const onLogout = () => {
+      loggedOutRef.current = true;
+      scopeIdRef.current++;
+      reqGenRef.current++;
+      setTodoCount(0);
+    };
+    window.addEventListener('admin:tenant-changed', onTenantChange);
+    window.addEventListener('admin:logout', onLogout);
 
     return () => {
       unsubSse?.();
       document.removeEventListener('visibilitychange', onVisibilityChange);
-      window.removeEventListener('admin:tenant-changed', onScopeChange);
-      window.removeEventListener('admin:logout', onScopeChange);
+      window.removeEventListener('admin:tenant-changed', onTenantChange);
+      window.removeEventListener('admin:logout', onLogout);
     };
   }, [fetchCount, sseClient, triggerReconcile]);
 

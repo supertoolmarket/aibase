@@ -102,18 +102,15 @@ test('Admin 2.0 无库冷启动 → 自动建库 → 生成 .env → 热切换 �
     assert.ok(envText.includes('JWT_SECRET='), '.env 应自动生成 JWT_SECRET');
 
     let dbStatus = null;
-    for (let i = 0; i < 30; i++) {
-      await new Promise((r) => setTimeout(r, 400));
-      try {
-        const r = await fetch(`${BASE_URL}/api/setup/db-status`);
-        if (r.ok) {
-          const json = await r.json();
-          if (json?.data?.tablesCreated) {
-            dbStatus = json;
-            break;
-          }
-        }
-      } catch {}
+    for (let i = 0; i < 120; i++) {
+      const r = await fetch(`${BASE_URL}/api/setup/db-status`);
+      assert.equal(r.status, 200, `热切换期间 /api/setup/db-status 不得返回 ${r.status} (第 ${i + 1} 次探测)`);
+      const json = await r.json();
+      if (json?.data?.tablesCreated && !json?.data?.switching) {
+        dbStatus = json;
+        break;
+      }
+      await new Promise((rWait) => setTimeout(rWait, 50));
     }
     assert.ok(dbStatus?.data?.tablesCreated, `热切换后未检测到表就绪: ${JSON.stringify(dbStatus)}\n${logs}`);
 

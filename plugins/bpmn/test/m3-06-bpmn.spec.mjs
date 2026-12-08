@@ -2587,9 +2587,24 @@ try {
     await flushPromises(20);
 
     assert.ok(container.querySelector('button') !== null);
+
+    let fetchesBeforeLogout = 0;
+    globalThis.fetch = async (url) => {
+      if (url.includes('/api/bpmn/badges')) {
+        fetchesBeforeLogout++;
+        return new Response(JSON.stringify({ todoCount: 9 }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      return origFetch(url);
+    };
+    act(() => {
+      window.dispatchEvent(new Event('admin:logout'));
+    });
+    await flushPromises(20);
+    assert.equal(fetchesBeforeLogout, 0, 'HeaderTodoBadge must NOT fetch /api/bpmn/badges on admin:logout');
+
     cleanup();
     globalThis.fetch = origFetch;
-    console.log('  ✓ M3-06-RT-007: 租户切换事件重置作用域，废弃旧作用域迟到响应');
+    console.log('  ✓ M3-06-RT-007: 租户切换事件重置作用域，废弃旧作用域迟到响应；登出不触发 401 请求');
   }
 
   // ============================================================================
