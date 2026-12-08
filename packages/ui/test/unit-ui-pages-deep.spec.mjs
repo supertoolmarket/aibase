@@ -1257,6 +1257,13 @@ async function runTests() {
     await new Promise((r) => setTimeout(r, 50));
   });
 
+  // Choice screen appears immediately on launch; select Manual 5-Step Setup
+  const enterManualBtn = setupRender.container.querySelector('[data-testid="setup-manual-mode-btn"]');
+  assert.ok(enterManualBtn, 'SetupPage initial landing must offer Step-by-Step Setup button');
+  await act(async () => {
+    enterManualBtn.click();
+  });
+
   // Step 1: Toggle optional restricted DB roles section & verify missing superuser password guard
   const optionalToggle = Array.from(setupRender.container.querySelectorAll('button')).find((b) =>
     b.textContent?.includes('选填：自定义日常业务与后台调度账号'),
@@ -1402,7 +1409,7 @@ async function runTests() {
     await new Promise((r) => setTimeout(r, 50));
   });
   const enterQuickBtn = quickRender.container.querySelector('[data-testid="setup-quick-mode-btn"]');
-  assert.ok(enterQuickBtn, 'SetupPage Step 1 must display Quick Experience button when tables are ready');
+  assert.ok(enterQuickBtn, 'SetupPage landing screen must immediately display One-Step Quick Trial button');
   await act(async () => {
     enterQuickBtn.click();
   });
@@ -1446,6 +1453,65 @@ async function runTests() {
   });
   assert.equal(quickDoneCalled, true);
   quickRender.unmount();
+
+  // SetupPage: Uninitialized DB -> Choice screen shows Quick Trial first & auto-initializes DB in one click
+  const prevAdapter = apiClient.defaults.adapter;
+  let quickColdInitCalled = false;
+  let quickColdSetupCalled = false;
+  let tablesInitialized = false;
+  apiClient.defaults.adapter = async (config) => {
+    const u = config.url || '';
+    if (u.includes('/setup/db-status')) {
+      return {
+        status: 200,
+        data: {
+          code: 200,
+          data: {
+            ok: true,
+            connected: tablesInitialized,
+            tablesCreated: tablesInitialized,
+            tableCount: tablesInitialized ? 15 : 0,
+            info: { host: '127.0.0.1', port: '5432', database: 'aibase', username: 'postgres', hasSavedCredentials: false },
+          },
+        },
+      };
+    }
+    if (u.includes('/setup/test-db')) {
+      return { status: 200, data: { code: 200, data: { ok: true, databaseExists: true, hasTables: false, tableCount: 0 } } };
+    }
+    if (u.includes('/setup/init-db')) {
+      quickColdInitCalled = true;
+      tablesInitialized = true;
+      return { status: 200, data: { code: 200, data: { ok: true, databaseCreated: false, envWritten: true } } };
+    }
+    if (u.includes('/setup/quick')) {
+      quickColdSetupCalled = true;
+      return { status: 200, data: { code: 200, data: { ok: true, mode: 'singleTenant', credentials: [] } } };
+    }
+    return prevAdapter(config);
+  };
+  const coldQuickRender = renderToContainer(React.createElement(SetupPage, { onCompleted: () => {} }));
+  await act(async () => { await new Promise((r) => setTimeout(r, 40)); });
+  const coldQuickBtn = coldQuickRender.container.querySelector('[data-testid="setup-quick-mode-btn"]');
+  assert.ok(coldQuickBtn, 'SetupPage must show One-Step Quick Trial option even before DB initialization');
+  await act(async () => { coldQuickBtn.click(); });
+  const coldDbPwd = coldQuickRender.container.querySelector('[data-testid="setup-db-password"]');
+  const coldQuickPwd = coldQuickRender.container.querySelector('[data-testid="setup-quick-password"]');
+  const coldFinishBtn = coldQuickRender.container.querySelector('[data-testid="setup-quick-finish-btn"]');
+  assert.ok(coldDbPwd && coldQuickPwd && coldFinishBtn);
+  act(() => {
+    setInputValue(coldDbPwd, 'PgPass!123');
+    setInputValue(coldQuickPwd, 'Demo@12345');
+  });
+  await act(async () => {
+    coldFinishBtn.click();
+    await new Promise((r) => setTimeout(r, 80));
+  });
+  assert.equal(quickColdInitCalled, true, 'One-step Quick Trial must automatically call /setup/init-db when DB is uninitialized');
+  assert.equal(quickColdSetupCalled, true, 'One-step Quick Trial must proceed directly to /setup/quick after init');
+  assert.ok(coldQuickRender.container.querySelector('[data-testid="setup-quick-done-card"]'));
+  coldQuickRender.unmount();
+  apiClient.defaults.adapter = prevAdapter;
 
   console.log('  ✓ RegisterPage & SetupPage tests passed');
 

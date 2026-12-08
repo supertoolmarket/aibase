@@ -253,6 +253,17 @@ export function validateCorsOrigin(
   return callback(new Error(`CORS blocked for untrusted origin: ${origin}`), false);
 }
 
+function formatListenError(err: any, port: number | string): Error {
+  if (err?.code === 'EADDRINUSE') {
+    const wrapped = new Error(
+      `[Admin 2.0 Server] 端口 ${port} 已被占用，请先关闭已运行的 AIBase / Node 进程后重试（如：lsof -ti:${port} | xargs kill -9）。`,
+    ) as Error & { code?: string };
+    wrapped.code = 'EADDRINUSE';
+    return wrapped;
+  }
+  return err instanceof Error ? err : new Error(String(err));
+}
+
 export async function bootstrap(options: { listen?: boolean | number } = {}) {
   const runtimeRole = process.env.DB_APP_USER || 'admin2_app_user';
   const rlsUser = process.env.DB_RLS_USER || process.env.DB_APP_USER || 'admin2_app_user';
@@ -312,15 +323,16 @@ export async function bootstrap(options: { listen?: boolean | number } = {}) {
     const reason = !adminUser
       ? '尚未配置数据库连接凭据'
       : probeErr?.message || probeErr || 'database unreachable';
-    console.warn(
-      `\x1b[33m[Admin 2.0 Server] 未检测到可用数据库 (${reason})，已进入「首次安装向导」降级模式\x1b[0m`,
+    // Normal cold-start fallback must log to stdout so dev.mjs does not label it as an ERROR
+    console.log(
+      `\x1b[33m[Admin 2.0 Server] 未检测到可用数据库 (${reason})，已进入「首次启用向导」模式 → http://localhost:${CLIENT_DEV_PORT}\x1b[0m`,
     );
     return startSetupOnlyFallbackServer(options, backendPlugins, frontendPlugins);
   }
 
   if (!coreTablesReady && options.listen !== false) {
-    console.warn(
-      '\x1b[33m[Admin 2.0 Server] 检测到数据库为空库或缺少内核表结构，已进入「首次安装向导」降级模式\x1b[0m',
+    console.log(
+      `\x1b[33m[Admin 2.0 Server] 检测到数据库为空库或缺少内核表结构，已进入「首次启用向导」模式 → http://localhost:${CLIENT_DEV_PORT}\x1b[0m`,
     );
     return startSetupOnlyFallbackServer(options, backendPlugins, frontendPlugins);
   }
@@ -452,7 +464,11 @@ export async function bootstrap(options: { listen?: boolean | number } = {}) {
   });
 
   if (typeof options.listen === 'number') {
-    await app.listen(options.listen, SERVER_HOST);
+    try {
+      await app.listen(options.listen, SERVER_HOST);
+    } catch (err: any) {
+      throw formatListenError(err, options.listen);
+    }
     console.log(`[Admin 2.0 Server] Micro-kernel API server is running on http://localhost:${options.listen}/api (Web: http://localhost:${CLIENT_DEV_PORT})`);
   }
   return app;
@@ -575,11 +591,19 @@ async function startSetupOnlyFallbackServer(
   });
 
   const listenPort = typeof options.listen === 'number' ? options.listen : PORT;
-  await new Promise<void>((resolve) => {
-    server.listen(listenPort, SERVER_HOST, () => {
+  await new Promise<void>((resolve, reject) => {
+    const onError = (err: any) => {
+      server.off('listening', onListening);
+      reject(formatListenError(err, listenPort));
+    };
+    const onListening = () => {
+      server.off('error', onError);
       console.log(`🚀 Admin 2.0 Setup-Only Fallback listening on http://${SERVER_HOST}:${listenPort}/api`);
       resolve();
-    });
+    };
+    server.once('error', onError);
+    server.once('listening', onListening);
+    server.listen(listenPort, SERVER_HOST);
   });
   return { close: () => new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve())) };
 }
@@ -587,7 +611,11 @@ async function startSetupOnlyFallbackServer(
 export function checkAndRunMainCli(entryArg = process.argv[1], bootstrapFn = bootstrap, listenPort = PORT) {
   if (entryArg && (entryArg.endsWith('server/main.ts') || entryArg.endsWith('server/main.js') || entryArg === fileURLToPath(import.meta.url))) {
     return bootstrapFn({ listen: listenPort }).catch((err) => {
-      console.error('[Admin 2.0 Server] Fatal startup error:', err);
+      if (err?.code === 'EADDRINUSE') {
+        console.error(`\x1b[31m${err.message}\x1b[0m`);
+      } else {
+        console.error('[Admin 2.0 Server] Fatal startup error:', err);
+      }
       process.exit(1);
     });
   }

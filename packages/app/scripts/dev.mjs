@@ -105,13 +105,17 @@ export function startDevProcesses(options = {}) {
 
   serverProcess.on?.('exit', (code) => {
     if (code !== 0 && code !== null) {
-      console.error(`\x1b[31m[admin2-launcher] Server process exited with code ${code}\x1b[0m`);
+      console.error(
+        `\x1b[31m[admin2-launcher] 后端服务启动异常退出 (code ${code})，请确认端口 ${serverPort} 未被其他进程占用（可运行：lsof -ti:${serverPort} | xargs kill -9）。\x1b[0m`,
+      );
     }
   });
 
   clientProcess.on?.('exit', (code) => {
     if (code !== 0 && code !== null) {
-      console.error(`\x1b[31m[admin2-launcher] Client process exited with code ${code}\x1b[0m`);
+      console.error(
+        `\x1b[31m[admin2-launcher] 前端开发服务启动异常退出 (code ${code})，请确认端口 ${clientPort} 未被其他进程占用（可运行：lsof -ti:${clientPort} | xargs kill -9）。\x1b[0m`,
+      );
     }
   });
 

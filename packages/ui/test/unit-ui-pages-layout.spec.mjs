@@ -590,7 +590,7 @@ async function runTests() {
 
   // SetupPage
   const setupRender = renderToContainer(React.createElement(SetupPage));
-  assert.ok(setupRender.container.textContent.includes('数据库就绪') || setupRender.container.textContent.includes('Database'));
+  assert.ok(setupRender.container.querySelector('[data-testid="setup-choice-card"]'));
   setupRender.unmount();
 
   // AdminApp

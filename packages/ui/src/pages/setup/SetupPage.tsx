@@ -82,6 +82,14 @@ const SECRET_MASK_STYLE = { WebkitTextSecurity: 'disc' } as React.CSSProperties;
 export const SetupPage: React.FC<SetupPageProps> = ({ onCompleted }) => {
   const { t } = useTranslation();
   const { current: currentLang, switchLanguage } = useLanguageSwitch();
+  const [wizardPath, setWizardPath] = useState<'choice' | 'quick' | 'manual' | 'quickDone'>(() => {
+    try {
+      const saved = parseInt(sessionStorage.getItem(SETUP_STEP_STORAGE_KEY) || '1', 10);
+      return saved >= 2 && saved <= 5 ? 'manual' : 'choice';
+    } catch {
+      return 'choice';
+    }
+  });
   const [step, setStep] = useState<number>(() => {
     try {
       const saved = parseInt(sessionStorage.getItem(SETUP_STEP_STORAGE_KEY) || '1', 10);
@@ -120,9 +128,10 @@ export const SetupPage: React.FC<SetupPageProps> = ({ onCompleted }) => {
   const [envNotice, setEnvNotice] = useState<{ written: boolean; path?: string; content?: string } | null>(null);
   const [dbLoading, setDbLoading] = useState(true);
   const [initLoading, setInitLoading] = useState(false);
-  const [overwriteConfirm, setOverwriteConfirm] = useState<{ open: boolean; tableCount: number }>({
+  const [overwriteConfirm, setOverwriteConfirm] = useState<{ open: boolean; tableCount: number; pendingQuick?: boolean }>({
     open: false,
     tableCount: 0,
+    pendingQuick: false,
   });
 
   // Step 2: Mode & Login Methods
@@ -154,8 +163,7 @@ export const SetupPage: React.FC<SetupPageProps> = ({ onCompleted }) => {
   const [tenantAdminPassword, setTenantAdminPassword] = useState('');
   const [loadSampleData, setLoadSampleData] = useState(false);
 
-  // Quick Experience path
-  const [wizardPath, setWizardPath] = useState<'manual' | 'quick' | 'quickDone'>('manual');
+  // Quick Experience config state
   const [quickMode, setQuickMode] = useState<'singleTenant' | 'multiTenant'>('singleTenant');
   const [quickPassword, setQuickPassword] = useState('');
   const [showQuickPassword, setShowQuickPassword] = useState(false);
@@ -179,20 +187,23 @@ export const SetupPage: React.FC<SetupPageProps> = ({ onCompleted }) => {
     seederWarnings?: string[];
   } | null>(null);
 
-  const loadDbStatus = useCallback(async (retries = 0) => {
+  const loadDbStatus = useCallback(async (retries = 0, requireTables = false) => {
     setDbLoading(true);
     try {
       let res: any = null;
       for (let i = 0; i <= retries; i++) {
         try {
           res = await apiGet<any>('/setup/db-status');
-          break;
-        } catch (err: any) {
-          if (i < retries) {
-            await new Promise((r) => setTimeout(r, 600));
-            continue;
+          if (!requireTables || (res?.connected && res?.tablesCreated)) {
+            break;
           }
-          throw err;
+        } catch (err: any) {
+          if (i >= retries) {
+            throw err;
+          }
+        }
+        if (i < retries) {
+          await new Promise((r) => setTimeout(r, 500));
         }
       }
       setDbStatus(res);
@@ -205,8 +216,10 @@ export const SetupPage: React.FC<SetupPageProps> = ({ onCompleted }) => {
         if (res.info.database) setDbName(res.info.database);
         if (res.info.username) setDbUser(res.info.username);
       }
+      return res;
     } catch (err: any) {
       setErrorMsg(err?.message);
+      return null;
     } finally {
       setDbLoading(false);
     }
@@ -321,10 +334,10 @@ export const SetupPage: React.FC<SetupPageProps> = ({ onCompleted }) => {
         writeEnvFile: true,
       });
       if (res?.needConfirm || res?.alreadyExists) {
-        setOverwriteConfirm({ open: true, tableCount: res.tableCount ?? 0 });
+        setOverwriteConfirm({ open: true, tableCount: res.tableCount ?? 0, pendingQuick: false });
         return;
       }
-      setOverwriteConfirm({ open: false, tableCount: 0 });
+      setOverwriteConfirm({ open: false, tableCount: 0, pendingQuick: false });
       if (res?.message) setDbActionMsg(res.message);
       if (res?.ok) {
         setDbStatus((prev) => ({ ...prev, connected: true, tablesCreated: true }));
@@ -336,12 +349,12 @@ export const SetupPage: React.FC<SetupPageProps> = ({ onCompleted }) => {
           content: res.envContent,
         });
       }
-      await loadDbStatus(8);
+      await loadDbStatus(12, true);
       if (res?.ok) {
         setVerifiedSignature(currentDbSignature);
         setShowDbConfig(false);
-        if (advanceOnSuccess && wizardPath !== 'quick') {
-          setWizardPath('quick');
+        if (advanceOnSuccess && wizardPath === 'manual') {
+          setStep(2);
         }
       }
     } catch (err: any) {
@@ -453,15 +466,17 @@ export const SetupPage: React.FC<SetupPageProps> = ({ onCompleted }) => {
     }
   };
 
-  const handleQuickFinish = async () => {
+  const handleQuickFinish = async (confirmOverwrite = false) => {
     setErrorMsg(null);
-    let readyForQuick = dbHealthyAndReady;
-    const shouldVerifyDb =
-      (dbFormDirty && verifiedSignature !== currentDbSignature) ||
-      (!readyForQuick && Boolean(dbStatus?.info?.hasSavedCredentials || dbPassword));
+    if (quickPassword.length < 8 || !/^(?=.*[A-Za-z])(?=.*\d).+$/.test(quickPassword)) {
+      setErrorMsg(t('ui:setup.errQuickPwdPolicy'));
+      return;
+    }
 
-    if (shouldVerifyDb) {
-      const validationErr = validateDbInputs(false);
+    let readyForQuick = dbHealthyAndReady && !dbTargetChanged && !(dbFormDirty && verifiedSignature !== currentDbSignature);
+
+    if (!readyForQuick) {
+      const validationErr = validateDbInputs(true);
       if (validationErr) {
         setShowDbConfig(true);
         setErrorMsg(validationErr);
@@ -470,46 +485,73 @@ export const SetupPage: React.FC<SetupPageProps> = ({ onCompleted }) => {
       setSubmitting(true);
       try {
         const testRes = await apiPost<any>('/setup/test-db', buildDbPayload());
-        if (!testRes?.ok || !testRes?.hasTables || testRes?.databaseExists === false) {
+        if (!testRes?.ok) {
           setVerifiedSignature(null);
           setShowDbConfig(true);
-          if (testRes?.databaseExists === false) {
-            setShowAdvancedDbFields(true);
-          }
+          setShowAdvancedDbFields(true);
           setErrorMsg(testRes?.message || t('ui:setup.quickDbNotReadyErr'));
           return;
         }
-        setVerifiedSignature(currentDbSignature);
-        setDbStatus((prev) => ({
-          ...prev,
-          connected: true,
-          tablesCreated: true,
-          tableCount: testRes.tableCount ?? prev?.tableCount ?? 0,
-        }));
-        readyForQuick = true;
-        if (dbTargetChanged) {
-          setShowDbConfig(true);
-          setErrorMsg(t('ui:setup.quickDbNotReadyErr'));
-          return;
+
+        // Automatically initialize tables and persist .env when storage is missing, uninitialized, or fallback-only
+        const needsInitDb =
+          confirmOverwrite ||
+          !testRes?.hasTables ||
+          testRes?.databaseExists === false ||
+          !dbStatus?.connected ||
+          dbTargetChanged;
+
+        if (needsInitDb) {
+          const initRes = await apiPost<any>('/setup/init-db', {
+            ...buildDbPayload(),
+            confirmOverwrite,
+            writeEnvFile: true,
+          });
+          if (initRes?.needConfirm || initRes?.alreadyExists) {
+            setOverwriteConfirm({ open: true, tableCount: initRes.tableCount ?? 0, pendingQuick: true });
+            return;
+          }
+          setOverwriteConfirm({ open: false, tableCount: 0, pendingQuick: false });
+          if (!initRes?.ok) {
+            setShowDbConfig(true);
+            setErrorMsg(initRes?.message || t('ui:setup.quickDbNotReadyErr'));
+            return;
+          }
+          const refreshed = await loadDbStatus(16, true);
+          if (!refreshed?.connected || !refreshed?.tablesCreated) {
+            setShowDbConfig(true);
+            setErrorMsg(t('ui:setup.quickDbNotReadyErr'));
+            return;
+          }
+        } else {
+          setDbStatus((prev) => ({
+            ...prev,
+            connected: true,
+            tablesCreated: true,
+            tableCount: testRes.tableCount ?? prev?.tableCount ?? 0,
+          }));
         }
+
+        setVerifiedSignature(currentDbSignature);
+        setShowDbConfig(false);
+        readyForQuick = true;
       } catch (testErr: any) {
         setVerifiedSignature(null);
         setShowDbConfig(true);
+        setShowAdvancedDbFields(true);
         setErrorMsg(testErr?.message || t('ui:setup.quickDbNotReadyErr'));
         return;
       } finally {
         setSubmitting(false);
       }
     }
+
     if (!readyForQuick) {
       setShowDbConfig(true);
       setErrorMsg(t('ui:setup.quickDbNotReadyErr'));
       return;
     }
-    if (quickPassword.length < 8 || !/^(?=.*[A-Za-z])(?=.*\d).+$/.test(quickPassword)) {
-      setErrorMsg(t('ui:setup.errQuickPwdPolicy'));
-      return;
-    }
+
     setSubmitting(true);
     try {
       const res = await apiPost<any>('/setup/quick', {
@@ -912,7 +954,7 @@ export const SetupPage: React.FC<SetupPageProps> = ({ onCompleted }) => {
 
       <main className="flex-1 flex flex-col items-center justify-center p-4 sm:p-6">
         <div className="w-full max-w-3xl space-y-5">
-          {wizardPath === 'manual' && step >= 2 ? (
+          {wizardPath === 'manual' && (
             <div className="grid grid-cols-5 gap-2">
               {STEPS.map((s) => {
                 const Icon = s.icon;
@@ -937,47 +979,107 @@ export const SetupPage: React.FC<SetupPageProps> = ({ onCompleted }) => {
                 );
               })}
             </div>
-          ) : (
-            <div className="grid grid-cols-2 gap-2">
-              {([
-                {
-                  id: 1,
-                  label: t('ui:setup.simpleSteps.1'),
-                  done: Boolean(dbStatus?.tablesCreated) || wizardPath !== 'manual',
-                  active: wizardPath === 'manual' && step === 1 && !dbStatus?.tablesCreated,
-                },
-                {
-                  id: 2,
-                  label: t('ui:setup.simpleSteps.2'),
-                  done: wizardPath === 'quickDone',
-                  active: (wizardPath === 'manual' && step === 1 && Boolean(dbStatus?.tablesCreated)) || wizardPath === 'quick',
-                },
-              ] as const).map((item) => (
+          )}
+
+          {wizardPath === 'choice' && (
+            <Card className="shadow-md" data-testid="setup-choice-card">
+              <CardHeader className="pb-4">
+                <CardTitle className="text-lg">{t('ui:setup.choiceTitle')}</CardTitle>
+                <CardDescription className="text-xs leading-relaxed">
+                  {t('ui:setup.choiceDesc')}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {errorMsg && (
+                  <Alert variant="destructive" data-testid="setup-error-alert">
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertDescription className="text-xs ml-2">{errorMsg}</AlertDescription>
+                  </Alert>
+                )}
+
                 <div
-                  key={item.id}
-                  className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs transition-colors ${
-                    item.active
-                      ? 'bg-background border border-primary/40 text-foreground font-semibold shadow-xs'
-                      : item.done
-                        ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-medium'
-                        : 'bg-background/60 text-muted-foreground'
+                  className={`rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs ${
+                    dbHealthyAndReady ? 'bg-emerald-500/8' : 'bg-muted/50'
                   }`}
                 >
-                  {item.done && !item.active ? (
-                    <CheckCircle2 className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                  ) : (
+                  <div className="flex items-center gap-2">
                     <span
-                      className={`size-4 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 ${
-                        item.active ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
+                      className={`size-2 rounded-full shrink-0 ${
+                        dbLoading ? 'bg-muted-foreground animate-pulse' : dbHealthyAndReady ? 'bg-emerald-500' : 'bg-amber-500'
                       }`}
-                    >
-                      {item.id}
+                    />
+                    <span className="font-medium">
+                      {dbLoading
+                        ? t('ui:setup.dbChecking')
+                        : dbHealthyAndReady
+                          ? t('ui:setup.tablesReady')
+                          : t('ui:setup.tablesPending')}
                     </span>
-                  )}
-                  <span className="truncate">{item.label}</span>
+                    <span className="text-muted-foreground text-[11px]">
+                      {`${dbStatus?.info?.host || dbHost}:${dbStatus?.info?.port || dbPort}/${dbStatus?.info?.database || dbName}`}
+                    </span>
+                  </div>
                 </div>
-              ))}
-            </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" data-testid="setup-quick-choice-banner">
+                  <div className="rounded-xl border border-primary/40 bg-primary/5 p-5 flex flex-col justify-between gap-4">
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <Sparkles className="size-4 text-primary" />
+                        <Badge variant="secondary" className="text-[11px] bg-primary/10 text-primary border-0">
+                          {t('ui:setup.quickChoiceBadge')}
+                        </Badge>
+                      </div>
+                      <div className="text-sm font-semibold text-foreground">{t('ui:setup.quickChoiceTitle')}</div>
+                      <div className="text-xs text-muted-foreground leading-relaxed">
+                        {t('ui:setup.quickChoiceDesc')}
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      className="w-full"
+                      data-testid="setup-quick-mode-btn"
+                      onClick={() => {
+                        setErrorMsg(null);
+                        setWizardPath('quick');
+                      }}
+                    >
+                      {t('ui:setup.quickEnterBtn')}
+                      <ChevronRight className="size-4 ml-1" />
+                    </Button>
+                  </div>
+
+                  <div className="rounded-xl border border-border p-5 flex flex-col justify-between gap-4">
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <Sliders className="size-4 text-muted-foreground" />
+                        <Badge variant="outline" className="text-[11px] font-normal">
+                          {t('ui:setup.manualChoiceBadge')}
+                        </Badge>
+                      </div>
+                      <div className="text-sm font-semibold text-foreground">{t('ui:setup.manualChoiceTitle')}</div>
+                      <div className="text-xs text-muted-foreground leading-relaxed">
+                        {t('ui:setup.manualChoiceDesc')}
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="w-full"
+                      data-testid="setup-manual-mode-btn"
+                      onClick={() => {
+                        setErrorMsg(null);
+                        setWizardPath('manual');
+                        setStep(1);
+                      }}
+                    >
+                      {t('ui:setup.manualEnterBtn')}
+                      <ChevronRight className="size-4 ml-1" />
+                    </Button>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
           )}
 
           {wizardPath === 'quick' && (
@@ -1092,14 +1194,14 @@ export const SetupPage: React.FC<SetupPageProps> = ({ onCompleted }) => {
                       variant="ghost"
                       size="sm"
                       disabled={submitting}
+                      data-testid="setup-quick-back-choice-btn"
                       onClick={() => {
                         setErrorMsg(null);
-                        setWizardPath('manual');
-                        setStep(1);
+                        setWizardPath('choice');
                       }}
                     >
                       <ChevronLeft className="size-4 mr-1" />
-                      {t('ui:setup.quickBackDb')}
+                      {t('ui:setup.quickBackChoice')}
                     </Button>
                     <Button
                       type="button"
@@ -1110,7 +1212,7 @@ export const SetupPage: React.FC<SetupPageProps> = ({ onCompleted }) => {
                       onClick={() => {
                         setErrorMsg(null);
                         setWizardPath('manual');
-                        setStep(2);
+                        setStep(dbStatus?.tablesCreated ? 2 : 1);
                       }}
                     >
                       {t('ui:setup.quickBackManual')}
@@ -1120,11 +1222,11 @@ export const SetupPage: React.FC<SetupPageProps> = ({ onCompleted }) => {
                   <Button
                     type="button"
                     disabled={submitting}
-                    onClick={() => void handleQuickFinish()}
+                    onClick={() => void handleQuickFinish(false)}
                     data-testid="setup-quick-finish-btn"
                   >
                     {submitting && <Loader2 className="size-4 mr-1.5 animate-spin" />}
-                    {t('ui:setup.quickStartBtn')}
+                    {dbHealthyAndReady ? t('ui:setup.quickStartBtn') : t('ui:setup.quickAutoInitStartBtn')}
                   </Button>
                 </div>
               </CardContent>
@@ -1286,60 +1388,6 @@ export const SetupPage: React.FC<SetupPageProps> = ({ onCompleted }) => {
               {step === 1 && (
                 <div className="space-y-4">
                   {renderDbConnectionSection(Boolean(dbStatus?.tablesCreated))}
-
-                  {dbStatus?.tablesCreated && (
-                    <div className="space-y-3 pt-1" data-testid="setup-quick-choice-banner">
-                      <div className="text-sm font-semibold text-foreground">{t('ui:setup.chooseStartHeading')}</div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div className="rounded-xl border border-primary/35 bg-primary/5 p-4 flex flex-col justify-between gap-4">
-                          <div className="space-y-2">
-                            <div className="flex items-center justify-between gap-2">
-                              <Sparkles className="size-4 text-primary" />
-                              <Badge variant="secondary" className="text-[11px] bg-primary/10 text-primary border-0">
-                                {t('ui:setup.quickChoiceBadge')}
-                              </Badge>
-                            </div>
-                            <div className="text-sm font-semibold text-foreground">{t('ui:setup.quickChoiceTitle')}</div>
-                            <div className="text-xs text-muted-foreground leading-relaxed">
-                              {t('ui:setup.quickChoiceDesc')}
-                            </div>
-                          </div>
-                          <Button
-                            type="button"
-                            className="w-full"
-                            data-testid="setup-quick-mode-btn"
-                            onClick={() => {
-                              setErrorMsg(null);
-                              setWizardPath('quick');
-                            }}
-                          >
-                            {t('ui:setup.quickEnterBtn')}
-                            <ChevronRight className="size-4 ml-1" />
-                          </Button>
-                        </div>
-
-                        <div className="rounded-xl border border-border p-4 flex flex-col justify-between gap-4">
-                          <div className="space-y-2">
-                            <Sliders className="size-4 text-muted-foreground" />
-                            <div className="text-sm font-semibold text-foreground">{t('ui:setup.manualChoiceTitle')}</div>
-                            <div className="text-xs text-muted-foreground leading-relaxed">
-                              {t('ui:setup.manualChoiceDesc')}
-                            </div>
-                          </div>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            className="w-full"
-                            data-testid="setup-next-btn"
-                            onClick={handleNext}
-                          >
-                            {t('ui:setup.nextStep')}
-                            <ChevronRight className="size-4 ml-1" />
-                          </Button>
-                        </div>
-                      </div>
-                    </div>
-                  )}
                 </div>
               )}
 
@@ -1531,63 +1579,79 @@ export const SetupPage: React.FC<SetupPageProps> = ({ onCompleted }) => {
                 </div>
               )}
 
-              {!(step === 1 && dbStatus?.tablesCreated) && (
-                <div className="flex items-center justify-between pt-4 border-t" hidden={step === 1 && !dbFormVisible}>
-                  <div className="flex items-center gap-2">
-                    {step > 1 ? (
+              <div className="flex items-center justify-between pt-4 border-t">
+                <div className="flex items-center gap-2">
+                  {step > 1 ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={submitting}
+                      onClick={() => {
+                        setErrorMsg(null);
+                        setStep((s) => Math.max(1, s - 1));
+                      }}
+                    >
+                      <ChevronLeft className="size-4 mr-1" />
+                      {t('ui:setup.prevStep')}
+                    </Button>
+                  ) : (
+                    <>
                       <Button
                         type="button"
-                        variant="outline"
-                        disabled={submitting}
+                        variant="ghost"
+                        size="sm"
+                        disabled={initLoading}
+                        data-testid="setup-manual-back-choice-btn"
                         onClick={() => {
                           setErrorMsg(null);
-                          setStep((s) => Math.max(1, s - 1));
+                          setWizardPath('choice');
                         }}
                       >
                         <ChevronLeft className="size-4 mr-1" />
-                        {t('ui:setup.prevStep')}
+                        {t('ui:setup.quickBackChoice')}
                       </Button>
-                    ) : (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled={initLoading}
-                        onClick={() => void handleTestDb()}
-                      >
-                        {t('ui:setup.testDbBtn')}
-                      </Button>
-                    )}
-                  </div>
-
-                  {step === 1 ? (
-                    <Button
-                      type="button"
-                      disabled={initLoading}
-                      onClick={() => void handleInitDb(false, true)}
-                      data-testid="setup-init-db-btn"
-                    >
-                      {initLoading && <Loader2 className="size-4 mr-1.5 animate-spin" />}
-                      {t('ui:setup.initDbBtn')}
-                      <ChevronRight className="size-4 ml-1" />
-                    </Button>
-                  ) : step < 5 ? (
-                    <Button type="button" onClick={handleNext} data-testid="setup-next-btn">
-                      {t('ui:setup.nextStep')}
-                      <ChevronRight className="size-4 ml-1" />
-                    </Button>
-                  ) : (
-                    <Button
-                      type="button"
-                      disabled={submitting}
-                      onClick={() => void handleFinish()}
-                      data-testid="setup-finish-btn"
-                    >
-                      {submitting && <Loader2 className="size-4 mr-1.5 animate-spin" />}
-                      {t('ui:setup.finishBtn')}
-                    </Button>
+                      {!dbStatus?.tablesCreated && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={initLoading}
+                          onClick={() => void handleTestDb()}
+                        >
+                          {t('ui:setup.testDbBtn')}
+                        </Button>
+                      )}
+                    </>
                   )}
                 </div>
-              )}
+
+                {step === 1 && !dbStatus?.tablesCreated ? (
+                  <Button
+                    type="button"
+                    disabled={initLoading}
+                    onClick={() => void handleInitDb(false, true)}
+                    data-testid="setup-init-db-btn"
+                  >
+                    {initLoading && <Loader2 className="size-4 mr-1.5 animate-spin" />}
+                    {t('ui:setup.initDbBtn')}
+                    <ChevronRight className="size-4 ml-1" />
+                  </Button>
+                ) : step < 5 ? (
+                  <Button type="button" onClick={handleNext} data-testid="setup-next-btn">
+                    {t('ui:setup.nextStep')}
+                    <ChevronRight className="size-4 ml-1" />
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => void handleFinish()}
+                    data-testid="setup-finish-btn"
+                  >
+                    {submitting && <Loader2 className="size-4 mr-1.5 animate-spin" />}
+                    {t('ui:setup.finishBtn')}
+                  </Button>
+                )}
+              </div>
             </CardContent>
           </Card>
           )}
@@ -1613,15 +1677,22 @@ export const SetupPage: React.FC<SetupPageProps> = ({ onCompleted }) => {
             <Button
               type="button"
               variant="outline"
-              onClick={() => setOverwriteConfirm({ open: false, tableCount: 0 })}
+              onClick={() => setOverwriteConfirm({ open: false, tableCount: 0, pendingQuick: false })}
             >
               {t('ui:setup.cancel')}
             </Button>
             <Button
               type="button"
               variant="destructive"
-              disabled={initLoading}
-              onClick={() => void handleInitDb(true, !dbStatus?.tablesCreated)}
+              disabled={initLoading || submitting}
+              onClick={() => {
+                if (overwriteConfirm.pendingQuick) {
+                  setOverwriteConfirm({ open: false, tableCount: 0, pendingQuick: false });
+                  void handleQuickFinish(true);
+                } else {
+                  void handleInitDb(true, step === 1);
+                }
+              }}
             >
               {t('ui:setup.confirmOverwrite')}
             </Button>
