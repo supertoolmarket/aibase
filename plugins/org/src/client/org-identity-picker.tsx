@@ -107,9 +107,12 @@ export interface OrgIdentityPickerCapability {
   readonly dispose: () => void;
 }
 
-type OrgTranslateFn = (key: string, defaultValue: string, options?: Record<string, unknown>) => string;
+type OrgTranslateFn = {
+  (key: string, defaultValue: string): string;
+  (key: string, defaultValue: string, options: Record<string, unknown>): string;
+};
 
-const translateWithI18n: OrgTranslateFn = (key, defaultValue, options) =>
+const translateWithI18n: OrgTranslateFn = (key: string, defaultValue: string, options?: Record<string, unknown>) =>
   i18n.t(key, { defaultValue, ...options });
 
 function getLocalizedTypeLabels(t: OrgTranslateFn): Record<string, string> {

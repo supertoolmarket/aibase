@@ -123,7 +123,10 @@ const DRAWER_COPY = {
 } as const;
 
 type CopyLang = keyof typeof DRAWER_COPY;
-type TranslateFn = (key: string, defaultValue: string, options?: Record<string, any>) => unknown;
+type TranslateFn = {
+  (key: string, defaultValue: string): unknown;
+  (key: string, defaultValue: string, options: Record<string, any>): unknown;
+};
 
 function formatRelativeTime(input: Date | string | undefined, lang: CopyLang, t?: TranslateFn): string {
   if (!input) return '';
