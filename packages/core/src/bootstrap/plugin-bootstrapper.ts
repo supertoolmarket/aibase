@@ -1,5 +1,6 @@
 import path from 'node:path';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { Module, DynamicModule, Type } from '@nestjs/common';
 import pg from 'pg';
@@ -278,6 +279,25 @@ export class PluginBootstrapper {
     return resolveFrontendExtension(exp, targetName);
   }
 
+  private static resolvePluginImportTarget(decl: string, configDir: string): string {
+    if (decl.startsWith('./') || decl.startsWith('../') || path.isAbsolute(decl)) {
+      return pathToFileURL(path.resolve(configDir, decl)).href;
+    }
+
+    const searchDirs = Array.from(new Set([configDir, process.cwd()]));
+    for (const dir of searchDirs) {
+      try {
+        const hostRequire = createRequire(path.join(dir, 'package.json'));
+        const resolvedPath = hostRequire.resolve(decl);
+        return pathToFileURL(resolvedPath).href;
+      } catch {
+        // Try next candidate directory or fallback to native import()
+      }
+    }
+
+    return decl;
+  }
+
   public static async resolvePluginsFromConfig(
     configOrPath?: string | { plugins?: any[] },
   ): Promise<{ backendPlugins: AdminBackendPlugin[]; frontendPlugins: AdminFrontendPlugin[] }> {
@@ -326,9 +346,7 @@ export class PluginBootstrapper {
 
     for (const decl of pluginDeclarations) {
       if (typeof decl === 'string') {
-        const isRelative = decl.startsWith('./') || decl.startsWith('../');
-        const resolvedTarget = isRelative ? path.resolve(configDir, decl) : decl;
-        const importTarget = isRelative ? pathToFileURL(resolvedTarget).href : resolvedTarget;
+        const importTarget = this.resolvePluginImportTarget(decl, configDir);
 
         let mod: any;
         try {
