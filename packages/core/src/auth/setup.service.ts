@@ -998,8 +998,17 @@ export class SetupService {
   }
 
   private loadCoreSchemaSql(): string {
-    const schemaPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../database/schema.sql');
-    return readFileSync(schemaPath, 'utf-8');
+    const currentDir = path.dirname(fileURLToPath(import.meta.url));
+    const candidates = [
+      path.resolve(currentDir, '../database/schema.sql'),
+      path.resolve(currentDir, '../../database/schema.sql'),
+    ];
+    for (const candidate of candidates) {
+      if (existsSync(candidate)) {
+        return readFileSync(candidate, 'utf-8');
+      }
+    }
+    throw new Error(`Core schema.sql not found. Checked: ${candidates.join(', ')}`);
   }
 
   private extractAdminTableNames(content: string): string[] {

@@ -1,0 +1,282 @@
+/* ============================================
+   Tailwind CSS v4 Theme Variables (shadcn/ui New York)
+   ============================================ */
+
+@theme {
+  /* ── Base palette (neutral / zinc) ── */
+  --color-background: hsl(0 0% 100%);
+  --color-foreground: hsl(240 10% 3.9%);
+
+  --color-card: hsl(0 0% 100%);
+  --color-card-foreground: hsl(240 10% 3.9%);
+
+  --color-popover: hsl(0 0% 100%);
+  --color-popover-foreground: hsl(240 10% 3.9%);
+
+  /* ── Primary (default Zinc) ── */
+  --color-primary: hsl(240 5.9% 10%);
+  --color-primary-foreground: hsl(0 0% 98%);
+  --color-primary-border: hsl(240 5.9% 15%);
+
+  /* ── Secondary ── */
+  --color-secondary: hsl(240 4.8% 95.9%);
+  --color-secondary-foreground: hsl(240 5.9% 10%);
+  --color-secondary-border: hsl(240 5.9% 90%);
+
+  /* ── Muted ── */
+  --color-muted: hsl(240 4.8% 95.9%);
+  --color-muted-foreground: hsl(240 3.8% 46.1%);
+
+  /* ── Accent ── */
+  --color-accent: hsl(240 4.8% 94%);
+  --color-accent-foreground: hsl(240 5.9% 10%);
+
+  /* ── Destructive (red) ── */
+  --color-destructive: hsl(0 84.2% 60.2%);
+  --color-destructive-foreground: hsl(0 0% 98%);
+  --color-destructive-border: hsl(0 84.2% 55%);
+
+  /* ── Border & Input ── */
+  --color-border: hsl(240 5.9% 90%);
+  --color-input: hsl(240 5.9% 90%);
+  --color-ring: hsl(240 5.9% 10%);
+
+  /* ── Radius (default 0.3rem, supports dynamic injection) ── */
+  --radius: 0.3rem;
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: calc(var(--radius) - 1px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 2px);
+  --radius-2xl: calc(var(--radius) + 4px);
+
+  /* ── Sidebar (subtle contrast for shadcn Inset) ── */
+  --color-sidebar: hsl(0 0% 98%);
+  --color-sidebar-background: hsl(0 0% 98%);
+  --color-sidebar-foreground: hsl(240 5.3% 26.1%);
+  --color-sidebar-primary: var(--color-primary);
+  --color-sidebar-primary-foreground: var(--color-primary-foreground);
+  --color-sidebar-accent: hsl(240 4.8% 92%);
+  --color-sidebar-accent-foreground: hsl(240 5.9% 10%);
+  --color-sidebar-border: hsl(240 5.9% 90%);
+  --color-sidebar-ring: var(--color-ring);
+
+  /* ── Chart palette ── */
+  --color-chart-1: hsl(12 76% 61%);
+  --color-chart-2: hsl(173 58% 39%);
+  --color-chart-3: hsl(197 37% 24%);
+  --color-chart-4: hsl(43 74% 66%);
+  --color-chart-5: hsl(27 87% 67%);
+}
+
+/* ── Dark theme ── */
+.dark {
+  --color-background: hsl(240 10% 4%);
+  --color-foreground: hsl(0 0% 98%);
+
+  --color-card: hsl(240 10% 6.5%);
+  --color-card-foreground: hsl(0 0% 98%);
+
+  --color-popover: hsl(240 10% 6.5%);
+  --color-popover-foreground: hsl(0 0% 98%);
+
+  --color-primary: hsl(0 0% 98%);
+  --color-primary-foreground: hsl(240 5.9% 10%);
+  --color-primary-border: hsl(0 0% 90%);
+
+  --color-secondary: hsl(240 3.7% 15.9%);
+  --color-secondary-foreground: hsl(0 0% 98%);
+  --color-secondary-border: hsl(240 3.7% 20%);
+
+  --color-muted: hsl(240 3.7% 15.9%);
+  --color-muted-foreground: hsl(240 5% 64.9%);
+
+  --color-accent: hsl(240 3.7% 15.9%);
+  --color-accent-foreground: hsl(0 0% 98%);
+
+  --color-destructive: hsl(0 62.8% 50%);
+  --color-destructive-foreground: hsl(0 0% 98%);
+  --color-destructive-border: hsl(0 62.8% 40%);
+
+  --color-border: hsl(240 3.7% 16%);
+  --color-input: hsl(240 3.7% 16%);
+  --color-ring: hsl(240 4.9% 83.9%);
+
+  /* ── Dark sidebar ── */
+  --color-sidebar: hsl(240 5.9% 6%);
+  --color-sidebar-background: hsl(240 5.9% 6%);
+  --color-sidebar-foreground: hsl(240 4.8% 85%);
+  --color-sidebar-primary: var(--color-primary);
+  --color-sidebar-primary-foreground: var(--color-primary-foreground);
+  --color-sidebar-accent: hsl(240 3.7% 14%);
+  --color-sidebar-accent-foreground: hsl(0 0% 98%);
+  --color-sidebar-border: hsl(240 3.7% 13%);
+  --color-sidebar-ring: var(--color-ring);
+
+  --color-chart-1: hsl(220 70% 50%);
+  --color-chart-2: hsl(160 60% 45%);
+  --color-chart-3: hsl(30 80% 55%);
+  --color-chart-4: hsl(280 65% 60%);
+  --color-chart-5: hsl(340 75% 55%);
+}
+
+/* =========================================================================
+   shadcn Official Color Theme Presets
+   ========================================================================= */
+
+/* ── 1. Blue ── */
+[data-theme="blue"] {
+  --color-primary: hsl(221.2 83.2% 53.3%);
+  --color-primary-foreground: hsl(210 40% 98%);
+  --color-primary-border: hsl(221.2 83.2% 45%);
+  --color-ring: hsl(221.2 83.2% 53.3%);
+  --color-sidebar-primary: hsl(221.2 83.2% 53.3%);
+  --color-sidebar-primary-foreground: hsl(210 40% 98%);
+}
+.dark[data-theme="blue"], [data-theme="blue"].dark, .dark [data-theme="blue"] {
+  --color-primary: hsl(217.2 91.2% 59.8%);
+  --color-primary-foreground: hsl(222.2 47.4% 11.2%);
+  --color-primary-border: hsl(217.2 91.2% 50%);
+  --color-ring: hsl(217.2 91.2% 59.8%);
+  --color-sidebar-primary: hsl(217.2 91.2% 59.8%);
+  --color-sidebar-primary-foreground: hsl(222.2 47.4% 11.2%);
+}
+
+/* ── 2. Violet ── */
+[data-theme="violet"] {
+  --color-primary: hsl(262.1 83.3% 57.8%);
+  --color-primary-foreground: hsl(210 40% 98%);
+  --color-primary-border: hsl(262.1 83.3% 50%);
+  --color-ring: hsl(262.1 83.3% 57.8%);
+  --color-sidebar-primary: hsl(262.1 83.3% 57.8%);
+  --color-sidebar-primary-foreground: hsl(210 40% 98%);
+}
+.dark[data-theme="violet"], [data-theme="violet"].dark, .dark [data-theme="violet"] {
+  --color-primary: hsl(263.4 70% 50.4%);
+  --color-primary-foreground: hsl(210 40% 98%);
+  --color-primary-border: hsl(263.4 70% 45%);
+  --color-ring: hsl(263.4 70% 50.4%);
+  --color-sidebar-primary: hsl(263.4 70% 50.4%);
+  --color-sidebar-primary-foreground: hsl(210 40% 98%);
+}
+
+/* ── 3. Rose ── */
+[data-theme="rose"] {
+  --color-primary: hsl(346.8 77.2% 49.8%);
+  --color-primary-foreground: hsl(355.7 100% 97.3%);
+  --color-primary-border: hsl(346.8 77.2% 42%);
+  --color-ring: hsl(346.8 77.2% 49.8%);
+  --color-sidebar-primary: hsl(346.8 77.2% 49.8%);
+  --color-sidebar-primary-foreground: hsl(355.7 100% 97.3%);
+}
+.dark[data-theme="rose"], [data-theme="rose"].dark, .dark [data-theme="rose"] {
+  --color-primary: hsl(346.8 77.2% 49.8%);
+  --color-primary-foreground: hsl(355.7 100% 97.3%);
+  --color-primary-border: hsl(346.8 77.2% 42%);
+  --color-ring: hsl(346.8 77.2% 49.8%);
+  --color-sidebar-primary: hsl(346.8 77.2% 49.8%);
+  --color-sidebar-primary-foreground: hsl(355.7 100% 97.3%);
+}
+
+/* ── 4. Orange ── */
+[data-theme="orange"] {
+  --color-primary: hsl(24.6 95% 53.1%);
+  --color-primary-foreground: hsl(60 9.1% 97.8%);
+  --color-primary-border: hsl(24.6 95% 45%);
+  --color-ring: hsl(24.6 95% 53.1%);
+  --color-sidebar-primary: hsl(24.6 95% 53.1%);
+  --color-sidebar-primary-foreground: hsl(60 9.1% 97.8%);
+}
+.dark[data-theme="orange"], [data-theme="orange"].dark, .dark [data-theme="orange"] {
+  --color-primary: hsl(20.5 90.2% 48.2%);
+  --color-primary-foreground: hsl(60 9.1% 97.8%);
+  --color-primary-border: hsl(20.5 90.2% 42%);
+  --color-ring: hsl(20.5 90.2% 48.2%);
+  --color-sidebar-primary: hsl(20.5 90.2% 48.2%);
+  --color-sidebar-primary-foreground: hsl(60 9.1% 97.8%);
+}
+
+/* ── 5. Green ── */
+[data-theme="green"] {
+  --color-primary: hsl(142.1 76.2% 36.3%);
+  --color-primary-foreground: hsl(355.7 100% 97.3%);
+  --color-primary-border: hsl(142.1 76.2% 30%);
+  --color-ring: hsl(142.1 76.2% 36.3%);
+  --color-sidebar-primary: hsl(142.1 76.2% 36.3%);
+  --color-sidebar-primary-foreground: hsl(355.7 100% 97.3%);
+}
+.dark[data-theme="green"], [data-theme="green"].dark, .dark [data-theme="green"] {
+  --color-primary: hsl(142.1 70.6% 45.3%);
+  --color-primary-foreground: hsl(144.9 80.4% 10%);
+  --color-primary-border: hsl(142.1 70.6% 38%);
+  --color-ring: hsl(142.1 70.6% 45.3%);
+  --color-sidebar-primary: hsl(142.1 70.6% 45.3%);
+  --color-sidebar-primary-foreground: hsl(144.9 80.4% 10%);
+}
+
+/* ── 6. Slate ── */
+[data-theme="slate"] {
+  --color-primary: hsl(222.2 47.4% 11.2%);
+  --color-primary-foreground: hsl(210 40% 98%);
+  --color-primary-border: hsl(222.2 47.4% 18%);
+  --color-ring: hsl(222.2 47.4% 11.2%);
+  --color-sidebar-primary: hsl(222.2 47.4% 11.2%);
+  --color-sidebar-primary-foreground: hsl(210 40% 98%);
+}
+.dark[data-theme="slate"], [data-theme="slate"].dark, .dark [data-theme="slate"] {
+  --color-primary: hsl(210 40% 98%);
+  --color-primary-foreground: hsl(222.2 47.4% 11.2%);
+  --color-primary-border: hsl(210 40% 90%);
+  --color-ring: hsl(210 40% 98%);
+  --color-sidebar-primary: hsl(210 40% 98%);
+  --color-sidebar-primary-foreground: hsl(222.2 47.4% 11.2%);
+}
+
+/* ── 7. Stone ── */
+[data-theme="stone"] {
+  --color-primary: hsl(24 9.8% 10%);
+  --color-primary-foreground: hsl(60 9.1% 97.8%);
+  --color-primary-border: hsl(24 9.8% 18%);
+  --color-ring: hsl(24 9.8% 10%);
+  --color-sidebar-primary: hsl(24 9.8% 10%);
+  --color-sidebar-primary-foreground: hsl(60 9.1% 97.8%);
+}
+.dark[data-theme="stone"], [data-theme="stone"].dark, .dark [data-theme="stone"] {
+  --color-primary: hsl(60 9.1% 97.8%);
+  --color-primary-foreground: hsl(24 9.8% 10%);
+  --color-primary-border: hsl(60 9.1% 90%);
+  --color-ring: hsl(60 9.1% 97.8%);
+  --color-sidebar-primary: hsl(60 9.1% 97.8%);
+  --color-sidebar-primary-foreground: hsl(24 9.8% 10%);
+}
+
+/* ── 8. Amber ── */
+[data-theme="amber"] {
+  --color-primary: hsl(37.7 92.1% 50.2%);
+  --color-primary-foreground: hsl(24 9.8% 10%);
+  --color-primary-border: hsl(37.7 92.1% 42%);
+  --color-ring: hsl(37.7 92.1% 50.2%);
+  --color-sidebar-primary: hsl(37.7 92.1% 50.2%);
+  --color-sidebar-primary-foreground: hsl(24 9.8% 10%);
+}
+.dark[data-theme="amber"], [data-theme="amber"].dark, .dark [data-theme="amber"] {
+  --color-primary: hsl(43.3 96.4% 56.3%);
+  --color-primary-foreground: hsl(24 9.8% 10%);
+  --color-primary-border: hsl(43.3 96.4% 48%);
+  --color-ring: hsl(43.3 96.4% 56.3%);
+  --color-sidebar-primary: hsl(43.3 96.4% 56.3%);
+  --color-sidebar-primary-foreground: hsl(24 9.8% 10%);
+}
+
+/* Base styles and reset */
+* {
+  border-color: var(--color-border);
+}
+
+body {
+  background-color: var(--color-background);
+  color: var(--color-foreground);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    'Noto Sans', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}

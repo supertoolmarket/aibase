@@ -81,4 +81,4 @@ export * from './realtime/pg-event-bus.service.js';
 export * from './realtime/sse-auth.guard.js';
 export * from './realtime/realtime.controller.js';
 export * from './realtime/realtime.module.js';
-
+export * from './bootstrap/plugin-bootstrapper.js';

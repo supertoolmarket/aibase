@@ -2,7 +2,6 @@
   "name": "@supertoolmarket/admin-common",
   "version": "0.1.0",
   "description": "Shared contracts, DTOs, SPI interfaces, and exceptions for AIBase",
-  "private": true,
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
@@ -189,5 +188,10 @@
     "react": "^19.0.0",
     "typescript": "~6.0.2"
   },
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "author": "SuperToolMarket",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
 }

@@ -46,5 +46,14 @@
     "@types/react": "^19.0.0",
     "typescript": "^5.7.0"
   },
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "author": "SuperToolMarket",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
 }

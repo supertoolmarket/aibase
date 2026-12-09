@@ -2,7 +2,6 @@
   "name": "@supertoolmarket/admin-vite-plugin",
   "version": "0.1.0",
   "description": "AIBase Vite plugin for frontend extension discovery and bundling",
-  "private": true,
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -31,5 +30,14 @@
     "typescript": "~6.0.2",
     "vite": "^8.0.12"
   },
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "author": "SuperToolMarket",
+  "files": [
+    "dist",
+    "client.d.ts"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
 }
