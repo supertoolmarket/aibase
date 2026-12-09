@@ -1,0 +1,20 @@
+# Server & Client Ports
+SERVER_PORT=3008
+SERVER_HOST=0.0.0.0
+WEB_PORT=8088
+
+# PostgreSQL Admin Connection (used by setup wizard & schema initialization)
+DB_HOST=127.0.0.1
+DB_PORT=5433
+DB_NAME=aibase
+DB_ADMIN_USER=postgres
+DB_ADMIN_PASSWORD=aibase_pg_password
+
+# Restricted Runtime Role (configured automatically by the setup wizard)
+DB_USER=postgres
+DB_PASSWORD=aibase_pg_password
+
+# Optional AI Provider Keys
+DEEPSEEK_API_KEY=
+DEEPSEEK_BASE_URL=https://api.deepseek.com
+AI_DEFAULT_MODEL=deepseek-chat

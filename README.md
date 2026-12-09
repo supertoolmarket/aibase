@@ -13,6 +13,7 @@ aibase/
 ├── packages/
 │   ├── common/       # Shared DTOs, error codes, contracts & utilities
 │   ├── core/         # Multi-tenant microkernel, auth, RBAC, RLS & plugin loader
+│   ├── create-aibase/ # Standalone application scaffolder (@supertoolmarket/create)
 │   ├── ui/           # Shared React UI shell, layout & design system components
 │   ├── vite-plugin/  # Frontend plugin discovery & build integration
 │   └── app/          # Reference host application (NestJS API + React SPA)
@@ -32,6 +33,17 @@ aibase/
 ---
 
 ## Quick Start
+
+### Create a standalone app with npx
+
+```bash
+npx --yes @supertoolmarket/create@latest my-app -y
+cd my-app
+pnpm install
+pnpm dev
+```
+
+Open `http://localhost:8088` to start setup. For local scaffold development and packaging, see the [scaffolder README](./packages/create-aibase/README.md).
 
 ### Option A: Docker Compose (Recommended — 1 Command)
 

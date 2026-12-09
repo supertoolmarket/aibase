@@ -1,0 +1,11 @@
+{
+  "name": "__APP_NAME__",
+  "description": "Standalone AIBase application",
+  "scripts": {
+    "dev:web": "vite",
+    "dev:server": "tsx server/main.ts"
+  },
+  "dependencies": {
+    "rxjs": "^7.8.2"
+  }
+}
