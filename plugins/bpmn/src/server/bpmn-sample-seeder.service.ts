@@ -10,6 +10,7 @@ import {
   ApprovalDefsService,
   DatabaseService,
   IntegratedPublishService,
+  ProcCategoryService,
 } from '@supertoolmarket/bpmn-engine';
 import { runInSystemEngineTenant } from './engine-tenant-context.js';
 
@@ -601,6 +602,7 @@ export class BpmnSampleSeederService implements PluginSampleSeederSPI, OnModuleI
     @Optional() private readonly databaseService?: DatabaseService,
     @Optional() private readonly integratedPublish?: IntegratedPublishService,
     @Optional() private readonly approvalDefs?: ApprovalDefsService,
+    @Optional() private readonly procCategories?: ProcCategoryService,
   ) {}
 
   onModuleInit(): void {
@@ -626,6 +628,44 @@ export class BpmnSampleSeederService implements PluginSampleSeederSPI, OnModuleI
       }
 
       const runTenantPublish = async () => {
+        if (this.procCategories) {
+          const sampleCategories = [
+            {
+              code: 'hr',
+              name: '人事行政',
+              i18nName: { zh_cn: '人事行政', en_us: 'HR & Admin', ja_jp: '人事・総務' },
+              sortOrder: 10,
+            },
+            {
+              code: 'finance',
+              name: '财务报销',
+              i18nName: { zh_cn: '财务报销', en_us: 'Finance Reimbursement', ja_jp: '財務精算' },
+              sortOrder: 20,
+            },
+          ];
+          const existingCats = await this.procCategories.list();
+          const byCode = new Map(existingCats.map((c) => [c.code, c]));
+          for (const spec of sampleCategories) {
+            const cur = byCode.get(spec.code);
+            if (!cur) {
+              try {
+                await this.procCategories.create(spec);
+              } catch (err) {
+                this.logger.warn(`Failed to create sample category ${spec.code}: ${(err as Error).message}`);
+              }
+            } else if (!cur.i18nName || cur.sortOrder !== spec.sortOrder) {
+              try {
+                await this.procCategories.update(cur.id, {
+                  i18nName: cur.i18nName ?? spec.i18nName,
+                  sortOrder: spec.sortOrder,
+                });
+              } catch (err) {
+                this.logger.warn(`Failed to update sample category ${spec.code}: ${(err as Error).message}`);
+              }
+            }
+          }
+        }
+
         const existing = await this.approvalDefs!.listDefs({});
         const existingCodes = new Set(existing.map((d) => d.code));
 
@@ -640,6 +680,7 @@ export class BpmnSampleSeederService implements PluginSampleSeederSPI, OnModuleI
             },
             groupCode: 'finance',
             groupName: '财务报销',
+            sortOrder: 20,
             description: '填写报销部门、出差天数与报销金额；单笔超过 5000 元自动升级至财务总监特批。',
             i18nDescription: {
               zh_cn: '填写报销部门、出差天数与报销金额；单笔超过 5000 元自动升级至财务总监特批。',
@@ -673,6 +714,7 @@ export class BpmnSampleSeederService implements PluginSampleSeederSPI, OnModuleI
             },
             groupCode: 'hr',
             groupName: '人事行政',
+            sortOrder: 10,
             description: '填写请假类型、起止时间与交接人；超过 3 天自动升级至总监复核，终审后由人事核算年度累计假期。',
             i18nDescription: {
               zh_cn: '填写请假类型、起止时间与交接人；超过 3 天自动升级至总监复核，终审后由人事核算年度累计假期。',
