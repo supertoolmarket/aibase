@@ -1,6 +1,6 @@
 {
   "name": "@supertoolmarket/admin-plugin-bpmn",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "AIBase BPMN 2.0 workflow and approval center plugin",
   "type": "module",
   "main": "dist/index.js",

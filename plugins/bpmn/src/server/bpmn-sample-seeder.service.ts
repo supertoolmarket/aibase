@@ -31,13 +31,24 @@ const EXPENSE_APPLY_FORM_SCHEMA = {
       type: 'text',
       id: 'Field_exp_title',
       text: '### 差旅与费用报销申请\n请如实填写费用明细与天数，单笔金额超过 **5000 元** 将自动流转财务总监特批。',
+      textI18n: {
+        zh: '### 差旅与费用报销申请\n请如实填写费用明细与天数，单笔金额超过 **5000 元** 将自动流转财务总监特批。',
+        en: '### Travel & Expense Reimbursement\nPlease provide accurate expense details and travel duration. Requests exceeding **5,000** are automatically escalated to the Finance Director.',
+        ja: '### 出張・経費精算申請\n経費明細と出張日数を正確に入力してください。1件あたり **5,000** を超える場合は財務ディレクターの特別承認へ自動回付されます。',
+      },
     },
     {
       type: 'userSelect',
       id: 'Field_applicantId',
       key: 'applicantId',
       label: '发起人',
+      labelI18n: { zh: '发起人', en: 'Applicant', ja: '申請者' },
       description: '默认当前登录人员，可手动修改',
+      descriptionI18n: {
+        zh: '默认当前登录人员，可手动修改',
+        en: 'Defaults to the signed-in user; editable',
+        ja: 'ログイン中のユーザーが初期設定されます（変更可）',
+      },
       defaultValue: '${currentUser}',
       validate: { required: true },
     },
@@ -46,7 +57,13 @@ const EXPENSE_APPLY_FORM_SCHEMA = {
       id: 'Field_costDept',
       key: 'costDeptId',
       label: '费用归属部门',
+      labelI18n: { zh: '费用归属部门', en: 'Cost Center Department', ja: '経費負担部門' },
       description: '默认当前登录人部门，可手动修改',
+      descriptionI18n: {
+        zh: '默认当前登录人部门，可手动修改',
+        en: 'Defaults to your primary department; editable',
+        ja: '所属部門が初期設定されます（変更可）',
+      },
       defaultValue: '${currentDept}',
       validate: { required: true },
     },
@@ -55,7 +72,13 @@ const EXPENSE_APPLY_FORM_SCHEMA = {
       id: 'Field_directManager',
       key: 'directManagerId',
       label: '直属审批主管',
+      labelI18n: { zh: '直属审批主管', en: 'Direct Manager', ja: '直属承認者' },
       description: '请选择直属部门主管',
+      descriptionI18n: {
+        zh: '请选择直属部门主管',
+        en: 'Select your direct department manager',
+        ja: '直属の部門マネージャーを選択してください',
+      },
       validate: { required: true },
     },
     {
@@ -63,11 +86,36 @@ const EXPENSE_APPLY_FORM_SCHEMA = {
       id: 'Field_expenseType',
       key: 'expenseType',
       label: '费用类型',
+      labelI18n: { zh: '费用类型', en: 'Expense Type', ja: '経費区分' },
       defaultValue: 'travel',
       values: [
-        { label: '差旅费 (住宿/交通/补贴)', value: 'travel' },
-        { label: '业务招待费', value: 'entertainment' },
-        { label: '研发/办公零星采购', value: 'procurement' },
+        {
+          label: '差旅费 (住宿/交通/补贴)',
+          labelI18n: {
+            zh: '差旅费 (住宿/交通/补贴)',
+            en: 'Travel (Hotel / Transport / Allowance)',
+            ja: '出張費（宿泊・交通・日当）',
+          },
+          value: 'travel',
+        },
+        {
+          label: '业务招待费',
+          labelI18n: {
+            zh: '业务招待费',
+            en: 'Business Entertainment',
+            ja: '接待交際費',
+          },
+          value: 'entertainment',
+        },
+        {
+          label: '研发/办公零星采购',
+          labelI18n: {
+            zh: '研发/办公零星采购',
+            en: 'R&D / Office Supplies',
+            ja: '研究開発・備品購入',
+          },
+          value: 'procurement',
+        },
       ],
       validate: { required: true },
     },
@@ -76,10 +124,27 @@ const EXPENSE_APPLY_FORM_SCHEMA = {
       id: 'Field_cityTier',
       key: 'cityTier',
       label: '出差城市等级',
+      labelI18n: { zh: '出差城市等级', en: 'Destination City Tier', ja: '出張先都市区分' },
       defaultValue: 'tier1',
       values: [
-        { label: '一线城市 (北上广深等)', value: 'tier1' },
-        { label: '其他城市', value: 'other' },
+        {
+          label: '一线城市 (北上广深等)',
+          labelI18n: {
+            zh: '一线城市 (北上广深等)',
+            en: 'Tier-1 City (Major Metro)',
+            ja: '主要都市（一級都市）',
+          },
+          value: 'tier1',
+        },
+        {
+          label: '其他城市',
+          labelI18n: {
+            zh: '其他城市',
+            en: 'Other Cities',
+            ja: 'その他の都市',
+          },
+          value: 'other',
+        },
       ],
     },
     {
@@ -87,6 +152,7 @@ const EXPENSE_APPLY_FORM_SCHEMA = {
       id: 'Field_travelDays',
       key: 'travelDays',
       label: '出差天数 (天)',
+      labelI18n: { zh: '出差天数 (天)', en: 'Travel Duration (Days)', ja: '出張日数（日）' },
       defaultValue: 2,
       validate: { required: true, min: 1, max: 60 },
     },
@@ -95,6 +161,7 @@ const EXPENSE_APPLY_FORM_SCHEMA = {
       id: 'Field_amount',
       key: 'amount',
       label: '报销总金额 (元)',
+      labelI18n: { zh: '报销总金额 (元)', en: 'Total Amount', ja: '精算合計金額' },
       defaultValue: 1200,
       validate: { required: true, min: 1 },
     },
@@ -103,6 +170,7 @@ const EXPENSE_APPLY_FORM_SCHEMA = {
       id: 'Field_reason',
       key: 'reason',
       label: '费用明细与事由说明',
+      labelI18n: { zh: '费用明细与事由说明', en: 'Expense Details & Justification', ja: '経費明細および申請理由' },
       validate: { required: true, minLength: 5 },
     },
   ],
@@ -118,12 +186,18 @@ const LEAVE_MANAGER_FORM_SCHEMA = {
       id: 'Field_header_mgr',
       layout: { row: 'Row_mgr_intro' },
       text: '请核实申请人、所属部门、请假类型与周期，并填写最终核准天数与审批说明（核准天数 > 3 天需总监复核）。',
+      textI18n: {
+        zh: '请核实申请人、所属部门、请假类型与周期，并填写最终核准天数与审批说明（核准天数 > 3 天需总监复核）。',
+        en: 'Please verify the applicant, department, leave type, and period, then enter the approved days and remarks (leaves > 3 days require Director review).',
+        ja: '申請者・所属部門・休暇種別・期間を確認し、承認日数と承認コメントを入力してください（3日超はディレクター確認が必要です）。',
+      },
     },
     {
       type: 'userSelect',
       id: 'Field_mgr_applicantId',
       key: 'applicantId',
       label: '发起人',
+      labelI18n: { zh: '发起人', en: 'Applicant', ja: '申請者' },
       disabled: true,
       layout: { row: 'Row_mgr_person', columns: 8 },
     },
@@ -132,6 +206,7 @@ const LEAVE_MANAGER_FORM_SCHEMA = {
       id: 'Field_mgr_applicantDeptId',
       key: 'applicantDeptId',
       label: '发起人部门',
+      labelI18n: { zh: '发起人部门', en: 'Department', ja: '所属部門' },
       disabled: true,
       layout: { row: 'Row_mgr_person', columns: 8 },
     },
@@ -140,14 +215,15 @@ const LEAVE_MANAGER_FORM_SCHEMA = {
       id: 'Field_mgr_leaveType',
       key: 'leaveType',
       label: '请假类型',
+      labelI18n: { zh: '请假类型', en: 'Leave Type', ja: '休暇種別' },
       disabled: true,
       layout: { row: 'Row_mgr_type', columns: 8 },
       values: [
-        { label: '年假', value: 'annual' },
-        { label: '调休', value: 'comp' },
-        { label: '事假', value: 'personal' },
-        { label: '病假', value: 'sick' },
-        { label: '婚/产/其他', value: 'other' },
+        { label: '年假', labelI18n: { zh: '年假', en: 'Annual Leave', ja: '年次有給休暇' }, value: 'annual' },
+        { label: '调休', labelI18n: { zh: '调休', en: 'Comp Time', ja: '振替休日' }, value: 'comp' },
+        { label: '事假', labelI18n: { zh: '事假', en: 'Personal Leave', ja: '私用休暇' }, value: 'personal' },
+        { label: '病假', labelI18n: { zh: '病假', en: 'Sick Leave', ja: '病気休暇' }, value: 'sick' },
+        { label: '婚/产/其他', labelI18n: { zh: '婚/产/其他', en: 'Other Leave', ja: '慶弔・その他' }, value: 'other' },
       ],
     },
     {
@@ -155,6 +231,7 @@ const LEAVE_MANAGER_FORM_SCHEMA = {
       id: 'Field_mgr_handoverUserId',
       key: 'handoverUserId',
       label: '工作交接人',
+      labelI18n: { zh: '工作交接人', en: 'Handover Colleague', ja: '業務引継者' },
       disabled: true,
       layout: { row: 'Row_mgr_type', columns: 8 },
     },
@@ -163,6 +240,7 @@ const LEAVE_MANAGER_FORM_SCHEMA = {
       id: 'Field_mgr_startDate',
       key: 'startDate',
       label: '开始日期',
+      labelI18n: { zh: '开始日期', en: 'Start Date', ja: '開始日' },
       disabled: true,
       layout: { row: 'Row_mgr_dates', columns: 8 },
     },
@@ -171,6 +249,7 @@ const LEAVE_MANAGER_FORM_SCHEMA = {
       id: 'Field_mgr_endDate',
       key: 'endDate',
       label: '结束日期',
+      labelI18n: { zh: '结束日期', en: 'End Date', ja: '終了日' },
       disabled: true,
       layout: { row: 'Row_mgr_dates', columns: 8 },
     },
@@ -179,6 +258,7 @@ const LEAVE_MANAGER_FORM_SCHEMA = {
       id: 'Field_mgr_requestedDays',
       key: 'requestedDays',
       label: '原申请天数 (天)',
+      labelI18n: { zh: '原申请天数 (天)', en: 'Requested Days', ja: '申請日数（日）' },
       disabled: true,
       layout: { row: 'Row_mgr_days', columns: 8 },
     },
@@ -187,6 +267,7 @@ const LEAVE_MANAGER_FORM_SCHEMA = {
       id: 'Field_mgr_leaveDays',
       key: 'leaveDays',
       label: '最终核准天数 (天)',
+      labelI18n: { zh: '最终核准天数 (天)', en: 'Approved Days', ja: '最終承認日数（日）' },
       layout: { row: 'Row_mgr_days', columns: 8 },
       validate: { required: true, min: 0.5 },
     },
@@ -195,6 +276,7 @@ const LEAVE_MANAGER_FORM_SCHEMA = {
       id: 'Field_mgr_contactPhone',
       key: 'contactPhone',
       label: '紧急联系电话',
+      labelI18n: { zh: '紧急联系电话', en: 'Emergency Contact', ja: '緊急連絡先' },
       disabled: true,
       layout: { row: 'Row_mgr_contact' },
     },
@@ -203,6 +285,7 @@ const LEAVE_MANAGER_FORM_SCHEMA = {
       id: 'Field_mgr_reason',
       key: 'reason',
       label: '请假事由',
+      labelI18n: { zh: '请假事由', en: 'Leave Reason', ja: '休暇理由' },
       disabled: true,
       layout: { row: 'Row_mgr_reason' },
     },
@@ -211,6 +294,7 @@ const LEAVE_MANAGER_FORM_SCHEMA = {
       id: 'Field_mgr_managerRemark',
       key: 'managerRemark',
       label: '经理核准说明',
+      labelI18n: { zh: '经理核准说明', en: 'Manager Approval Remarks', ja: 'マネージャー承認コメント' },
       layout: { row: 'Row_mgr_remark' },
     },
   ],
@@ -256,13 +340,20 @@ export function buildExpenseSampleXml(tenant: SampleSeedTenantInfo): string {
 
   <bpmn:process id="expense_reimbursement_approval" name="企业差旅及费用报销审批" isExecutable="true">
     <bpmn:documentation>填写报销部门、出差天数与报销金额；单笔超过 5000 元自动升级至财务总监特批。</bpmn:documentation>
+    <bpmn:extensionElements>
+      <bpm6:i18n nameZh="企业差旅及费用报销审批" nameEn="Travel &amp; Expense Reimbursement" nameJa="出張・経費精算承認" docZh="填写报销部门、出差天数与报销金额；单笔超过 5000 元自动升级至财务总监特批。" docEn="Submit travel days, cost center, and amount; expenses over 5,000 are automatically escalated to the Finance Director." docJa="負担部門・出張日数・精算金額を入力してください。1件あたり5,000を超える場合は財務ディレクターの特別承認へ自動エスカレーションされます。" />
+    </bpmn:extensionElements>
 
     <bpmn:startEvent id="StartEvent_Expense" name="提交报销申请" flowable:initiator="starter" flowable:formKey="form:expense_apply">
+      <bpmn:extensionElements>
+        <bpm6:i18n nameZh="提交报销申请" nameEn="Submit Expense Request" nameJa="経費精算申請" />
+      </bpmn:extensionElements>
       <bpmn:outgoing>Flow_exp_1</bpmn:outgoing>
     </bpmn:startEvent>
 
     <bpmn:userTask id="Task_DeptManager" name="直属主管审批" flowable:formKey="form:expense_apply">
       <bpmn:extensionElements>
+        <bpm6:i18n nameZh="直属主管审批" nameEn="Direct Manager Approval" nameJa="直属マネージャー承認" />
         ${mgrRule}
       </bpmn:extensionElements>
       <bpmn:incoming>Flow_exp_1</bpmn:incoming>
@@ -270,6 +361,9 @@ export function buildExpenseSampleXml(tenant: SampleSeedTenantInfo): string {
     </bpmn:userTask>
 
     <bpmn:exclusiveGateway id="Gateway_Amount" name="金额判断是否特批" default="Flow_exp_normal">
+      <bpmn:extensionElements>
+        <bpm6:i18n nameZh="金额判断是否特批" nameEn="Escalation Threshold Check" nameJa="金額による特別承認判定" />
+      </bpmn:extensionElements>
       <bpmn:incoming>Flow_exp_2</bpmn:incoming>
       <bpmn:outgoing>Flow_exp_high</bpmn:outgoing>
       <bpmn:outgoing>Flow_exp_normal</bpmn:outgoing>
@@ -277,6 +371,7 @@ export function buildExpenseSampleXml(tenant: SampleSeedTenantInfo): string {
 
     <bpmn:userTask id="Task_FinanceDirector" name="财务总监特批 (&gt;5000元)" flowable:formKey="form:expense_apply">
       <bpmn:extensionElements>
+        <bpm6:i18n nameZh="财务总监特批 (&gt;5000元)" nameEn="Finance Director Approval (&gt;5,000)" nameJa="財務ディレクター特別承認 (&gt;5,000)" />
         ${dirRule}
       </bpmn:extensionElements>
       <bpmn:incoming>Flow_exp_high</bpmn:incoming>
@@ -285,6 +380,7 @@ export function buildExpenseSampleXml(tenant: SampleSeedTenantInfo): string {
 
     <bpmn:userTask id="Task_FinanceAudit" name="财务出纳复核打款" flowable:formKey="form:expense_apply">
       <bpmn:extensionElements>
+        <bpm6:i18n nameZh="财务出纳复核打款" nameEn="Finance Audit &amp; Payout" nameJa="経理確認・振込処理" />
         ${finRule}
       </bpmn:extensionElements>
       <bpmn:incoming>Flow_exp_normal</bpmn:incoming>
@@ -293,6 +389,9 @@ export function buildExpenseSampleXml(tenant: SampleSeedTenantInfo): string {
     </bpmn:userTask>
 
     <bpmn:endEvent id="EndEvent_Expense" name="报销归档完成">
+      <bpmn:extensionElements>
+        <bpm6:i18n nameZh="报销归档完成" nameEn="Completed &amp; Archived" nameJa="精算完了・アーカイブ" />
+      </bpmn:extensionElements>
       <bpmn:incoming>Flow_exp_end</bpmn:incoming>
     </bpmn:endEvent>
 
@@ -376,13 +475,20 @@ export function buildLeaveMultiFormSampleXml(tenant: SampleSeedTenantInfo): stri
 
   <bpmn:process id="leave_multi_form_demo" name="员工请假与人事核算审批" isExecutable="true">
     <bpmn:documentation>填写请假类型、起止时间与交接人；超过 3 天自动升级至总监复核，终审后由人事核算年度累计假期。</bpmn:documentation>
+    <bpmn:extensionElements>
+      <bpm6:i18n nameZh="员工请假与人事核算审批" nameEn="Employee Leave &amp; HR Reconciliation" nameJa="従業員休暇・人事集計承認" docZh="填写请假类型、起止时间与交接人；超过 3 天自动升级至总监复核，终审后由人事核算年度累计假期。" docEn="Submit leave type, dates, and handover colleague; leaves over 3 days escalate to the Director before final HR balance reconciliation." docJa="休暇種別・期間・引継者を入力してください。3日を超える場合はディレクター確認へ進み、最終承認後に人事が年間累計日数を集計します。" />
+    </bpmn:extensionElements>
 
     <bpmn:startEvent id="StartEvent_Leave" name="提交请假申请" flowable:initiator="starter" flowable:formKey="custom:leave_apply_demo">
+      <bpmn:extensionElements>
+        <bpm6:i18n nameZh="提交请假申请" nameEn="Submit Leave Request" nameJa="休暇申請提出" />
+      </bpmn:extensionElements>
       <bpmn:outgoing>Flow_lv_1</bpmn:outgoing>
     </bpmn:startEvent>
 
     <bpmn:userTask id="Task_LeaveManager" name="部门经理核准" flowable:formKey="form:leave_manager_demo">
       <bpmn:extensionElements>
+        <bpm6:i18n nameZh="部门经理核准" nameEn="Department Manager Approval" nameJa="部門マネージャー承認" />
         ${mgrRule}
       </bpmn:extensionElements>
       <bpmn:incoming>Flow_lv_1</bpmn:incoming>
@@ -390,6 +496,9 @@ export function buildLeaveMultiFormSampleXml(tenant: SampleSeedTenantInfo): stri
     </bpmn:userTask>
 
     <bpmn:exclusiveGateway id="Gateway_LeaveDays" name="核准天数判断" default="Flow_lv_short">
+      <bpmn:extensionElements>
+        <bpm6:i18n nameZh="核准天数判断" nameEn="Leave Duration Check" nameJa="承認日数判定" />
+      </bpmn:extensionElements>
       <bpmn:incoming>Flow_lv_2</bpmn:incoming>
       <bpmn:outgoing>Flow_lv_long</bpmn:outgoing>
       <bpmn:outgoing>Flow_lv_short</bpmn:outgoing>
@@ -397,6 +506,7 @@ export function buildLeaveMultiFormSampleXml(tenant: SampleSeedTenantInfo): stri
 
     <bpmn:userTask id="Task_DirectorReview" name="总监复核 (&gt;3天)" flowable:formKey="form:leave_manager_demo">
       <bpmn:extensionElements>
+        <bpm6:i18n nameZh="总监复核 (&gt;3天)" nameEn="Director Review (&gt;3 Days)" nameJa="ディレクター確認 (&gt;3日)" />
         ${dirRule}
       </bpmn:extensionElements>
       <bpmn:incoming>Flow_lv_long</bpmn:incoming>
@@ -405,6 +515,7 @@ export function buildLeaveMultiFormSampleXml(tenant: SampleSeedTenantInfo): stri
 
     <bpmn:userTask id="Task_HrCalculate" name="人事核算累计" flowable:formKey="custom:leave_hr_demo">
       <bpmn:extensionElements>
+        <bpm6:i18n nameZh="人事核算累计" nameEn="HR Leave Balance Reconciliation" nameJa="人事休暇残数集計" />
         ${hrRule}
       </bpmn:extensionElements>
       <bpmn:incoming>Flow_lv_short</bpmn:incoming>
@@ -413,6 +524,9 @@ export function buildLeaveMultiFormSampleXml(tenant: SampleSeedTenantInfo): stri
     </bpmn:userTask>
 
     <bpmn:endEvent id="EndEvent_Leave" name="请假备案完成">
+      <bpmn:extensionElements>
+        <bpm6:i18n nameZh="请假备案完成" nameEn="Leave Recorded" nameJa="休暇登録完了" />
+      </bpmn:extensionElements>
       <bpmn:incoming>Flow_lv_end</bpmn:incoming>
     </bpmn:endEvent>
 
@@ -519,9 +633,19 @@ export class BpmnSampleSeederService implements PluginSampleSeederSPI, OnModuleI
           await this.integratedPublish!.publish({
             code: 'expense_reimbursement_approval',
             name: '企业差旅及费用报销审批',
+            i18nName: {
+              zh_cn: '企业差旅及费用报销审批',
+              en_us: 'Travel & Expense Reimbursement',
+              ja_jp: '出張・経費精算承認',
+            },
             groupCode: 'finance',
             groupName: '财务报销',
             description: '填写报销部门、出差天数与报销金额；单笔超过 5000 元自动升级至财务总监特批。',
+            i18nDescription: {
+              zh_cn: '填写报销部门、出差天数与报销金额；单笔超过 5000 元自动升级至财务总监特批。',
+              en_us: 'Submit travel days, cost center, and amount; expenses over 5,000 are automatically escalated to the Finance Director.',
+              ja_jp: '負担部門・出張日数・精算金額を入力してください。1件あたり5,000を超える場合は財務ディレクターの特別承認へ自動エスカレーションされます。',
+            },
             integrationType: 'studio',
             visibleInLaunch: true,
             forms: [
@@ -542,9 +666,19 @@ export class BpmnSampleSeederService implements PluginSampleSeederSPI, OnModuleI
           await this.integratedPublish!.publish({
             code: 'leave_multi_form_demo',
             name: '员工请假与人事核算审批',
+            i18nName: {
+              zh_cn: '员工请假与人事核算审批',
+              en_us: 'Employee Leave & HR Reconciliation',
+              ja_jp: '従業員休暇・人事集計承認',
+            },
             groupCode: 'hr',
             groupName: '人事行政',
             description: '填写请假类型、起止时间与交接人；超过 3 天自动升级至总监复核，终审后由人事核算年度累计假期。',
+            i18nDescription: {
+              zh_cn: '填写请假类型、起止时间与交接人；超过 3 天自动升级至总监复核，终审后由人事核算年度累计假期。',
+              en_us: 'Submit leave type, dates, and handover colleague; leaves over 3 days escalate to the Director before final HR balance reconciliation.',
+              ja_jp: '休暇種別・期間・引継者を入力してください。3日を超える場合はディレクター確認へ進み、最終承認後に人事が年間累計日数を集計します。',
+            },
             integrationType: 'studio',
             visibleInLaunch: true,
             forms: [
@@ -556,16 +690,16 @@ export class BpmnSampleSeederService implements PluginSampleSeederSPI, OnModuleI
                 isMain: true,
                 schema: { type: 'custom', id: 'leave_apply_demo', name: '请假申请表 (React 自定义)' },
                 variables: [
-                  { key: 'applicantId', label: { zh_cn: '发起人' }, type: 'string', required: true },
-                  { key: 'applicantDeptId', label: { zh_cn: '发起人部门' }, type: 'string', required: true },
-                  { key: 'handoverUserId', label: { zh_cn: '工作交接人' }, type: 'string' },
-                  { key: 'leaveType', label: { zh_cn: '请假类型' }, type: 'string', required: true },
-                  { key: 'startDate', label: { zh_cn: '开始日期' }, type: 'string', required: true },
-                  { key: 'endDate', label: { zh_cn: '结束日期' }, type: 'string', required: true },
-                  { key: 'requestedDays', label: { zh_cn: '申请天数' }, type: 'number', required: true },
-                  { key: 'reason', label: { zh_cn: '请假事由' }, type: 'string', required: true },
-                  { key: 'contactPhone', label: { zh_cn: '紧急联系电话' }, type: 'string' },
-                  { key: 'leaveDays', label: { zh_cn: '最终核准天数' }, type: 'number', required: true },
+                  { key: 'applicantId', label: { zh_cn: '发起人', en_us: 'Applicant', ja_jp: '申請者' }, type: 'string', required: true },
+                  { key: 'applicantDeptId', label: { zh_cn: '发起人部门', en_us: 'Department', ja_jp: '所属部門' }, type: 'string', required: true },
+                  { key: 'handoverUserId', label: { zh_cn: '工作交接人', en_us: 'Handover Colleague', ja_jp: '業務引継者' }, type: 'string' },
+                  { key: 'leaveType', label: { zh_cn: '请假类型', en_us: 'Leave Type', ja_jp: '休暇種別' }, type: 'string', required: true },
+                  { key: 'startDate', label: { zh_cn: '开始日期', en_us: 'Start Date', ja_jp: '開始日' }, type: 'string', required: true },
+                  { key: 'endDate', label: { zh_cn: '结束日期', en_us: 'End Date', ja_jp: '終了日' }, type: 'string', required: true },
+                  { key: 'requestedDays', label: { zh_cn: '申请天数', en_us: 'Requested Days', ja_jp: '申請日数' }, type: 'number', required: true },
+                  { key: 'reason', label: { zh_cn: '请假事由', en_us: 'Leave Reason', ja_jp: '休暇理由' }, type: 'string', required: true },
+                  { key: 'contactPhone', label: { zh_cn: '紧急联系电话', en_us: 'Emergency Contact', ja_jp: '緊急連絡先' }, type: 'string' },
+                  { key: 'leaveDays', label: { zh_cn: '最终核准天数', en_us: 'Approved Days', ja_jp: '最終承認日数' }, type: 'number', required: true },
                 ],
               },
               {
@@ -624,17 +758,17 @@ export class BpmnSampleSeederService implements PluginSampleSeederSPI, OnModuleI
                   },
                 },
                 variables: [
-                  { key: 'applicantId', label: { zh_cn: '发起人' }, type: 'string' },
-                  { key: 'applicantDeptId', label: { zh_cn: '发起人部门' }, type: 'string' },
-                  { key: 'leaveType', label: { zh_cn: '请假类型' }, type: 'string' },
-                  { key: 'startDate', label: { zh_cn: '开始日期' }, type: 'string' },
-                  { key: 'endDate', label: { zh_cn: '结束日期' }, type: 'string' },
-                  { key: 'requestedDays', label: { zh_cn: '原申请天数' }, type: 'number' },
-                  { key: 'leaveDays', label: { zh_cn: '核准天数' }, type: 'number' },
-                  { key: 'managerRemark', label: { zh_cn: '经理核准说明' }, type: 'string' },
-                  { key: 'yearUsedDays', label: { zh_cn: '年内已休天数' }, type: 'number' },
-                  { key: 'yearTotalDays', label: { zh_cn: '年内累计天数' }, type: 'number' },
-                  { key: 'hrRemark', label: { zh_cn: '人事核算备注' }, type: 'string' },
+                  { key: 'applicantId', label: { zh_cn: '发起人', en_us: 'Applicant', ja_jp: '申請者' }, type: 'string' },
+                  { key: 'applicantDeptId', label: { zh_cn: '发起人部门', en_us: 'Department', ja_jp: '所属部門' }, type: 'string' },
+                  { key: 'leaveType', label: { zh_cn: '请假类型', en_us: 'Leave Type', ja_jp: '休暇種別' }, type: 'string' },
+                  { key: 'startDate', label: { zh_cn: '开始日期', en_us: 'Start Date', ja_jp: '開始日' }, type: 'string' },
+                  { key: 'endDate', label: { zh_cn: '结束日期', en_us: 'End Date', ja_jp: '終了日' }, type: 'string' },
+                  { key: 'requestedDays', label: { zh_cn: '原申请天数', en_us: 'Requested Days', ja_jp: '申請日数' }, type: 'number' },
+                  { key: 'leaveDays', label: { zh_cn: '核准天数', en_us: 'Approved Days', ja_jp: '承認日数' }, type: 'number' },
+                  { key: 'managerRemark', label: { zh_cn: '经理核准说明', en_us: 'Manager Remarks', ja_jp: 'マネージャー承認コメント' }, type: 'string' },
+                  { key: 'yearUsedDays', label: { zh_cn: '年内已休天数', en_us: 'YTD Leave Used', ja_jp: '当年取得済み日数' }, type: 'number' },
+                  { key: 'yearTotalDays', label: { zh_cn: '年内累计天数', en_us: 'YTD Total Leave', ja_jp: '当年累計日数' }, type: 'number' },
+                  { key: 'hrRemark', label: { zh_cn: '人事核算备注', en_us: 'HR Reconciliation Note', ja_jp: '人事集計メモ' }, type: 'string' },
                 ],
               },
             ],

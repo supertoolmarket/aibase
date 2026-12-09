@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { createRoot } from 'react-dom/client';
-import { apiGet, MemberSelect, DepartmentSelect, useAuthStore } from '@supertoolmarket/admin-ui';
+import { apiGet, MemberSelect, DepartmentSelect, useAuthStore, localName, i18n } from '@supertoolmarket/admin-ui';
 
 interface HostFormFieldProps {
   value: unknown;
@@ -13,6 +13,7 @@ interface HostFormFieldProps {
 interface DeptNode {
   id: string;
   name: string;
+  i18n_name?: Record<string, string> | null;
   parentId?: string | null;
 }
 
@@ -27,14 +28,15 @@ export function flattenDepts(depts: DeptNode[]): Array<{ id: string; label: stri
   const out: Array<{ id: string; label: string }> = [];
   const walk = (pid: string, prefix: string) => {
     for (const node of byParent.get(pid) || []) {
-      const label = prefix ? `${prefix} / ${node.name}` : node.name;
+      const displayName = localName(node) || node.name;
+      const label = prefix ? `${prefix} / ${displayName}` : displayName;
       out.push({ id: node.id, label });
       walk(node.id, label);
     }
   };
   walk('__root__', '');
   if (out.length === 0 && depts.length > 0) {
-    return depts.map((d) => ({ id: d.id, label: d.name }));
+    return depts.map((d) => ({ id: d.id, label: localName(d) || d.name }));
   }
   return out;
 }
@@ -49,6 +51,7 @@ function readAuthMemberSnapshot() {
         member?: {
           id?: string;
           name?: string | null;
+          i18n_name?: Record<string, string> | null;
           username?: string | null;
           identifier?: string | null;
           primaryDeptId?: string | null;
@@ -59,20 +62,36 @@ function readAuthMemberSnapshot() {
   )?.getState?.();
 }
 
+function defaultPickerPlaceholder(kind: 'member' | 'dept', isMultiple: boolean): string {
+  const lang = (i18n?.language || 'zh').toLowerCase();
+  if (lang.startsWith('en')) {
+    if (kind === 'member') return isMultiple ? 'Select members...' : 'Select member...';
+    return isMultiple ? 'Select departments...' : 'Select department...';
+  }
+  if (lang.startsWith('ja')) {
+    if (kind === 'member') return isMultiple ? 'メンバーを選択（複数可）' : 'メンバーを選択';
+    return isMultiple ? '部門を選択（複数可）' : '部門を選択';
+  }
+  if (kind === 'member') return isMultiple ? '请选择人员（支持多选）' : '请选择人员';
+  return isMultiple ? '请选择部门（支持多选）' : '请选择部门';
+}
+
 export function HostMemberSelectField({ value, onChange, readonly, disabled, field }: HostFormFieldProps) {
   const isMultiple = Boolean(field?.multiple);
   const authState = readAuthMemberSnapshot();
-  // Seed current member metadata so defaultValue='${currentUser}' displays a human name immediately
+  // Seed current member metadata so defaultValue='${currentUser}' displays a localized name immediately
   const initialOptions = authState?.member?.id
     ? [
         {
           id: authState.member.id,
           name:
+            localName(authState.member) ||
             authState.member.name ||
             authState.account?.displayName ||
             authState.account?.username ||
             authState.member.username ||
             authState.member.id,
+          i18n_name: authState.member.i18n_name ?? undefined,
           username: authState.member.username ?? authState.account?.username ?? undefined,
           identifier: authState.member.identifier ?? undefined,
         },
@@ -101,7 +120,7 @@ export function HostMemberSelectField({ value, onChange, readonly, disabled, fie
         readOnly={readonly}
         disabled={disabled}
         initialOptions={initialOptions}
-        placeholder={(field?.description as string) || (isMultiple ? '请选择人员（支持多选）' : '请选择人员')}
+        placeholder={(field?.description as string) || defaultPickerPlaceholder('member', isMultiple)}
       />
     </div>
   );
@@ -132,7 +151,7 @@ export function HostDepartmentSelectField({ value, onChange, readonly, disabled,
         multiple={isMultiple}
         readOnly={readonly}
         disabled={disabled}
-        placeholder={(field?.description as string) || (isMultiple ? '请选择部门（支持多选）' : '请选择部门')}
+        placeholder={(field?.description as string) || defaultPickerPlaceholder('dept', isMultiple)}
       />
     </div>
   );

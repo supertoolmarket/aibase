@@ -170,16 +170,19 @@ async function ensureTenant(
   },
 ): Promise<{ id: string; slug: string; name: string }> {
   const [existing] = await db
-    .select({ id: tenants.id, slug: tenants.slug, name: tenants.name, isSystem: tenants.isSystem })
+    .select({ id: tenants.id, slug: tenants.slug, name: tenants.name, isSystem: tenants.isSystem, i18n_name: tenants.i18n_name })
     .from(tenants)
     .where(eq(tenants.slug, opts.slug))
     .limit(1);
 
   if (existing) {
-    if (existing.isSystem !== opts.isSystem) {
+    const patch: Record<string, unknown> = {};
+    if (existing.isSystem !== opts.isSystem) patch.isSystem = opts.isSystem;
+    if (!existing.i18n_name && opts.i18nName) patch.i18n_name = opts.i18nName;
+    if (Object.keys(patch).length > 0) {
       await db
         .update(tenants)
-        .set({ isSystem: opts.isSystem })
+        .set(patch as any)
         .where(eq(tenants.id, existing.id));
     }
     return { id: existing.id, slug: existing.slug || opts.slug, name: existing.name || opts.name };
@@ -218,7 +221,7 @@ async function ensureRole(
   },
 ): Promise<string> {
   const [existing] = await db
-    .select({ id: roles.id, isSuperAdmin: roles.isSuperAdmin, status: roles.status })
+    .select({ id: roles.id, isSuperAdmin: roles.isSuperAdmin, status: roles.status, i18n_name: roles.i18n_name })
     .from(roles)
     .where(and(eq(roles.tenantId, tenantId), eq(roles.code, code)))
     .limit(1);
@@ -238,11 +241,21 @@ async function ensureRole(
       dataScope: opts.dataScope,
       status: 'active',
     });
-  } else if (opts.isSuperAdmin && (!existing.isSuperAdmin || existing.status !== 'active')) {
-    await db
-      .update(roles)
-      .set({ isSuperAdmin: true, status: 'active' })
-      .where(eq(roles.id, roleId));
+  } else {
+    const patch: Record<string, unknown> = {};
+    if (opts.isSuperAdmin && (!existing.isSuperAdmin || existing.status !== 'active')) {
+      patch.isSuperAdmin = true;
+      patch.status = 'active';
+    }
+    if (!existing.i18n_name && opts.i18nName) {
+      patch.i18n_name = opts.i18nName;
+    }
+    if (Object.keys(patch).length > 0) {
+      await db
+        .update(roles)
+        .set(patch as any)
+        .where(eq(roles.id, roleId));
+    }
   }
 
   if (opts.isSuperAdmin) {
@@ -389,11 +402,19 @@ async function ensureMembership(
   },
 ): Promise<string> {
   const [existing] = await db
-    .select({ id: memberships.id })
+    .select({ id: memberships.id, i18n_name: memberships.i18n_name })
     .from(memberships)
     .where(and(eq(memberships.tenantId, opts.tenantId), eq(memberships.accountId, opts.accountId)))
     .limit(1);
-  if (existing?.id) return existing.id;
+  if (existing?.id) {
+    if (!existing.i18n_name && opts.i18nName) {
+      await db
+        .update(memberships)
+        .set({ i18n_name: opts.i18nName })
+        .where(eq(memberships.id, existing.id));
+    }
+    return existing.id;
+  }
 
   const memberId = generateId(ID_PREFIXES.membership);
   await db.insert(memberships).values({
