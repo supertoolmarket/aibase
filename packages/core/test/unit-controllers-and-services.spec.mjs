@@ -1121,8 +1121,8 @@ assert.ok(setupMfa.qrDataUrl);
 assert.rejects(async () => await mfaService.enable('acc_mfa', '000000'), (err) => err.code === 'BAD_REQUEST');
 
 // Enable with correct code
-import { authenticator } from 'otplib';
-const validCode = authenticator.generate(setupMfa.secret);
+import { generateSync } from 'otplib';
+const validCode = generateSync({ secret: setupMfa.secret });
 assert.deepEqual(await mfaService.enable('acc_mfa', validCode), { enabled: true });
 
 // Setup again when already enabled -> error
@@ -1132,7 +1132,7 @@ assert.rejects(async () => await mfaService.setup('acc_mfa', 'admin@local'), (er
 assert.rejects(async () => await mfaService.disable('acc_mfa', '000000'), (err) => err.code === 'BAD_REQUEST');
 
 // Disable with correct code
-const disableCode = authenticator.generate(setupMfa.secret);
+const disableCode = generateSync({ secret: setupMfa.secret });
 assert.deepEqual(await mfaService.disable('acc_mfa', disableCode), { enabled: false });
 console.log('✓ MfaService passed 100%');
 

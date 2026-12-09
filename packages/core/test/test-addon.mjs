@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
+import { generateSecret, generateSync } from 'otplib';
 import { BusinessException } from '@supertoolmarket/admin-common';
 import { runWithSecurityContext } from '../dist/database/internal-security-context.js';
 import { TokenService, computeCredentialVersion } from '../dist/auth/token.service.js';
@@ -19,10 +20,6 @@ import {
   readLoginMethods,
   patchPlatformSettings,
 } from '../dist/auth/platform-settings.util.js';
-import { createRequire } from 'module';
-
-const require = createRequire(import.meta.resolve('./package.json'));
-const { authenticator } = require('otplib');
 
 function createChain(result) {
   const p = Promise.resolve(result);
@@ -60,9 +57,9 @@ function createMockDb(handlers = {}) {
 
 console.log('--- Testing MfaService Branches ---');
 {
-  const secret = authenticator.generateSecret();
+  const secret = generateSecret();
   const secretEnc = encryptSecret(secret);
-  const validCode = authenticator.generate(secret);
+  const validCode = generateSync({ secret });
 
   const mockDb = createMockDb({
     select: () => [{ id: 'a1', mfaEnabled: false, mfaSecret: secretEnc }],

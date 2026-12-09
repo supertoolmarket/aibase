@@ -1,7 +1,6 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
-// @ts-ignore otplib types re-export through subdependency under pnpm preserveSymlinks
-import { authenticator } from 'otplib';
+import { generateSecret, generateURI } from 'otplib';
 import * as QRCode from 'qrcode';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import {
@@ -14,6 +13,7 @@ import { KERNEL_DRIZZLE } from '../database/kernel-tokens.js';
 import * as schema from '../database/schema.js';
 import { accounts } from '../database/schema.js';
 import { encryptSecret, decryptSecret } from './crypto.js';
+import { verifyTotp } from './totp.js';
 
 const MFA_ISSUER = process.env.MFA_ISSUER || 'AdminTemplate';
 
@@ -27,7 +27,6 @@ export class MfaService {
     @Optional() @Inject(AUDIT_SINK_SPI) audit?: AuditSinkSPI,
   ) {
     this.auditSink = audit || new NoopAuditSink();
-    authenticator.options = { window: 1 };
   }
 
   private async getAccount(accountId: string) {
@@ -50,8 +49,8 @@ export class MfaService {
       throw new BusinessException('BAD_REQUEST', 'MFA 已启用，如需重置请先关闭', 400);
     }
 
-    const secret = authenticator.generateSecret();
-    const otpauthUri = authenticator.keyuri(accountLabel || accountId, MFA_ISSUER, secret);
+    const secret = generateSecret();
+    const otpauthUri = generateURI({ label: accountLabel || accountId, issuer: MFA_ISSUER, secret });
     const qrDataUrl = await QRCode.toDataURL(otpauthUri);
 
     await this.db
@@ -75,7 +74,7 @@ export class MfaService {
       return false;
     }
     const token = (code || '').replace(/\s/g, '');
-    return authenticator.verify({ token, secret });
+    return verifyTotp(token, secret);
   }
 
   async enable(accountId: string, code: string): Promise<{ enabled: true }> {

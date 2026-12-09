@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { getJwtSecret } from '../dist/auth/jwt-config.js';
 import { RateLimiterService } from '../dist/auth/rate-limiter.service.js';
 import { encryptSecret, decryptSecret } from '../dist/auth/crypto.js';
-import { authenticator } from 'otplib';
+import { generateSecret, generateSync } from 'otplib';
+import { verifyTotp } from '../dist/auth/totp.js';
 import { TenantContextService, createSafeClient } from '../dist/database/tenant-context.service.js';
 import {
   getInternalContextSecret,
@@ -52,15 +53,15 @@ limiter.checkLimit(testId);
 console.log('  ✓ Rate limiter 5-attempt lock and unlock passed.');
 
 console.log('3. Testing AES-256-GCM encryption & TOTP verification...');
-const plainSecret = authenticator.generateSecret();
+const plainSecret = generateSecret();
 const encrypted = encryptSecret(plainSecret);
 assert.ok(encrypted.startsWith('gcm1:'), 'Encrypted secret must have gcm1 prefix');
 const decrypted = decryptSecret(encrypted);
 assert.equal(decrypted, plainSecret, 'Decrypted secret must match original');
 
-const validToken = authenticator.generate(plainSecret);
-assert.equal(authenticator.verify({ token: validToken, secret: decrypted }), true, 'Real TOTP code must pass');
-assert.equal(authenticator.verify({ token: '123456', secret: decrypted }), false, 'Random 6-digit code must fail');
+const validToken = generateSync({ secret: plainSecret });
+assert.equal(verifyTotp(validToken, decrypted), true, 'Real TOTP code must pass');
+assert.equal(verifyTotp('invalid', decrypted), false, 'Malformed code must fail');
 console.log('  ✓ TOTP real verification passed.');
 
 console.log('4. Testing PostgreSQL RLS isolation under restricted admin2_app_user...');

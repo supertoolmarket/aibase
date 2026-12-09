@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
+import { generateSecret, generateSync } from 'otplib';
 import { BusinessException } from '@supertoolmarket/admin-common';
 import { runWithSecurityContext } from '../dist/database/internal-security-context.js';
 import { AuthService } from '../dist/auth/auth.service.js';
@@ -11,10 +12,6 @@ import { PluginExtensionStoreImpl } from '../dist/database/plugin-extension-stor
 import { TokenService, computeCredentialVersion } from '../dist/auth/token.service.js';
 import { hashPassword } from '../dist/common/utils/password.js';
 import { encryptSecret } from '../dist/auth/crypto.js';
-import { createRequire } from 'module';
-
-const require = createRequire(import.meta.resolve('./package.json'));
-const { authenticator } = require('otplib');
 
 function createChain(handlerOrResult) {
   let currentTable = null;
@@ -76,9 +73,9 @@ function toPgResult(queryConfigOrSql, rows) {
 
 console.log('--- Testing AuthService Deep Branches ---');
 {
-  const secret = authenticator.generateSecret();
+  const secret = generateSecret();
   const secretEnc = encryptSecret(secret);
-  const validTotp = authenticator.generate(secret);
+  const validTotp = generateSync({ secret });
 
   const mockToken = new TokenService();
 
@@ -2587,7 +2584,7 @@ console.log('--- Testing AuthService Deep Branches ---');
       assert.ok(validateGrantableCalled);
     });
 
-    // 9. authService.verifyMfa: authenticator throws error (L271)
+    // 9. authService.verifyMfa: the stored secret cannot be verified
     const mockRateLimiterMfa = { recordFailureAsync: async () => {} };
     const mockAuditSinkMfa = { logLogin: async () => {} };
     const badMfaSecret = encryptSecret('NOT_A_VALID_BASE32_SECRET!!!');
@@ -3047,7 +3044,7 @@ console.log('--- Testing AuthService Deep Branches ---');
     const mockSessionsLocal = { findById: async () => null, revokeAllForAccount: async () => {} };
     const mockPermSvcLocal = { checkPermission: () => true, getMemberPermissions: async () => ({ permissions: ['*'], roles: [] }) };
 
-    // 23. AuthService verifyLoginMfa catch branch (L271)
+    // 23. AuthService rejects a malformed stored TOTP secret.
     const cvThrow = computeCredentialVersion('hash_totp_throw');
     const mockDbMfaCrash = createMockDb({
       select: () => [{
@@ -3055,7 +3052,7 @@ console.log('--- Testing AuthService Deep Branches ---');
         status: 'active',
         passwordHash: 'hash_totp_throw',
         mfaEnabled: true,
-        mfaSecret: encryptSecret('JBSWY3DPEHPK3PXP'),
+        mfaSecret: encryptSecret('AA'),
       }],
     });
     const authSvcCrash = new AuthService(
@@ -3068,16 +3065,10 @@ console.log('--- Testing AuthService Deep Branches ---');
       { logLogin: async () => {}, logOperation: async () => {} },
     );
     const mfaTokenCrash = new TokenService().signMfaToken('acc_mfa_crash', cvThrow);
-    const origVerify = authenticator.verify;
-    try {
-      authenticator.verify = () => { throw new Error('OTPLIB_SYNTAX_CRASH'); };
-      await assert.rejects(
-        () => authSvcCrash.verifyLoginMfa(mfaTokenCrash, '123456', { ip: '127.0.0.1' }),
-        /动态验证码错误或已失效/,
-      );
-    } finally {
-      authenticator.verify = origVerify;
-    }
+    await assert.rejects(
+      () => authSvcCrash.verifyLoginMfa(mfaTokenCrash, '123456', { ip: '127.0.0.1' }),
+      /动态验证码错误或已失效/,
+    );
 
     // 24. AuthService enterTenant with active callerSession and acc.display_name empty (L400, L425)
     const mockPoolEnterActive = {

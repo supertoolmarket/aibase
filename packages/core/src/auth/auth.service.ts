@@ -2,8 +2,6 @@ import { Inject, Injectable, Optional } from '@nestjs/common';
 import { and, eq, ne, isNotNull, isNull } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
-// @ts-ignore
-import { authenticator } from 'otplib';
 import { BusinessException } from '@supertoolmarket/admin-common';
 import { AUDIT_SINK_SPI, type AuditSinkSPI, NoopAuditSink } from '@supertoolmarket/admin-common';
 import pg from 'pg';
@@ -20,6 +18,7 @@ import { ComplianceService } from './compliance.service.js';
 import { MenuLayoutService } from './menu-layout.service.js';
 import { readAllowRegister, readLoginMethods } from './platform-settings.util.js';
 import { decryptSecret } from './crypto.js';
+import { verifyTotp } from './totp.js';
 import { verifyPassword, hashPassword } from '../common/utils/password.js';
 import { generateId, ID_PREFIXES } from '../common/utils/id.js';
 import type { RequestContext, TenantBrief, PublicAccount, RoleBrief } from './types.js';
@@ -64,7 +63,6 @@ export class AuthService {
     this.#auditSink = audit || new NoopAuditSink();
     this.#compliance = compliance;
     this.#menuLayout = menuLayout;
-    authenticator.options = { window: 1 };
   }
 
   async register(dto: RegisterDto) {
@@ -261,14 +259,7 @@ export class AuthService {
       throw new BusinessException('UNAUTHORIZED', '验证码必须为 6 位数字');
     }
 
-    let verified = false;
-    try {
-      verified = authenticator.verify({ token: cleanCode, secret: plainSecret });
-    } catch {
-      verified = false;
-    }
-
-    if (!verified) {
+    if (!verifyTotp(cleanCode, plainSecret)) {
       await this.#rateLimiter?.recordFailureAsync?.(accountId, meta?.ip, accountId);
       await this.#auditSink.logLogin({
         eventType: 'LOGIN_FAILURE',

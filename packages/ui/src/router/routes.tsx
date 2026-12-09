@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { Suspense } from 'react';
+import { useTranslation } from 'react-i18next';
 import { RouteGuard } from './RouteGuard.js';
 import { RouteErrorBoundary } from '../framework/router/RouteErrorBoundary.js';
 import {
@@ -106,6 +107,7 @@ export function RouterOutlet({
   navItems = [],
   workbenchProps,
 }: RouterOutletProps) {
+  const { t } = useTranslation();
   const normCurrentPath = React.useMemo(() => normalizeRoutePath(currentPath), [currentPath]);
 
   const isPlatformOperator = useAuthStore((s) => s.isPlatformOperator);
@@ -158,7 +160,11 @@ export function RouterOutlet({
         routePath={matchedRoute.path}
         onBackToWorkbench={() => onNavigate?.('/')}
       >
-        <ViewComp {...(matchedRoute.path === '/' ? workbenchProps : {})} />
+        <Suspense
+          fallback={<div role="status" className="p-6 text-sm text-muted-foreground">{t('common:loading')}</div>}
+        >
+          <ViewComp {...(matchedRoute.path === '/' ? workbenchProps : {})} />
+        </Suspense>
       </RouteErrorBoundary>
     </RouteGuard>
   );

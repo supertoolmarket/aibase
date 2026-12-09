@@ -37,6 +37,28 @@ export function createViteConfig(options: { mode?: string; isWsl?: boolean } = {
 
   return {
     plugins: [adminPlugin(), react(), tailwindcss()],
+    build: {
+      rolldownOptions: {
+        output: {
+          // Preserve initialization order when modules from the same dependency span chunks.
+          strictExecutionOrder: true,
+          codeSplitting: {
+            maxSize: 450_000,
+            includeDependenciesRecursively: false,
+            groups: [
+              { name: 'locales', test: /[/\\]locales[/\\]/, priority: 3 },
+              {
+                name: 'ai-agent',
+                test: /[/\\]ai-agent[/\\](?:core|react|ui)[/\\]|[/\\]@supertoolmarket[/\\]ai-agent-(?:core|react|ui)[/\\]/,
+                priority: 2,
+              },
+              { name: 'admin-ui', test: /[/\\]packages[/\\]ui[/\\]dist[/\\]/, priority: 2 },
+              { name: 'vendor', test: /[/\\]node_modules[/\\]/, priority: 1 },
+            ],
+          },
+        },
+      },
+    },
     optimizeDeps: {
       exclude: [
         '@supertoolmarket/admin-common',

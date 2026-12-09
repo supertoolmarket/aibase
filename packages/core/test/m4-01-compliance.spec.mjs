@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import test, { describe, it, afterEach } from 'node:test';
-import { authenticator } from 'otplib';
+import { createGuardrails, generateSecret, generateSync, generateURI } from 'otplib';
 import {
   ComplianceTier,
   configToSettings,
@@ -14,6 +14,7 @@ import {
   pickEffectiveEntry,
 } from '../dist/auth/compliance.service.js';
 import { encryptSecret, decryptSecret } from '../dist/auth/crypto.js';
+import { verifyTotp } from '../dist/auth/totp.js';
 import {
   LoginThrottleService,
   lockMinutesFor,
@@ -197,7 +198,7 @@ describe('pickEffectiveEntry（租户安全等级：平台统一 vs 租户独立
 // ── 4. mfa-totp.spec ──
 describe('MFA TOTP & AES-256-GCM 加解密闭环', () => {
   it('生成密钥 → AES-256-GCM 加密解密 → 验证码生成与校验通过', () => {
-    const secret = authenticator.generateSecret();
+    const secret = generateSecret();
     assert.ok(secret);
     const enc = encryptSecret(secret);
     assert.ok(enc.startsWith('gcm1:'));
@@ -205,22 +206,33 @@ describe('MFA TOTP & AES-256-GCM 加解密闭环', () => {
     const dec = decryptSecret(enc);
     assert.equal(dec, secret);
 
-    const token = authenticator.generate(dec);
+    const token = generateSync({ secret: dec });
     assert.match(token, /^\d{6}$/);
-    assert.equal(authenticator.verify({ token, secret: dec }), true);
+    assert.equal(verifyTotp(token, dec), true);
   });
 
   it('错误验证码 → 校验失败', () => {
-    const secret = authenticator.generateSecret();
-    const wrong = authenticator.generate(secret) === '000000' ? '000001' : '000000';
-    assert.equal(authenticator.verify({ token: wrong, secret }), false);
+    const secret = generateSecret();
+    const wrong = generateSync({ secret }) === '000000' ? '000001' : '000000';
+    assert.equal(verifyTotp(wrong, secret), false);
   });
 
-  it('keyuri 生成合法 otpauth URI', () => {
-    const secret = authenticator.generateSecret();
-    const uri = authenticator.keyuri('user@example.com', 'AdminTemplate', secret);
+  it('generates a valid otpauth URI', () => {
+    const secret = generateSecret();
+    const uri = generateURI({ label: 'user@example.com', issuer: 'AdminTemplate', secret });
     assert.ok(uri.startsWith('otpauth://totp/'));
     assert.ok(uri.includes('secret='));
+  });
+
+  it('accepts existing 10-byte secrets within one adjacent period', (t) => {
+    const epoch = 1_700_000_000;
+    t.mock.method(Date, 'now', () => epoch * 1_000);
+    const secret = 'JBSWY3DPEHPK3PXP';
+    const guardrails = createGuardrails({ MIN_SECRET_BYTES: 10 });
+    for (const seconds of [-60, -30, 0, 30, 60]) {
+      const token = generateSync({ secret, epoch: epoch + seconds, guardrails });
+      assert.equal(verifyTotp(token, secret), Math.abs(seconds) <= 30);
+    }
   });
 });
 

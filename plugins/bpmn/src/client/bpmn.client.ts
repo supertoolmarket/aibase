@@ -1,12 +1,14 @@
+import { lazy } from 'react';
 import type { AdminFrontendPlugin } from '@supertoolmarket/admin-common';
 import { createBpmnWcPage } from './BpmnEmbed.js';
 import HeaderTodoBadge from './HeaderTodoBadge.js';
 import ApprovalTimelineBlock from './ApprovalTimelineBlock.js';
-import TaskGovernancePage from './task-governance/TaskGovernancePage.js';
 import {
   WorkbenchBpmnActionBar,
   WorkbenchBpmnDashboard,
 } from './WorkbenchBpmnBlocks.js';
+
+const TaskGovernancePage = lazy(() => import('./task-governance/TaskGovernancePage.js'));
 
 const ApprovalTodoPage = createBpmnWcPage('stm-bpmn-approval-todo', {
   refreshOnTopic: 'bpm:todo:update',
