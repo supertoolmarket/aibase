@@ -50,6 +50,21 @@ export class EngineEventBridgeService implements OnModuleInit, OnModuleDestroy {
     const tenantId = event.tenantId || '';
     if (!tenantId) return;
 
+    const recipientSet = new Set<string>(event.recipients ?? []);
+    for (const target of event.taskTargets ?? []) {
+      for (const recipient of target.recipients ?? []) {
+        if (recipient) recipientSet.add(recipient);
+      }
+    }
+
+    // A completed task can leave the current actor's inbox even when there are no next recipients.
+    const actor = event.type === 'APPROVAL_TODO_CHANGED' ? getCurrentSecurityContext() : undefined;
+    await this.pushTargetedRealtimeEvents(
+      tenantId,
+      Array.from(recipientSet),
+      actor?.tenantId === tenantId ? actor.accountId : undefined,
+    );
+
     if (this.notifier) {
       if (event.type === 'APPROVAL_TODO_CHANGED' && typeof this.notifier.onTodoChanged === 'function') {
         await this.notifier.onTodoChanged({
@@ -69,30 +84,33 @@ export class EngineEventBridgeService implements OnModuleInit, OnModuleDestroy {
         });
       }
     }
+  }
 
-    const recipientSet = new Set<string>(event.recipients ?? []);
-    for (const target of event.taskTargets ?? []) {
-      for (const r of target.recipients ?? []) {
-        if (r) recipientSet.add(r);
+  private async pushTargetedRealtimeEvents(
+    tenantId: string,
+    recipientMemberIds: string[],
+    actorAccountId?: string,
+  ): Promise<void> {
+    if (!this.realtimeBus || !tenantId) return;
+
+    const accountIds = new Set<string>();
+    if (actorAccountId) accountIds.add(actorAccountId);
+    if (recipientMemberIds.length > 0 && this.memberQueryService) {
+      try {
+        const recipients = await this.memberQueryService.resolveAccountIdsByMemberIds(
+          recipientMemberIds,
+          tenantId,
+        );
+        for (const accountId of recipients) {
+          if (accountId) accountIds.add(accountId);
+        }
+      } catch (err) {
+        this.logger.warn(`Failed to resolve accounts for todo updates: ${String(err)}`);
       }
     }
 
-    if (this.realtimeBus && recipientSet.size > 0) {
-      await this.pushTargetedRealtimeEvents(tenantId, Array.from(recipientSet));
-    }
-  }
-
-  private async pushTargetedRealtimeEvents(tenantId: string, recipientMemberIds: string[]): Promise<void> {
-    if (!this.realtimeBus || !this.memberQueryService || recipientMemberIds.length === 0 || !tenantId) return;
-
     try {
-      const accountIds = await this.memberQueryService.resolveAccountIdsByMemberIds(
-        recipientMemberIds,
-        tenantId,
-      );
-
       for (const accountId of accountIds) {
-        if (!accountId) continue;
         if (typeof (this.realtimeBus as any).publish === 'function') {
           await this.realtimeBus.publish({
             id: randomUUID(),
@@ -110,8 +128,8 @@ export class EngineEventBridgeService implements OnModuleInit, OnModuleDestroy {
           });
         }
       }
-    } catch (err: any) {
-      this.logger.warn(`定向 SSE 推送失败: ${err.message}`);
+    } catch (err) {
+      this.logger.warn(`Failed to publish todo update: ${String(err)}`);
     }
   }
 }

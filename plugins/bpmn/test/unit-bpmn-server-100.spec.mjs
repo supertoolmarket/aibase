@@ -6,6 +6,7 @@ import {
   NoopMessageChannel,
   NoopStorageProvider,
 } from '@supertoolmarket/admin-common';
+import { runWithSecurityContext } from '../../../packages/core/dist/database/internal-security-context.js';
 import {
   AdminBpmnModule,
   AdminCcResolverService,
@@ -156,6 +157,34 @@ async function runServerTests() {
     assert.ok(todoCalled);
     assert.ok(ccCalled);
     bridgeFull.onModuleDestroy();
+
+    const events = [];
+    let onEvent;
+    const completionBridge = new EngineEventBridgeService(
+      { on: (_options, handler) => { onEvent = handler; return { unsubscribe() {} }; } },
+      { resolveAccountIdsByMemberIds: async () => ['acc_actor', 'acc_next'] },
+      undefined,
+      { publish: async (event) => { events.push(event); } },
+    );
+    completionBridge.onModuleInit();
+    await runWithSecurityContext({ accountId: 'acc_actor', tenantId: 'tnt_1', sessionId: 'sess_1' }, async () => {
+      await onEvent({ type: 'APPROVAL_TODO_CHANGED', tenantId: 'tnt_1', processInstanceId: 'inst_finished' });
+      assert.deepEqual(events.map((event) => event.targetAccountId), ['acc_actor']);
+      assert.equal(events[0].topic, 'bpm:todo:update');
+      assert.equal(events[0].targetType, 'account');
+      assert.equal(events[0].tenantId, 'tnt_1');
+      assert.equal(events[0].resourceId, undefined);
+
+      events.length = 0;
+      await onEvent({ type: 'APPROVAL_TODO_CHANGED', tenantId: 'tnt_1', recipients: ['member_1'] });
+      assert.deepEqual(events.map((event) => event.targetAccountId), ['acc_actor', 'acc_next']);
+
+      events.length = 0;
+      await onEvent({ type: 'APPROVAL_TODO_CHANGED', tenantId: 'tnt_2' });
+      await onEvent({ type: 'APPROVAL_CC_CHANGED', tenantId: 'tnt_1' });
+      assert.deepEqual(events, []);
+    });
+    completionBridge.onModuleDestroy();
     assert.ok(unsubscribed);
   }
 
