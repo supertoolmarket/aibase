@@ -362,6 +362,33 @@ export function adminPlugin(options: AdminVitePluginOptions = {}): Plugin {
     name: '@supertoolmarket/admin-vite-plugin',
     enforce: 'pre',
 
+    config() {
+      return {
+        resolve: {
+          dedupe: [
+            'react',
+            'react-dom',
+            'react-i18next',
+            'i18next',
+            'zustand',
+            'use-sync-external-store',
+          ],
+        },
+        optimizeDeps: {
+          include: [
+            'react',
+            'react-dom',
+            'react-dom/client',
+            'react-i18next',
+            'i18next',
+            'use-sync-external-store/shim',
+            'use-sync-external-store/shim/with-selector',
+            'zustand',
+          ],
+        },
+      };
+    },
+
     configResolved(config: ResolvedConfig) {
       projectRoot = config.root;
       isBuild = config.command === 'build';

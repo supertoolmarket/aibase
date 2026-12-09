@@ -1,6 +1,6 @@
 {
   "name": "@supertoolmarket/admin-plugin-org",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "AIBase organization, department, and user management plugin",
   "type": "module",
   "main": "dist/index.js",
@@ -29,9 +29,9 @@
   "dependencies": {
     "@nestjs/common": "^11.0.0",
     "@nestjs/core": "^11.0.0",
-    "@supertoolmarket/admin-common": "workspace:*",
-    "@supertoolmarket/admin-core": "workspace:*",
-    "@supertoolmarket/admin-ui": "workspace:*",
+    "@supertoolmarket/admin-common": "workspace:^",
+    "@supertoolmarket/admin-core": "workspace:^",
+    "@supertoolmarket/admin-ui": "workspace:^",
     "drizzle-orm": "^0.39.0",
     "lucide-react": "^1.16.0",
     "pg": "^8.13.1",
