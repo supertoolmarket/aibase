@@ -6,7 +6,6 @@
 @source "../src";
 @source "../../ui/src";
 @source "../../../plugins";
-@source "../../../../libs/ai-agent/ui/src";
 
 @layer base {
   * {

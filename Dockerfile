@@ -12,7 +12,7 @@ COPY . .
 
 RUN pnpm install \
   && pnpm build \
-  && pnpm store prune || true
+  && (pnpm store prune || true)
 
 FROM node:24-bookworm-slim AS runner
 
