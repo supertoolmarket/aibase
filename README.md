@@ -33,7 +33,19 @@ aibase/
 
 ## Quick Start
 
-### Prerequisites
+### Option A: Docker Compose (Recommended — 1 Command)
+
+Prerequisites: [Docker](https://docs.docker.com/get-docker/) with Compose v2.
+
+```bash
+docker compose up -d --build
+```
+
+Open `http://localhost:3008` in your browser and follow the **5-step Setup Wizard** (default Postgres credentials in `docker-compose.yml`: host `postgres`, port `5432`, database `aibase`, user `postgres`, password `aibase_pg_password` — override via environment variables for production).
+
+### Option B: Local Development (Node.js + pnpm + PostgreSQL)
+
+#### Prerequisites
 
 - Node.js `>= 22`
 - pnpm `>= 10`
