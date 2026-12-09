@@ -11,6 +11,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { spaNavigate } from '../../router/spaNavigate.js';
+import { localName } from '../../lib/local-name.js';
 import {
   Sidebar,
   SidebarHeader,
@@ -49,7 +50,7 @@ export interface SidebarNavProps {
   permissions?: string[];
   customNavItems?: NavMenuItem[];
   tenants?: TenantBrief[];
-  currentTenant?: { id: string; name: string; slug?: string; logo?: string | null; brandTitle?: string | null } | null;
+  currentTenant?: { id: string; name: string; i18n_name?: Record<string, string> | null; slug?: string; logo?: string | null; brandTitle?: string | null } | null;
   isSwitchingTenant?: boolean;
   switchingTenantId?: string | null;
   tenantSwitchError?: string | null;
@@ -82,7 +83,7 @@ export function SidebarNav({
   roles = [],
   onLogout,
 }: SidebarNavProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { current: currentLang } = useLanguageSwitch();
   const { state, isMobile, setOpenMobile } = useSidebar();
   const [collapsedDirs, setCollapsedDirs] = React.useState<Record<string, boolean>>({});
@@ -163,10 +164,10 @@ export function SidebarNav({
     : roles.length > 0
       ? roles[0].name
       : t('ui:shell.ordinaryMember', '普通成员');
-  const userName = member?.nickname || member?.name || account?.displayName || t('ui:shell.unassigned', '未认证');
+  const userName = localName(member, i18n.language) || member?.nickname || member?.name || account?.displayName || t('ui:shell.unassigned', '未认证');
   const userSubtitle = member?.username || roleTitle;
   const userInitial = userName.charAt(0).toUpperCase();
-  const currentTenantName = currentTenant?.name || t('ui:shell.selectWorkspace', '选择工作空间');
+  const currentTenantName = localName(currentTenant, i18n.language) || currentTenant?.name || t('ui:shell.selectWorkspace', '选择工作空间');
 
   const renderLeafItem = (item: NavMenuItem) => {
     const isActive = currentPath === item.path;

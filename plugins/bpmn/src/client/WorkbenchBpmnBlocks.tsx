@@ -86,21 +86,24 @@ export function formatRelativeTime(dateStr?: string): string {
   const diffMs = now.getTime() - d.getTime();
   if (diffMs < 0) return '刚刚';
   const diffSec = Math.floor(diffMs / 1000);
-  if (diffSec < 60) return `${diffSec} 秒前`;
+  const lang = (typeof document !== 'undefined' ? document.documentElement.lang : '') || 'zh';
+  const isEn = lang.toLowerCase().startsWith('en');
+  const isJa = lang.toLowerCase().startsWith('ja');
+  if (diffSec < 60) return isEn ? 'Just now' : isJa ? 'たった今' : '刚刚';
   const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin} 分钟前`;
+  if (diffMin < 60) return isEn ? `${diffMin}m ago` : isJa ? `${diffMin} 分前` : `${diffMin} 分钟前`;
   const diffHour = Math.floor(diffMin / 60);
-  if (diffHour < 24) return `${diffHour} 小时前`;
+  if (diffHour < 24) return isEn ? `${diffHour}h ago` : isJa ? `${diffHour} 時間前` : `${diffHour} 小时前`;
   const diffDay = Math.floor(diffHour / 24);
-  if (diffDay < 7) return `${diffDay} 天前`;
-  return `${d.getMonth() + 1}月${d.getDate()}日`;
+  if (diffDay < 7) return isEn ? `${diffDay}d ago` : isJa ? `${diffDay} 日前` : `${diffDay} 天前`;
+  return isEn ? `${d.getMonth() + 1}/${d.getDate()}` : isJa ? `${d.getMonth() + 1}月${d.getDate()}日` : `${d.getMonth() + 1}月${d.getDate()}日`;
 }
 
 export function getProcessCategoryIcon(name: string = '') {
-  if (name.includes('报销') || name.includes('费') || name.includes('财') || name.includes('款')) {
+  if (/报销|费|财|款|expense|reimburs|経費|精算/i.test(name)) {
     return { icon: CreditCard, color: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200/60' };
   }
-  if (name.includes('假') || name.includes('差') || name.includes('出差') || name.includes('假')) {
+  if (/假|差|出差|leave|travel|休暇|出張/i.test(name)) {
     return { icon: Plane, color: 'text-sky-600 bg-sky-50 dark:bg-sky-950/40 border-sky-200/60' };
   }
   if (name.includes('采') || name.includes('设') || name.includes('物') || name.includes('机')) {
@@ -117,6 +120,8 @@ export const DelegationRulesDialog: React.FC<{
   onClose: () => void;
   onTotalUpdate?: (total: number) => void;
 }> = ({ open, onClose, onTotalUpdate }) => {
+  const { i18n } = useTranslation();
+  const langKey = (i18n.language || 'zh').slice(0, 2);
   if (!open) return null;
   return (
     <div
@@ -130,7 +135,7 @@ export const DelegationRulesDialog: React.FC<{
         <div className="flex items-center justify-between px-6 py-4 border-b">
           <div className="flex items-center gap-2 font-semibold text-sm text-foreground">
             <UserCheck className="size-4.5 text-primary" />
-            <span>个人审批委托规则</span>
+            <span>{langKey === 'en' ? 'Personal Approval Delegation Rules' : langKey === 'ja' ? '個人承認代理ルール' : '个人审批委托规则'}</span>
           </div>
           <button
             type="button"
@@ -149,6 +154,8 @@ export const DelegationRulesDialog: React.FC<{
 };
 
 export const WorkbenchBpmnActionBar: React.FC = () => {
+  const { i18n } = useTranslation();
+  const langKey = (i18n.language || 'zh').slice(0, 2);
   const [delegationOpen, setDelegationOpen] = useState(false);
 
   return (
@@ -160,7 +167,7 @@ export const WorkbenchBpmnActionBar: React.FC = () => {
         className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-border bg-background hover:bg-muted text-xs font-medium cursor-pointer transition-colors"
       >
         <UserCheck className="size-3.5 text-primary" />
-        <span>审批委托</span>
+        <span>{langKey === 'en' ? 'Delegation' : langKey === 'ja' ? '代理設定' : '审批委托'}</span>
       </button>
       <button
         type="button"
@@ -169,7 +176,7 @@ export const WorkbenchBpmnActionBar: React.FC = () => {
         className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg border border-border bg-background hover:bg-muted text-xs font-medium cursor-pointer transition-colors"
       >
         <Send className="size-3.5 text-primary" />
-        <span>发起申请</span>
+        <span>{langKey === 'en' ? 'Launch Request' : langKey === 'ja' ? '新規申請' : '发起申请'}</span>
       </button>
       <button
         type="button"
@@ -178,7 +185,7 @@ export const WorkbenchBpmnActionBar: React.FC = () => {
         className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-medium cursor-pointer shadow-xs transition-colors"
       >
         <CheckSquare className="size-3.5" />
-        <span>待办中心</span>
+        <span>{langKey === 'en' ? 'To-Do Center' : langKey === 'ja' ? '承認センター' : '待办中心'}</span>
       </button>
 
       <DelegationRulesDialog open={delegationOpen} onClose={() => setDelegationOpen(false)} />
@@ -464,6 +471,8 @@ const BPMN_WORKBENCH_COPY = {
     inReview: '审批中',
     viewProgress: '查看进度',
     emptyCc: '暂无抄送或知会记录',
+    defaultNodeName: '审批节点',
+    ccDefaultTitle: '抄送知会单据',
     ccStarterPrefix: '发起人：',
     ccEmployeeFallback: '员工',
     ccBadge: '知会单',
@@ -516,6 +525,8 @@ const BPMN_WORKBENCH_COPY = {
     inReview: 'In Review',
     viewProgress: 'Progress',
     emptyCc: 'No CC or notification records',
+    defaultNodeName: 'Approval Node',
+    ccDefaultTitle: 'CC Notice',
     ccStarterPrefix: 'Starter: ',
     ccEmployeeFallback: 'Member',
     ccBadge: 'CC',
@@ -568,6 +579,8 @@ const BPMN_WORKBENCH_COPY = {
     inReview: '承認中',
     viewProgress: '進捗を見る',
     emptyCc: '共有・通知履歴はありません',
+    defaultNodeName: '承認ノード',
+    ccDefaultTitle: '共有通知',
     ccStarterPrefix: '申請者：',
     ccEmployeeFallback: 'メンバー',
     ccBadge: '共有',
@@ -906,8 +919,8 @@ export const WorkbenchBpmnDashboard: React.FC<{
                   ) : (
                   filteredTodos.map((item) => {
                     const taskId = item.id || '';
-                    const title = item.instName || item.name;
-                    const nodeName = item.name;
+                    const title = item.instName || item.name || c.defaultAppTitle;
+                    const nodeName = item.name || c.defaultNodeName;
                     const starter = item.starterName || c.systemStarter;
                     const { icon: CatIcon, color: catColor } = getProcessCategoryIcon(title);
 
@@ -1041,7 +1054,7 @@ export const WorkbenchBpmnDashboard: React.FC<{
                     >
                       <div className="min-w-0 space-y-0.5">
                         <div className="font-semibold text-foreground truncate">
-                          {cc.title || '抄送知会单据'}
+                          {cc.title || c.ccDefaultTitle}
                         </div>
                         <div className="text-[11px] text-muted-foreground">
                           {c.ccStarterPrefix}{cc.starterName || c.ccEmployeeFallback} · {formatRelativeTime(cc.createTime)}

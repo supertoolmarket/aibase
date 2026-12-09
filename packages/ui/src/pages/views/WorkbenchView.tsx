@@ -14,11 +14,12 @@ import { Alert, AlertDescription } from '../../components/ui/alert.js';
 import { PageActionBarSlot } from '../../framework/slots/PageActionBarSlot.js';
 import { PageBlockSlot } from '../../framework/slots/PageBlockSlot.js';
 import { spaNavigate } from '../../router/spaNavigate.js';
+import { localName } from '../../lib/local-name.js';
 import type { AccountBrief, MemberBrief, RoleBrief } from '../../stores/auth.store.js';
 
 export interface WorkbenchViewProps {
   account?: AccountBrief | null;
-  currentTenant?: { id: string; name: string; slug?: string; logo?: string | null; region?: string } | null;
+  currentTenant?: { id: string; name: string; i18n_name?: Record<string, string> | null; slug?: string; logo?: string | null; region?: string } | null;
   member?: MemberBrief | null;
   roles?: RoleBrief[];
   permissions?: string[];
@@ -104,11 +105,11 @@ export function WorkbenchView({
         ? t('ui:workbenchView.afternoon', '下午好')
         : t('ui:workbenchView.evening', '晚上好');
   const displayName =
-    member?.nickname || member?.name || account?.displayName || t('ui:workbenchView.colleague', '同事');
+    localName(member, i18n.language) || member?.nickname || member?.name || account?.displayName || t('ui:workbenchView.colleague', '同事');
   const roleName = isSuperAdmin
     ? t('ui:workbenchView.superAdmin', '超级管理员')
     : roles[0]?.name || t('ui:workbenchView.member', '企业成员');
-  const tenantName = currentTenant?.name || t('ui:workbenchView.defaultTenant', '默认租户');
+  const tenantName = localName(currentTenant, i18n.language) || currentTenant?.name || t('ui:workbenchView.defaultTenant', '默认租户');
 
   const visibleQuickCards = QUICK_CARDS.filter(
     (card) => isSuperAdmin || card.perms.some((p) => perms.includes(p)),
