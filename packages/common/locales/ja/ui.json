@@ -3557,5 +3557,17 @@
     "pickerSelectedFilePrefix": "選択ファイル:",
     "pickerConfirmSelect": "選択を確定 ({{count}})",
     "pickerUploadAndSelect": "アップロードして選択"
+  },
+  "deptPicker": {
+    "clearSelection": "選択をクリア",
+    "selectMultiPlaceholder": "部門を検索または選択（複数可）...",
+    "selectPlaceholder": "部門を選択...",
+    "continueSearchPlaceholder": "検索して部門を追加...",
+    "replacePlaceholder": "検索して部門を変更...",
+    "totalCount": "全 {{total}} 部門",
+    "treeHint": "階層選択・検索に対応",
+    "loadingDepts": "部門を読み込み中...",
+    "noMatch": "一致する部門がありません",
+    "noDepts": "部門がありません"
   }
 }

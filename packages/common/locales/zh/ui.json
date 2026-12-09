@@ -3557,5 +3557,17 @@
     "pickerSelectedFilePrefix": "已选文件:",
     "pickerConfirmSelect": "确定选择 ({{count}})",
     "pickerUploadAndSelect": "上传并选择"
+  },
+  "deptPicker": {
+    "clearSelection": "清空选择",
+    "selectMultiPlaceholder": "搜索或选择部门（支持多选）...",
+    "selectPlaceholder": "请选择部门...",
+    "continueSearchPlaceholder": "继续搜索添加部门...",
+    "replacePlaceholder": "搜索更换部门...",
+    "totalCount": "共 {{total}} 个部门",
+    "treeHint": "支持组织层级选择与搜索",
+    "loadingDepts": "正在加载部门...",
+    "noMatch": "未找到匹配部门",
+    "noDepts": "暂无组织部门"
   }
 }

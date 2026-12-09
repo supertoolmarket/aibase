@@ -1,6 +1,6 @@
 {
   "name": "@supertoolmarket/admin-common",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Shared contracts, DTOs, SPI interfaces, and exceptions for AIBase",
   "type": "module",
   "main": "./dist/index.cjs",

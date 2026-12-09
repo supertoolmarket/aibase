@@ -12,11 +12,14 @@ import {
 } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 import { apiGet } from '../../http/client.js';
+import { useLocalName } from '../../lib/local-name.js';
 import { Badge } from '../ui/badge.js';
 
 export interface DepartmentOption {
   id: string;
   name: string;
+  i18n_name?: Record<string, string> | null;
+  i18nName?: Record<string, string> | null;
   code?: string | null;
   parentId?: string | null;
   parent_id?: string | null;
@@ -50,7 +53,10 @@ export interface DepartmentSelectProps {
   staticDepartments?: DepartmentOption[];
 }
 
-function buildDepartmentTree(rawList: DepartmentOption[]): {
+function buildDepartmentTree(
+  rawList: DepartmentOption[],
+  resolveName: (item: DepartmentOption) => string,
+): {
   roots: NormalizedDeptNode[];
   flat: NormalizedDeptNode[];
   byId: Map<string, NormalizedDeptNode>;
@@ -61,15 +67,16 @@ function buildDepartmentTree(rawList: DepartmentOption[]): {
     for (const item of items) {
       if (!item?.id) continue;
       const parentId = item.parentId ?? item.parent_id ?? inheritedParentId ?? null;
+      const displayName = resolveName(item) || item.name || String(item.id);
       if (!rawMap.has(item.id)) {
         rawMap.set(item.id, {
           id: String(item.id),
-          name: item.name || String(item.id),
+          name: displayName,
           code: item.code ?? null,
           parentId: parentId ? String(parentId) : null,
           sortOrder: Number(item.sortOrder ?? item.sort_order ?? 0),
           isActive: item.isActive,
-          fullLabel: item.name || String(item.id),
+          fullLabel: displayName,
           depth: 0,
           children: [],
         });
@@ -182,7 +189,11 @@ export function DepartmentSelect({
     };
   }, [staticDepartments]);
 
-  const { roots, flat, byId } = useMemo(() => buildDepartmentTree(rawDepts), [rawDepts]);
+  const getLocalName = useLocalName();
+  const { roots, flat, byId } = useMemo(
+    () => buildDepartmentTree(rawDepts, (item) => getLocalName(item)),
+    [rawDepts, getLocalName],
+  );
 
   useEffect(() => {
     if (roots.length > 0) {

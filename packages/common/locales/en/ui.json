@@ -3558,5 +3558,17 @@
     "pickerSelectedFilePrefix": "Selected file:",
     "pickerConfirmSelect": "Confirm ({{count}})",
     "pickerUploadAndSelect": "Upload & Select"
+  },
+  "deptPicker": {
+    "clearSelection": "Clear selection",
+    "selectMultiPlaceholder": "Search or select departments...",
+    "selectPlaceholder": "Select department...",
+    "continueSearchPlaceholder": "Search to add department...",
+    "replacePlaceholder": "Search to replace department...",
+    "totalCount": "{{total}} departments",
+    "treeHint": "Browse hierarchy or search",
+    "loadingDepts": "Loading departments...",
+    "noMatch": "No matching departments",
+    "noDepts": "No departments found"
   }
 }

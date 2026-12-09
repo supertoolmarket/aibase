@@ -3,12 +3,15 @@ import { useTranslation } from 'react-i18next';
 import { Search, Loader2, X, Check, ChevronDown, User, Shield, FolderTree } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 import { apiGet } from '../../http/client.js';
+import { useLocalName } from '../../lib/local-name.js';
 import { Badge } from '../ui/badge.js';
 import { MemberTreeSelectModal } from './MemberTreeSelectModal.js';
 
 export interface MemberOption {
   id: string;
   name?: string | null;
+  i18n_name?: Record<string, string> | null;
+  i18nName?: Record<string, string> | null;
   username?: string | null;
   identifier?: string | null;
   status?: string;
@@ -51,6 +54,11 @@ export function MemberSelect({
   showTreeModal = true,
 }: MemberSelectProps) {
   const { t } = useTranslation();
+  const getLocalName = useLocalName();
+  const getMemberLabel = useCallback(
+    (m?: MemberOption | null, fallback?: string) => getLocalName(m) || m?.name || m?.username || fallback || '',
+    [getLocalName],
+  );
   const isCompact = !multiple && Boolean(className?.includes('h-8'));
 
   const [open, setOpen] = useState(false);
@@ -309,7 +317,7 @@ export function MemberSelect({
                 variant="secondary"
                 className="text-[11px] h-6 px-1.5 gap-1 bg-muted hover:bg-muted font-normal text-foreground"
               >
-                <span>{m?.name || id}</span>
+                <span>{getMemberLabel(m, id)}</span>
                 {!isInteracting && (
                   <button
                     type="button"
@@ -329,7 +337,7 @@ export function MemberSelect({
             className="text-[11px] h-5.5 px-1.5 gap-1 bg-primary/10 text-primary border border-primary/20 font-medium shrink-0 max-w-[120px]"
           >
             <User className="h-3 w-3 shrink-0" />
-            <span className="truncate">{selectedMap.get(normalizedValue[0])?.name || normalizedValue[0]}</span>
+            <span className="truncate">{getMemberLabel(selectedMap.get(normalizedValue[0]), normalizedValue[0])}</span>
             {!isInteracting && allowClear && (
               <button
                 type="button"
@@ -428,11 +436,11 @@ export function MemberSelect({
                     >
                       <div className="flex items-center gap-2 min-w-0">
                         <div className="h-6 w-6 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-[10px] shrink-0">
-                          {(m.name || 'M').slice(0, 1)}
+                          {(getMemberLabel(m, 'M')).slice(0, 1)}
                         </div>
                         <div className="flex flex-col min-w-0">
                           <div className="flex items-center gap-1.5">
-                            <span className="truncate">{m.name || m.username || m.id}</span>
+                            <span className="truncate">{getMemberLabel(m, m.id)}</span>
                             {m.isSuperAdmin && (
                               <Badge variant="outline" className="text-[9px] px-1 py-0 h-3.5 border-primary/30 text-primary shrink-0">
                                 {t('ui:memberPicker.superAdmin', '超管')}

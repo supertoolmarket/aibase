@@ -1,8 +1,23 @@
 import * as React from 'react';
 import { createRoot } from 'react-dom/client';
-import { DepartmentSelect, MemberSelect, useAuthStore } from '@supertoolmarket/admin-ui';
+import { useTranslation } from 'react-i18next';
+import { DepartmentSelect, MemberSelect, useAuthStore, localName, i18n } from '@supertoolmarket/admin-ui';
 import { ensureWcAssets } from '../bpmn-wc-loader.js';
 import { registerAdminCustomFields } from './bpmn-custom-fields.js';
+
+type FormLang = 'zh' | 'en' | 'ja';
+
+function normalizeFormLang(raw?: string | null): FormLang {
+  const l = (raw || i18n?.language || 'zh').toLowerCase();
+  if (l.startsWith('en')) return 'en';
+  if (l.startsWith('ja')) return 'ja';
+  return 'zh';
+}
+
+function useFormLang(): FormLang {
+  const { i18n: activeI18n } = useTranslation();
+  return normalizeFormLang(activeI18n?.language);
+}
 
 export type FormUsage = 'apply' | 'approve' | 'resubmit' | 'view' | 'cc' | 'edit';
 
@@ -202,12 +217,158 @@ export function CustomLeaveForm({ context, value, readonly, onChange }: HostForm
 }
 
 const LEAVE_TYPE_OPTIONS = [
-  { value: 'annual', label: '年假', hint: '优先抵扣年假额度' },
-  { value: 'comp', label: '调休', hint: '使用加班调休额度' },
-  { value: 'personal', label: '事假', hint: '按实际出勤折算' },
-  { value: 'sick', label: '病假', hint: '建议附就医凭证说明' },
-  { value: 'other', label: '婚/产/其他', hint: '专项法定假期' },
+  {
+    value: 'annual',
+    label: { zh: '年假', en: 'Annual Leave', ja: '年次有給休暇' },
+    hint: { zh: '优先抵扣年假额度', en: 'Uses annual balance first', ja: '有給残数から優先消化' },
+  },
+  {
+    value: 'comp',
+    label: { zh: '调休', en: 'Comp Time', ja: '振替休日' },
+    hint: { zh: '使用加班调休额度', en: 'Uses overtime comp hours', ja: '代休・振休枠を使用' },
+  },
+  {
+    value: 'personal',
+    label: { zh: '事假', en: 'Personal Leave', ja: '私用休暇' },
+    hint: { zh: '按实际出勤折算', en: 'Prorated by attendance', ja: '実勤務日数に応じて換算' },
+  },
+  {
+    value: 'sick',
+    label: { zh: '病假', en: 'Sick Leave', ja: '病気休暇' },
+    hint: { zh: '建议附就医凭证说明', en: 'Medical note recommended', ja: '診断書等の添付を推奨' },
+  },
+  {
+    value: 'other',
+    label: { zh: '婚/产/其他', en: 'Other Leave', ja: '慶弔・その他' },
+    hint: { zh: '专项法定假期', en: 'Statutory / special leave', ja: '法定・特別休暇' },
+  },
 ] as const;
+
+const LEAVE_FORM_COPY: Record<FormLang, Record<string, string>> = {
+  zh: {
+    secApplicant: '申请人信息',
+    secApplicantHint: '默认带出当前登录成员与部门，支持手动切换',
+    applicant: '发起人',
+    applicantPh: '请选择发起人',
+    applicantDept: '发起人部门',
+    applicantDeptPh: '请选择所属部门',
+    handover: '工作交接人（选填）',
+    handoverPh: '请选择请假期间工作对接同事',
+    secLeave: '假期类型与时长',
+    leaveType: '请假类型',
+    startDate: '开始日期',
+    endDate: '结束日期',
+    requestedDays: '申请天数',
+    daysUnit: '天',
+    daysPh: '如 1',
+    routeLong: '审批路线预览：部门经理核准 → 总监复核（超过 3 天自动加签）→ 人事备案',
+    routeShort: '审批路线预览：部门经理核准 → 人事备案（3 天以内免总监复核）',
+    secReason: '事由与紧急联系',
+    reason: '请假事由',
+    reasonPh: '请详细说明请假事由及近期工作交接安排…',
+    contactPhone: '紧急联系电话（选填）',
+    contactPhonePh: '请假期间可保持联络的手机号',
+    hrSecSummary: '申请与主管审批摘要',
+    hrApplicant: '申请人',
+    hrDept: '所属部门',
+    hrReqDays: '原申请天数',
+    hrApprovedDays: '经理核准天数',
+    hrPeriod: '请假周期',
+    hrReasonLabel: '请假事由：',
+    hrMgrRemarkLabel: '经理核准意见：',
+    hrSecBalance: '年度假期累计核算',
+    hrAnnualAllowance: '参考年度总额 15 天',
+    hrYtdUsed: '年内已休',
+    hrThisApproved: '本次核准',
+    hrYtdAfter: '本次后累计',
+    hrRemarkLabel: '人事核算备注（选填）',
+    hrRemarkPh: '请填写考勤扣减或年假台账备案说明…',
+    errDaysPositive: '申请天数必须大于 0',
+    errReasonRequired: '请假事由不能为空',
+  },
+  en: {
+    secApplicant: 'Applicant Information',
+    secApplicantHint: 'Auto-filled with your profile & department; editable',
+    applicant: 'Applicant',
+    applicantPh: 'Select applicant',
+    applicantDept: 'Department',
+    applicantDeptPh: 'Select department',
+    handover: 'Handover Colleague (Optional)',
+    handoverPh: 'Select a colleague to cover during your leave',
+    secLeave: 'Leave Type & Duration',
+    leaveType: 'Leave Type',
+    startDate: 'Start Date',
+    endDate: 'End Date',
+    requestedDays: 'Requested Days',
+    daysUnit: 'day(s)',
+    daysPh: 'e.g. 1',
+    routeLong: 'Approval Route Preview: Dept Manager → Director Review (auto-added for > 3 days) → HR Reconciliation',
+    routeShort: 'Approval Route Preview: Dept Manager → HR Reconciliation (Director review skipped for ≤ 3 days)',
+    secReason: 'Reason & Emergency Contact',
+    reason: 'Leave Reason',
+    reasonPh: 'Describe your leave reason and handover plan…',
+    contactPhone: 'Emergency Contact (Optional)',
+    contactPhonePh: 'Phone number reachable during your leave',
+    hrSecSummary: 'Request & Manager Approval Summary',
+    hrApplicant: 'Applicant',
+    hrDept: 'Department',
+    hrReqDays: 'Requested Days',
+    hrApprovedDays: 'Manager Approved',
+    hrPeriod: 'Leave Period',
+    hrReasonLabel: 'Leave Reason: ',
+    hrMgrRemarkLabel: 'Manager Remarks: ',
+    hrSecBalance: 'Annual Leave Balance Reconciliation',
+    hrAnnualAllowance: 'Annual Allowance: 15 days',
+    hrYtdUsed: 'YTD Used',
+    hrThisApproved: 'This Request',
+    hrYtdAfter: 'New YTD Total',
+    hrRemarkLabel: 'HR Reconciliation Note (Optional)',
+    hrRemarkPh: 'Enter attendance deduction or leave ledger notes…',
+    errDaysPositive: 'Requested days must be greater than 0',
+    errReasonRequired: 'Leave reason is required',
+  },
+  ja: {
+    secApplicant: '申請者情報',
+    secApplicantHint: 'ログイン中のメンバーと部門が自動入力されます（変更可）',
+    applicant: '申請者',
+    applicantPh: '申請者を選択',
+    applicantDept: '所属部門',
+    applicantDeptPh: '所属部門を選択',
+    handover: '業務引継者（任意）',
+    handoverPh: '休暇中の引き継ぎ担当者を選択',
+    secLeave: '休暇種別と期間',
+    leaveType: '休暇種別',
+    startDate: '開始日',
+    endDate: '終了日',
+    requestedDays: '申請日数',
+    daysUnit: '日',
+    daysPh: '例: 1',
+    routeLong: '承認ルート予測：部門マネージャー承認 → ディレクター確認（3日超で自動追加）→ 人事集計',
+    routeShort: '承認ルート予測：部門マネージャー承認 → 人事集計（3日以内はディレクター確認不要）',
+    secReason: '休暇理由と緊急連絡先',
+    reason: '休暇理由',
+    reasonPh: '休暇の理由と業務引き継ぎ内容をご記入ください…',
+    contactPhone: '緊急連絡先（任意）',
+    contactPhonePh: '休暇中に連絡可能な電話番号',
+    hrSecSummary: '申請内容・マネージャー承認概要',
+    hrApplicant: '申請者',
+    hrDept: '所属部門',
+    hrReqDays: '申請日数',
+    hrApprovedDays: 'マネージャー承認日数',
+    hrPeriod: '休暇期間',
+    hrReasonLabel: '休暇理由：',
+    hrMgrRemarkLabel: 'マネージャー承認コメント：',
+    hrSecBalance: '年間休暇累計集計',
+    hrAnnualAllowance: '年間基準日数 15 日',
+    hrYtdUsed: '当年取得済み',
+    hrThisApproved: '今回承認分',
+    hrYtdAfter: '今回後累計',
+    hrRemarkLabel: '人事集計メモ（任意）',
+    hrRemarkPh: '勤怠控除や有給台帳の記録事項を入力…',
+    errDaysPositive: '申請日数は 0 より大きい値を入力してください',
+    errReasonRequired: '休暇理由は必須です',
+  },
+};
 
 function getTodayIsoDate(): string {
   const now = new Date();
@@ -232,6 +393,7 @@ function readAuthDefaults() {
         member?: {
           id?: string;
           name?: string | null;
+          i18n_name?: Record<string, string> | null;
           username?: string | null;
           identifier?: string | null;
           primaryDeptId?: string | null;
@@ -248,7 +410,8 @@ function readAuthDefaults() {
     ? [
         {
           id: memberId,
-          name: member?.name || account?.displayName || account?.username || member?.username || memberId,
+          name: localName(member) || member?.name || account?.displayName || account?.username || member?.username || memberId,
+          i18n_name: member?.i18n_name ?? undefined,
           username: member?.username ?? account?.username ?? undefined,
           identifier: member?.identifier ?? undefined,
         },
@@ -257,9 +420,9 @@ function readAuthDefaults() {
   return { memberId, deptId, initialMemberOptions };
 }
 
-function formatLeaveTypeLabel(val: unknown): string {
+function formatLeaveTypeLabel(val: unknown, lang: FormLang = 'zh'): string {
   const found = LEAVE_TYPE_OPTIONS.find((item) => item.value === val);
-  return found ? found.label : val ? String(val) : '—';
+  return found ? found.label[lang] : val ? String(val) : '—';
 }
 
 const formCardStyle: React.CSSProperties = {
@@ -301,6 +464,8 @@ const fieldInputStyle = (isReadonly: boolean): React.CSSProperties => ({
 });
 
 export function LeaveApplyDemoForm({ context, value, readonly, onChange }: HostFormProps) {
+  const lang = useFormLang();
+  const copy = LEAVE_FORM_COPY[lang];
   const authDefaults = React.useMemo(() => readAuthDefaults(), []);
   const isApplyOrResubmit = !context?.usage || context.usage === 'apply' || context.usage === 'resubmit';
   const isReadonly = Boolean(readonly || !isApplyOrResubmit);
@@ -360,22 +525,22 @@ export function LeaveApplyDemoForm({ context, value, readonly, onChange }: HostF
       {/* Section 1: Applicant & Handover using native AIBase MemberSelect & DepartmentSelect */}
       <div style={formCardStyle}>
         <div style={formSectionTitleStyle}>
-          <span>申请人信息</span>
+          <span>{copy.secApplicant}</span>
           <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--color-muted-foreground, #64748b)' }}>
-            默认带出当前登录成员与部门，支持手动切换
+            {copy.secApplicantHint}
           </span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <div style={fieldLabelStyle}>
-              <span style={{ color: '#dc2626', marginRight: 3 }}>*</span>发起人
+              <span style={{ color: '#dc2626', marginRight: 3 }}>*</span>{copy.applicant}
             </div>
             <MemberSelect
               value={applicantId}
               readOnly={isReadonly}
               initialOptions={authDefaults.initialMemberOptions}
-              placeholder="请选择发起人"
+              placeholder={copy.applicantPh}
               onChange={(val) => {
                 const nextId = Array.isArray(val) ? (val[0] || '') : String(val || '');
                 updatePatch({ applicantId: nextId });
@@ -385,12 +550,12 @@ export function LeaveApplyDemoForm({ context, value, readonly, onChange }: HostF
 
           <div>
             <div style={fieldLabelStyle}>
-              <span style={{ color: '#dc2626', marginRight: 3 }}>*</span>发起人部门
+              <span style={{ color: '#dc2626', marginRight: 3 }}>*</span>{copy.applicantDept}
             </div>
             <DepartmentSelect
               value={applicantDeptId}
               readOnly={isReadonly}
-              placeholder="请选择所属部门"
+              placeholder={copy.applicantDeptPh}
               onChange={(val) => {
                 const nextDept = Array.isArray(val) ? (val[0] || '') : String(val || '');
                 updatePatch({ applicantDeptId: nextDept });
@@ -400,11 +565,11 @@ export function LeaveApplyDemoForm({ context, value, readonly, onChange }: HostF
         </div>
 
         <div>
-          <div style={fieldLabelStyle}>工作交接人（选填）</div>
+          <div style={fieldLabelStyle}>{copy.handover}</div>
           <MemberSelect
             value={handoverUserId}
             readOnly={isReadonly}
-            placeholder="请选择请假期间工作对接同事"
+            placeholder={copy.handoverPh}
             onChange={(val) => {
               const nextId = Array.isArray(val) ? (val[0] || '') : String(val || '');
               updatePatch({ handoverUserId: nextId });
@@ -416,15 +581,15 @@ export function LeaveApplyDemoForm({ context, value, readonly, onChange }: HostF
       {/* Section 2: Leave Type, Dates & Duration */}
       <div style={formCardStyle}>
         <div style={formSectionTitleStyle}>
-          <span>假期类型与时长</span>
+          <span>{copy.secLeave}</span>
         </div>
 
         <div>
           <div style={fieldLabelStyle}>
-            <span style={{ color: '#dc2626', marginRight: 3 }}>*</span>请假类型
+            <span style={{ color: '#dc2626', marginRight: 3 }}>*</span>{copy.leaveType}
           </div>
           {isReadonly ? (
-            <div style={fieldInputStyle(true)}>{formatLeaveTypeLabel(leaveType)}</div>
+            <div style={fieldInputStyle(true)}>{formatLeaveTypeLabel(leaveType, lang)}</div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
               {LEAVE_TYPE_OPTIONS.map((opt) => {
@@ -445,10 +610,10 @@ export function LeaveApplyDemoForm({ context, value, readonly, onChange }: HostF
                     }}
                   >
                     <div style={{ fontSize: 12.5, fontWeight: selected ? 700 : 600, color: selected ? '#2563eb' : 'var(--color-foreground, #0f172a)' }}>
-                      {opt.label}
+                      {opt.label[lang]}
                     </div>
                     <div style={{ fontSize: 10.5, color: 'var(--color-muted-foreground, #64748b)', marginTop: 2 }}>
-                      {opt.hint}
+                      {opt.hint[lang]}
                     </div>
                   </button>
                 );
@@ -460,7 +625,7 @@ export function LeaveApplyDemoForm({ context, value, readonly, onChange }: HostF
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <div style={fieldLabelStyle}>
-              <span style={{ color: '#dc2626', marginRight: 3 }}>*</span>开始日期
+              <span style={{ color: '#dc2626', marginRight: 3 }}>*</span>{copy.startDate}
             </div>
             {isReadonly ? (
               <div style={fieldInputStyle(true)}>{startDate || '—'}</div>
@@ -483,7 +648,7 @@ export function LeaveApplyDemoForm({ context, value, readonly, onChange }: HostF
 
           <div>
             <div style={fieldLabelStyle}>
-              <span style={{ color: '#dc2626', marginRight: 3 }}>*</span>结束日期
+              <span style={{ color: '#dc2626', marginRight: 3 }}>*</span>{copy.endDate}
             </div>
             {isReadonly ? (
               <div style={fieldInputStyle(true)}>{endDate || '—'}</div>
@@ -508,10 +673,10 @@ export function LeaveApplyDemoForm({ context, value, readonly, onChange }: HostF
 
         <div>
           <div style={fieldLabelStyle}>
-            <span style={{ color: '#dc2626', marginRight: 3 }}>*</span>申请天数
+            <span style={{ color: '#dc2626', marginRight: 3 }}>*</span>{copy.requestedDays}
           </div>
           {isReadonly ? (
-            <div style={fieldInputStyle(true)}>{reqDays != null ? `${reqDays} 天` : '—'}</div>
+            <div style={fieldInputStyle(true)}>{reqDays != null ? `${reqDays} ${copy.daysUnit}` : '—'}</div>
           ) : (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -521,13 +686,13 @@ export function LeaveApplyDemoForm({ context, value, readonly, onChange }: HostF
                   value={reqDays != null ? reqDays : ''}
                   min="0.5"
                   step="0.5"
-                  placeholder="如 1"
+                  placeholder={copy.daysPh}
                   onChange={(e) => {
                     const num = e.target.value === '' ? null : Number(e.target.value);
                     updatePatch({ requestedDays: num, leaveDays: num });
                   }}
                 />
-                <span style={{ fontSize: 12.5, color: 'var(--color-muted-foreground, #64748b)' }}>天</span>
+                <span style={{ fontSize: 12.5, color: 'var(--color-muted-foreground, #64748b)' }}>{copy.daysUnit}</span>
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                 {[0.5, 1, 2, 3, 5].map((d) => {
@@ -548,7 +713,7 @@ export function LeaveApplyDemoForm({ context, value, readonly, onChange }: HostF
                         cursor: 'pointer',
                       }}
                     >
-                      {d} 天
+                      {d} {copy.daysUnit}
                     </button>
                   );
                 })}
@@ -569,21 +734,19 @@ export function LeaveApplyDemoForm({ context, value, readonly, onChange }: HostF
             color: needsDirectorReview ? '#b45309' : '#1d4ed8',
           }}
         >
-          {needsDirectorReview
-            ? '审批路线预览：部门经理核准 → 总监复核（超过 3 天自动加签）→ 人事备案'
-            : '审批路线预览：部门经理核准 → 人事备案（3 天以内免总监复核）'}
+          {needsDirectorReview ? copy.routeLong : copy.routeShort}
         </div>
       </div>
 
       {/* Section 3: Reason & Emergency Contact */}
       <div style={formCardStyle}>
         <div style={formSectionTitleStyle}>
-          <span>事由与紧急联系</span>
+          <span>{copy.secReason}</span>
         </div>
 
         <div>
           <div style={fieldLabelStyle}>
-            <span style={{ color: '#dc2626', marginRight: 3 }}>*</span>请假事由
+            <span style={{ color: '#dc2626', marginRight: 3 }}>*</span>{copy.reason}
           </div>
           {isReadonly ? (
             <div style={{ ...fieldInputStyle(true), whiteSpace: 'pre-wrap', minHeight: 54 }}>{reason || '—'}</div>
@@ -591,14 +754,14 @@ export function LeaveApplyDemoForm({ context, value, readonly, onChange }: HostF
             <textarea
               style={{ ...fieldInputStyle(false), minHeight: 82, resize: 'vertical' }}
               value={reason}
-              placeholder="请详细说明请假事由及近期工作交接安排…"
+              placeholder={copy.reasonPh}
               onChange={(e) => updatePatch({ reason: e.target.value })}
             />
           )}
         </div>
 
         <div>
-          <div style={fieldLabelStyle}>紧急联系电话（选填）</div>
+          <div style={fieldLabelStyle}>{copy.contactPhone}</div>
           {isReadonly ? (
             <div style={fieldInputStyle(true)}>{contactPhone || '—'}</div>
           ) : (
@@ -606,7 +769,7 @@ export function LeaveApplyDemoForm({ context, value, readonly, onChange }: HostF
               type="tel"
               style={fieldInputStyle(false)}
               value={contactPhone}
-              placeholder="请假期间可保持联络的手机号"
+              placeholder={copy.contactPhonePh}
               onChange={(e) => updatePatch({ contactPhone: e.target.value })}
             />
           )}
@@ -617,6 +780,8 @@ export function LeaveApplyDemoForm({ context, value, readonly, onChange }: HostF
 }
 
 export function LeaveHrDemoForm({ context, value, readonly, onChange }: HostFormProps) {
+  const lang = useFormLang();
+  const copy = LEAVE_FORM_COPY[lang];
   const flowData = { ...context?.data, ...value };
   const initialLeaveDays = flowData.leaveDays != null ? Number(flowData.leaveDays) : 0;
   const [hrRemark, setHrRemark] = React.useState<string>(String(flowData.hrRemark || ''));
@@ -627,7 +792,7 @@ export function LeaveHrDemoForm({ context, value, readonly, onChange }: HostForm
   const curReason = String(curFlow.reason || '');
   const applicantId = String(curFlow.applicantId || '');
   const applicantDeptId = String(curFlow.applicantDeptId || '');
-  const leaveTypeLabel = formatLeaveTypeLabel(curFlow.leaveType);
+  const leaveTypeLabel = formatLeaveTypeLabel(curFlow.leaveType, lang);
   const startDate = String(curFlow.startDate || '');
   const endDate = String(curFlow.endDate || '');
   const yearUsedDays = 8;
@@ -640,7 +805,7 @@ export function LeaveHrDemoForm({ context, value, readonly, onChange }: HostForm
       {/* Approval & Applicant Summary Card */}
       <div style={formCardStyle}>
         <div style={formSectionTitleStyle}>
-          <span>申请与主管审批摘要</span>
+          <span>{copy.hrSecSummary}</span>
           <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 999, background: 'rgba(37, 99, 235, 0.1)', color: '#2563eb' }}>
             {leaveTypeLabel}
           </span>
@@ -650,13 +815,13 @@ export function LeaveHrDemoForm({ context, value, readonly, onChange }: HostForm
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {applicantId && (
               <div>
-                <div style={fieldLabelStyle}>申请人</div>
+                <div style={fieldLabelStyle}>{copy.hrApplicant}</div>
                 <MemberSelect value={applicantId} readOnly />
               </div>
             )}
             {applicantDeptId && (
               <div>
-                <div style={fieldLabelStyle}>所属部门</div>
+                <div style={fieldLabelStyle}>{copy.hrDept}</div>
                 <DepartmentSelect value={applicantDeptId} readOnly />
               </div>
             )}
@@ -665,15 +830,15 @@ export function LeaveHrDemoForm({ context, value, readonly, onChange }: HostForm
 
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
           <div style={{ padding: '8px 10px', borderRadius: 8, background: 'var(--color-muted, #f8fafc)', border: '1px solid var(--color-border, #e2e8f0)' }}>
-            <div style={{ fontSize: 11, color: 'var(--color-muted-foreground, #64748b)' }}>原申请天数</div>
-            <div style={{ fontSize: 14, fontWeight: 600, marginTop: 2 }}>{curReqDays != null ? `${curReqDays} 天` : '—'}</div>
+            <div style={{ fontSize: 11, color: 'var(--color-muted-foreground, #64748b)' }}>{copy.hrReqDays}</div>
+            <div style={{ fontSize: 14, fontWeight: 600, marginTop: 2 }}>{curReqDays != null ? `${curReqDays} ${copy.daysUnit}` : '—'}</div>
           </div>
           <div style={{ padding: '8px 10px', borderRadius: 8, background: 'rgba(37, 99, 235, 0.06)', border: '1px solid rgba(37, 99, 235, 0.2)' }}>
-            <div style={{ fontSize: 11, color: '#2563eb' }}>经理核准天数</div>
-            <div style={{ fontSize: 14, fontWeight: 700, color: '#2563eb', marginTop: 2 }}>{curLeaveDays} 天</div>
+            <div style={{ fontSize: 11, color: '#2563eb' }}>{copy.hrApprovedDays}</div>
+            <div style={{ fontSize: 14, fontWeight: 700, color: '#2563eb', marginTop: 2 }}>{curLeaveDays} {copy.daysUnit}</div>
           </div>
           <div style={{ padding: '8px 10px', borderRadius: 8, background: 'var(--color-muted, #f8fafc)', border: '1px solid var(--color-border, #e2e8f0)' }}>
-            <div style={{ fontSize: 11, color: 'var(--color-muted-foreground, #64748b)' }}>请假周期</div>
+            <div style={{ fontSize: 11, color: 'var(--color-muted-foreground, #64748b)' }}>{copy.hrPeriod}</div>
             <div style={{ fontSize: 12, fontWeight: 500, marginTop: 3 }}>
               {startDate && endDate ? `${startDate} ~ ${endDate}` : '—'}
             </div>
@@ -682,13 +847,13 @@ export function LeaveHrDemoForm({ context, value, readonly, onChange }: HostForm
 
         {curReason && (
           <div style={{ fontSize: 12.5, color: 'var(--color-muted-foreground, #475569)', lineHeight: 1.5 }}>
-            <strong style={{ color: 'var(--color-foreground, #0f172a)' }}>请假事由：</strong>
+            <strong style={{ color: 'var(--color-foreground, #0f172a)' }}>{copy.hrReasonLabel}</strong>
             {curReason}
           </div>
         )}
         {curMgrRemark && (
           <div style={{ fontSize: 12.5, color: 'var(--color-muted-foreground, #475569)', lineHeight: 1.5 }}>
-            <strong style={{ color: 'var(--color-foreground, #0f172a)' }}>经理核准意见：</strong>
+            <strong style={{ color: 'var(--color-foreground, #0f172a)' }}>{copy.hrMgrRemarkLabel}</strong>
             {curMgrRemark}
           </div>
         )}
@@ -697,21 +862,21 @@ export function LeaveHrDemoForm({ context, value, readonly, onChange }: HostForm
       {/* Annual Leave Balance Card */}
       <div style={formCardStyle}>
         <div style={formSectionTitleStyle}>
-          <span>年度假期累计核算</span>
-          <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--color-muted-foreground, #64748b)' }}>参考年度总额 15 天</span>
+          <span>{copy.hrSecBalance}</span>
+          <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--color-muted-foreground, #64748b)' }}>{copy.hrAnnualAllowance}</span>
         </div>
         <div className="grid grid-cols-3 gap-2.5 text-center">
           <div style={{ padding: '10px 8px', borderRadius: 8, background: 'var(--color-muted, #f8fafc)' }}>
-            <div style={{ fontSize: 11, color: 'var(--color-muted-foreground, #64748b)' }}>年内已休</div>
-            <div style={{ fontSize: 16, fontWeight: 700, marginTop: 2 }}>{yearUsedDays} 天</div>
+            <div style={{ fontSize: 11, color: 'var(--color-muted-foreground, #64748b)' }}>{copy.hrYtdUsed}</div>
+            <div style={{ fontSize: 16, fontWeight: 700, marginTop: 2 }}>{yearUsedDays} {copy.daysUnit}</div>
           </div>
           <div style={{ padding: '10px 8px', borderRadius: 8, background: 'rgba(37, 99, 235, 0.08)' }}>
-            <div style={{ fontSize: 11, color: '#2563eb' }}>本次核准</div>
-            <div style={{ fontSize: 16, fontWeight: 700, color: '#2563eb', marginTop: 2 }}>+{curLeaveDays} 天</div>
+            <div style={{ fontSize: 11, color: '#2563eb' }}>{copy.hrThisApproved}</div>
+            <div style={{ fontSize: 16, fontWeight: 700, color: '#2563eb', marginTop: 2 }}>+{curLeaveDays} {copy.daysUnit}</div>
           </div>
           <div style={{ padding: '10px 8px', borderRadius: 8, background: 'rgba(16, 185, 129, 0.08)' }}>
-            <div style={{ fontSize: 11, color: '#059669' }}>本次后累计</div>
-            <div style={{ fontSize: 16, fontWeight: 700, color: '#059669', marginTop: 2 }}>{total} 天</div>
+            <div style={{ fontSize: 11, color: '#059669' }}>{copy.hrYtdAfter}</div>
+            <div style={{ fontSize: 16, fontWeight: 700, color: '#059669', marginTop: 2 }}>{total} {copy.daysUnit}</div>
           </div>
         </div>
         <div style={{ height: 6, borderRadius: 999, background: 'var(--color-muted, #e2e8f0)', overflow: 'hidden' }}>
@@ -721,14 +886,14 @@ export function LeaveHrDemoForm({ context, value, readonly, onChange }: HostForm
 
       {/* HR Remark */}
       <div style={formCardStyle}>
-        <div style={fieldLabelStyle}>人事核算备注（选填）</div>
+        <div style={fieldLabelStyle}>{copy.hrRemarkLabel}</div>
         {isReadonly ? (
           <div style={fieldInputStyle(true)}>{hrRemark || '—'}</div>
         ) : (
           <textarea
             style={{ ...fieldInputStyle(false), minHeight: 68, resize: 'vertical' }}
             value={hrRemark}
-            placeholder="请填写考勤扣减或年假台账备案说明…"
+            placeholder={copy.hrRemarkPh}
             onChange={(e) => {
               const nextRemark = e.target.value;
               setHrRemark(nextRemark);
@@ -905,10 +1070,11 @@ export async function registerAdminCustomForms(): Promise<void> {
           },
           prepareSubmit: (action?: string) => {
             if (action !== 'reject') {
+              const copy = LEAVE_FORM_COPY[normalizeFormLang()];
               const days = latestData.requestedDays != null ? Number(latestData.requestedDays) : 0;
-              if (!days || days <= 0) return { ok: false, errors: ['申请天数必须大于 0'] };
+              if (!days || days <= 0) return { ok: false, errors: [copy.errDaysPositive] };
               const reason = (latestData.reason as string)?.trim();
-              if (!reason) return { ok: false, errors: ['请假事由不能为空'] };
+              if (!reason) return { ok: false, errors: [copy.errReasonRequired] };
             }
             return {
               ok: true,
