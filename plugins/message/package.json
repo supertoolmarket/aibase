@@ -1,6 +1,6 @@
 {
   "name": "@supertoolmarket/admin-plugin-message",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "AIBase notification center and message archiving plugin",
   "type": "module",
   "main": "dist/index.js",
