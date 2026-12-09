@@ -430,8 +430,11 @@ export function MemberSelect({
                       onClick={() => !isExcluded && handleSelect(m)}
                       className={cn(
                         'flex items-center justify-between p-2 rounded-sm transition-colors cursor-pointer select-none',
-                        isExcluded ? 'opacity-40 cursor-not-allowed bg-muted/20' : 'hover:bg-accent hover:text-accent-foreground',
-                        isSelected && 'bg-primary/10 text-primary font-medium',
+                        isExcluded
+                          ? 'opacity-40 cursor-not-allowed bg-muted/20'
+                          : isSelected
+                            ? 'bg-primary/10 text-primary font-medium hover:bg-primary/15'
+                            : 'hover:bg-muted/70 hover:text-foreground',
                       )}
                     >
                       <div className="flex items-center gap-2 min-w-0">

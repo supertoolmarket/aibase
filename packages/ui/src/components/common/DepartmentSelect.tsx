@@ -287,7 +287,7 @@ export function DepartmentSelect({
             style={{ paddingLeft: `${node.depth * 14 + 6}px` }}
             className={cn(
               'flex items-center justify-between gap-2 py-1.5 pr-2.5 rounded-sm transition-colors cursor-pointer select-none',
-              isSelected ? 'bg-primary/10 text-primary font-medium' : 'hover:bg-accent hover:text-accent-foreground',
+              isSelected ? 'bg-primary/10 text-primary font-medium hover:bg-primary/15' : 'hover:bg-muted/70 hover:text-foreground',
             )}
           >
             <div className="flex items-center gap-1.5 min-w-0 flex-1">
@@ -445,7 +445,7 @@ export function DepartmentSelect({
                       onClick={() => handleSelectNode(node)}
                       className={cn(
                         'flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-sm transition-colors cursor-pointer select-none',
-                        isSelected ? 'bg-primary/10 text-primary font-medium' : 'hover:bg-accent hover:text-accent-foreground',
+                        isSelected ? 'bg-primary/10 text-primary font-medium hover:bg-primary/15' : 'hover:bg-muted/70 hover:text-foreground',
                       )}
                     >
                       <div className="flex items-center gap-1.5 min-w-0">
