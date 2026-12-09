@@ -3,3 +3,7 @@ packages:
   - "plugins/*"
 
 nodeLinker: isolated
+
+# The HTTP and Nest adapters must share the plugin's engine classes for dependency injection.
+overrides:
+  '@supertoolmarket/bpmn-engine': ^0.1.1

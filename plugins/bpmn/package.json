@@ -36,7 +36,7 @@
     "@supertoolmarket/admin-ui": "workspace:*",
     "@supertoolmarket/ai-agent-core": "^0.1.0",
     "@supertoolmarket/ai-agent-react": "^0.1.0",
-    "@supertoolmarket/bpmn-engine": "^0.1.0",
+    "@supertoolmarket/bpmn-engine": "^0.1.1",
     "@supertoolmarket/bpmn-engine-nestjs": "^0.1.0",
     "@supertoolmarket/bpmn-http": "^0.1.0",
     "@supertoolmarket/bpmn2-wc-types": "^0.1.0",
