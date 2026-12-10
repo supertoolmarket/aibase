@@ -1,4 +1,6 @@
+import fs from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -34,9 +36,16 @@ export function createViteConfig(options: { mode?: string; isWsl?: boolean } = {
   const rawServerHost = process.env.SERVER_HOST || env.SERVER_HOST || '127.0.0.1';
   const proxyTargetHost =
     rawServerHost === '0.0.0.0' || rawServerHost === 'localhost' ? '127.0.0.1' : rawServerHost;
+  // Only exclude workspace packages from pre-bundling during monorepo development.
+  // In standalone apps, installed @supertoolmarket/* packages must be pre-bundled so
+  // transitive CJS dependencies (e.g. use-sync-external-store/shim) are converted to ESM.
+  const isWorkspaceDev = fs.existsSync(path.resolve(import.meta.dirname, '../ui/package.json'));
 
   return {
     plugins: [adminPlugin(), react(), tailwindcss()],
+    resolve: {
+      dedupe: ['react', 'react-dom', 'react-i18next', 'i18next'],
+    },
     build: {
       rolldownOptions: {
         output: {
@@ -59,23 +68,30 @@ export function createViteConfig(options: { mode?: string; isWsl?: boolean } = {
         },
       },
     },
-    optimizeDeps: {
-      exclude: [
-        '@supertoolmarket/admin-common',
-        '@supertoolmarket/admin-ui',
-        '@supertoolmarket/admin-plugin-audit',
-        '@supertoolmarket/admin-plugin-dict',
-        '@supertoolmarket/admin-plugin-org',
-        '@supertoolmarket/admin-plugin-storage',
-        '@supertoolmarket/admin-plugin-api-key',
-        '@supertoolmarket/admin-plugin-message',
-        '@supertoolmarket/admin-plugin-bpmn',
-        '@supertoolmarket/admin-plugin-ai-agent',
-        '@supertoolmarket/ai-agent-core',
-        '@supertoolmarket/ai-agent-react',
-        '@supertoolmarket/ai-agent-ui',
-      ],
-    },
+    optimizeDeps: isWorkspaceDev
+      ? {
+          exclude: [
+            '@supertoolmarket/admin-common',
+            '@supertoolmarket/admin-ui',
+            '@supertoolmarket/admin-plugin-audit',
+            '@supertoolmarket/admin-plugin-dict',
+            '@supertoolmarket/admin-plugin-org',
+            '@supertoolmarket/admin-plugin-storage',
+            '@supertoolmarket/admin-plugin-api-key',
+            '@supertoolmarket/admin-plugin-message',
+            '@supertoolmarket/admin-plugin-bpmn',
+            '@supertoolmarket/admin-plugin-ai-agent',
+            '@supertoolmarket/ai-agent-core',
+            '@supertoolmarket/ai-agent-react',
+            '@supertoolmarket/ai-agent-ui',
+          ],
+        }
+      : {
+          include: [
+            '@supertoolmarket/admin-ui > react-i18next',
+            '@supertoolmarket/admin-ui > react-i18next > use-sync-external-store/shim',
+          ],
+        },
     server: {
       host: clientHost,
       port: clientPort,

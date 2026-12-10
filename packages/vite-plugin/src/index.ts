@@ -78,7 +78,7 @@ export function resolvePluginClientEntry(
   decl: AdminPluginDeclaration,
   projectRoot: string,
   configDir: string,
-): ResolvedPluginEntry {
+): ResolvedPluginEntry | null {
   let pluginName = '';
   let declaredPath = '';
 
@@ -117,6 +117,12 @@ export function resolvePluginClientEntry(
       );
     }
 
+    // Skip local server-only plugins (e.g. NestJS backend plugins) so server code is never bundled into the browser.
+    const sourceText = fs.readFileSync(matchedPath, 'utf8');
+    if (/\bkind\s*:\s*['"]server-only['"]/.test(sourceText) || /from\s+['"]@nestjs\//.test(sourceText)) {
+      return null;
+    }
+
     return {
       pluginName: pluginName || path.basename(matchedPath, path.extname(matchedPath)),
       importPath: normalizePath(matchedPath),
@@ -153,6 +159,21 @@ export function resolvePluginClientEntry(
     if (pkgJsonPath && fs.existsSync(pkgJsonPath)) {
       const pkgJson = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf-8'));
 
+      if (pkgJson.exports) {
+        if (pkgJson.exports['./client']) {
+          return {
+            pluginName: pluginName || declaredPath,
+            importPath: `${declaredPath}/client`,
+          };
+        }
+        if (pkgJson.exports['./client.js']) {
+          return {
+            pluginName: pluginName || declaredPath,
+            importPath: `${declaredPath}/client.js`,
+          };
+        }
+      }
+
       if (pkgJson.admin && typeof pkgJson.admin.dashboard === 'string') {
         const dashboardRel = pkgJson.admin.dashboard;
         const dashboardAbs = path.resolve(path.dirname(pkgJsonPath), dashboardRel);
@@ -169,21 +190,6 @@ export function resolvePluginClientEntry(
           pluginName: pluginName || declaredPath,
           importPath: normalizePath(clientAbs),
         };
-      }
-
-      if (pkgJson.exports) {
-        if (pkgJson.exports['./client']) {
-          return {
-            pluginName: pluginName || declaredPath,
-            importPath: `${declaredPath}/client`,
-          };
-        }
-        if (pkgJson.exports['./client.js']) {
-          return {
-            pluginName: pluginName || declaredPath,
-            importPath: `${declaredPath}/client.js`,
-          };
-        }
       }
     }
 
@@ -470,7 +476,7 @@ export function adminPlugin(options: AdminVitePluginOptions = {}): Plugin {
       for (const decl of allDeclarations) {
         try {
           const entry = resolvePluginClientEntry(decl, projectRoot, configDir);
-          entries.push(entry);
+          if (entry) entries.push(entry);
         } catch (err: any) {
           if (isBuild) {
             throw err;
