@@ -1,6 +1,6 @@
 {
   "name": "@supertoolmarket/admin-common",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Shared contracts, DTOs, SPI interfaces, and exceptions for AIBase",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -161,8 +161,8 @@
   },
   "peerDependencies": {
     "@nestjs/common": "^11.0.0",
-    "@supertoolmarket/pg-scheduler": "^0.1.0",
-    "@supertoolmarket/pg-scheduler-nestjs": "^0.1.0",
+    "@supertoolmarket/pg-scheduler": "0.2.0",
+    "@supertoolmarket/pg-scheduler-nestjs": "0.2.0",
     "react": "^19.0.0"
   },
   "peerDependenciesMeta": {
@@ -181,8 +181,8 @@
   },
   "devDependencies": {
     "@nestjs/common": "^11.0.0",
-    "@supertoolmarket/pg-scheduler": "^0.1.0",
-    "@supertoolmarket/pg-scheduler-nestjs": "^0.1.0",
+    "@supertoolmarket/pg-scheduler": "0.2.0",
+    "@supertoolmarket/pg-scheduler-nestjs": "0.2.0",
     "@types/node": "^22.13.0",
     "@types/react": "^19.0.0",
     "react": "^19.0.0",

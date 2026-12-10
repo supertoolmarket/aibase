@@ -1,6 +1,6 @@
 {
   "name": "@supertoolmarket/ai-agent-react",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Headless React hooks and state management for AI Agent chat and tool workflows.",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -46,7 +46,7 @@
     "@types/node": "^24.0.0",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
-    "@vitejs/plugin-react": "^4.3.4",
+    "@vitejs/plugin-react": "^6.3.1",
     "@vitest/coverage-v8": "^2.1.0",
     "express": "^5.2.1",
     "happy-dom": "^15.11.7",

@@ -23,7 +23,10 @@ export const customTimestamptz = (name: string) =>
   timestamp(name, { mode: 'string', withTimezone: true });
 
 function loadAiAgentSchemaSql(): string {
-  const currentDir = path.dirname(fileURLToPath(import.meta.url));
+  const currentDir =
+    typeof __dirname !== 'undefined'
+      ? __dirname
+      : path.dirname(fileURLToPath(import.meta.url));
   return fs.readFileSync(path.join(currentDir, 'schema.sql'), 'utf8');
 }
 
