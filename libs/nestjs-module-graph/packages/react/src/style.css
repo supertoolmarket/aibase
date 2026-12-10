@@ -1,0 +1,287 @@
+/* Scoped stylesheet for @supertoolmarket/module-graph-react */
+.nmg-root {
+  --nmg-bg: var(--color-background, var(--background, #ffffff));
+  --nmg-fg: var(--color-foreground, var(--foreground, #09090b));
+  --nmg-card-bg: var(--color-card, var(--card, #ffffff));
+  --nmg-card-fg: var(--color-card-foreground, var(--card-foreground, #09090b));
+  --nmg-border: var(--color-border, var(--border, #e2e8f0));
+  --nmg-muted: var(--color-muted, var(--muted, #f1f5f9));
+  --nmg-muted-fg: var(--color-muted-foreground, var(--muted-foreground, #64748b));
+  --nmg-primary: var(--color-primary, var(--primary, #2563eb));
+  --nmg-primary-fg: var(--color-primary-foreground, var(--primary-foreground, #ffffff));
+  --nmg-radius: 8px;
+
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color: var(--nmg-fg);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.nmg-root *, .nmg-root *::before, .nmg-root *::after {
+  box-sizing: border-box;
+}
+
+.nmg-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.nmg-title {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  margin: 0;
+  line-height: 1.25;
+}
+
+.nmg-desc {
+  font-size: 14px;
+  color: var(--nmg-muted-fg);
+  margin-top: 4px;
+  margin-bottom: 0;
+}
+
+.nmg-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.nmg-time {
+  font-size: 12px;
+  color: var(--nmg-muted-fg);
+}
+
+.nmg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 6px;
+  border: 1px solid var(--nmg-border);
+  background: var(--nmg-card-bg);
+  color: var(--nmg-fg);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.nmg-btn:hover {
+  background: var(--nmg-muted);
+}
+
+.nmg-btn.active {
+  background: var(--nmg-primary);
+  color: var(--nmg-primary-fg);
+  border-color: var(--nmg-primary);
+}
+
+.nmg-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.nmg-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (min-width: 768px) {
+  .nmg-metrics-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1280px) {
+  .nmg-metrics-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+.nmg-card {
+  border-radius: var(--nmg-radius);
+  border: 1px solid var(--nmg-border);
+  background: var(--nmg-card-bg);
+  color: var(--nmg-card-fg);
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  overflow: hidden;
+}
+
+.nmg-metric-content {
+  padding: 12px 16px;
+}
+
+.nmg-metric-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--nmg-muted-fg);
+}
+
+.nmg-metric-value {
+  font-size: 20px;
+  font-weight: 600;
+  margin-top: 4px;
+}
+
+.nmg-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.nmg-search-box {
+  position: relative;
+  width: 260px;
+}
+
+.nmg-input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px 0 32px;
+  font-size: 13px;
+  border-radius: 6px;
+  border: 1px solid var(--nmg-border);
+  background: var(--nmg-card-bg);
+  color: var(--nmg-fg);
+  outline: none;
+}
+
+.nmg-input:focus {
+  border-color: var(--nmg-primary);
+  box-shadow: 0 0 0 1px var(--nmg-primary);
+}
+
+.nmg-search-icon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 14px;
+  height: 14px;
+  color: var(--nmg-muted-fg);
+  pointer-events: none;
+}
+
+.nmg-scope-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 9999px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.nmg-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  border: 1px solid transparent;
+}
+
+.nmg-card-header {
+  padding: 16px 20px 8px 20px;
+}
+
+.nmg-card-title {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.nmg-card-desc {
+  font-size: 12px;
+  color: var(--nmg-muted-fg);
+  margin-top: 4px;
+  margin-bottom: 0;
+}
+
+.nmg-card-body {
+  padding: 12px 20px 20px 20px;
+  overflow: auto;
+}
+
+.nmg-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.nmg-table th {
+  text-align: left;
+  padding: 8px 12px;
+  color: var(--nmg-muted-fg);
+  font-weight: 500;
+  border-bottom: 1px solid var(--nmg-border);
+}
+
+.nmg-table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--nmg-border);
+  vertical-align: middle;
+}
+
+.nmg-table tr:hover {
+  background: var(--nmg-muted);
+}
+
+.nmg-detail-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+
+@media (min-width: 768px) {
+  .nmg-detail-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.nmg-detail-block-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--nmg-muted-fg);
+  margin-bottom: 6px;
+}
+
+.nmg-empty-state {
+  padding: 40px;
+  text-align: center;
+  color: var(--nmg-muted-fg);
+  font-size: 14px;
+}
+
+.nmg-spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--nmg-border);
+  border-top-color: var(--nmg-primary);
+  border-radius: 50%;
+  animation: nmg-spin 0.6s linear infinite;
+}
+
+@keyframes nmg-spin {
+  to { transform: rotate(360deg); }
+}

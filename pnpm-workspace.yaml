@@ -1,6 +1,11 @@
 packages:
   - "packages/*"
   - "plugins/*"
+  - "libs/*"
+  - "libs/ai-agent/*"
+  - "libs/ai-agent/demo/*"
+  - "libs/nestjs-module-graph/packages/*"
+  - "libs/nestjs-module-graph/apps/*"
 
 nodeLinker: isolated
 

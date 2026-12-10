@@ -19,6 +19,7 @@ Thumbs.db
 !.env.example
 
 # Temporary & Test Outputs
+libs/nestjs-module-graph/packages/nestjs/public/
 unhit-detail.json
 **/.uploads/
 playwright-report/

@@ -1,0 +1,15 @@
+{
+  "name": "ai-agent-demo",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Standalone AI Agent demo project (Web: 5175, Server: 4600).",
+  "scripts": {
+    "dev": "concurrently -k -p \"[{name}]\" -n \"DEMO-API,DEMO-WEB\" -c \"cyan,magenta\" \"pnpm run dev:server\" \"pnpm run dev:client\"",
+    "dev:client": "pnpm --filter ai-agent-demo-client dev",
+    "dev:server": "pnpm --filter ai-agent-demo-server dev",
+    "build": "pnpm --filter ai-agent-demo-client build && pnpm --filter ai-agent-demo-server build"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

@@ -26,7 +26,7 @@ function standaloneManifest() {
     for (const [name, spec] of Object.entries(dependencies)) {
       if (!spec.startsWith('workspace:')) continue;
       if (!versions.has(name)) throw new Error(`Missing public AIBase package for ${name}`);
-      dependencies[name] = '^' + versions.get(name);
+      dependencies[name] = versions.get(name);
     }
   }
   const overrides = readJson(path.join(packageDir, 'standalone.json'));

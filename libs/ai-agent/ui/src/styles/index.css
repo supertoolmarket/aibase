@@ -1,0 +1,262 @@
+@import "tailwindcss/theme";
+@import "tailwindcss/utilities";
+
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
+
+@source "../**/*.{ts,tsx}";
+
+@theme inline {
+  --color-background: var(--stm-agent-bg);
+  --color-foreground: var(--stm-agent-fg);
+  --color-card: var(--stm-agent-card);
+  --color-card-foreground: var(--stm-agent-card-fg);
+  --color-popover: var(--stm-agent-popover);
+  --color-popover-foreground: var(--stm-agent-popover-fg);
+  --color-primary: var(--stm-agent-primary);
+  --color-primary-foreground: var(--stm-agent-primary-fg);
+  --color-secondary: var(--stm-agent-secondary);
+  --color-secondary-foreground: var(--stm-agent-secondary-fg);
+  --color-muted: var(--stm-agent-muted);
+  --color-muted-foreground: var(--stm-agent-muted-fg);
+  --color-accent: var(--stm-agent-accent);
+  --color-accent-foreground: var(--stm-agent-accent-fg);
+  --color-destructive: var(--stm-agent-destructive);
+  --color-destructive-foreground: var(--stm-agent-destructive-fg);
+  --color-border: var(--stm-agent-border);
+  --color-input: var(--stm-agent-input);
+  --color-ring: var(--stm-agent-ring);
+}
+
+/* 作用域隔离兜底：原生支持 Tailwind v4 完整颜色 (--color-primary) 与 Shadcn v3 HSL 分量规范 hsl(var(--primary))，彻底杜绝自引用循环 */
+.stm-agent-root {
+  --stm-agent-bg: var(--color-background, hsl(var(--background, 0, 0%, 100%)));
+  --stm-agent-fg: var(--color-foreground, hsl(var(--foreground, 240, 10%, 3.9%)));
+  --stm-agent-card: var(--color-card, hsl(var(--card, 0, 0%, 100%)));
+  --stm-agent-card-fg: var(--color-card-foreground, hsl(var(--card-foreground, 240, 10%, 3.9%)));
+  --stm-agent-popover: var(--color-popover, hsl(var(--popover, 0, 0%, 100%)));
+  --stm-agent-popover-fg: var(--color-popover-foreground, hsl(var(--popover-foreground, 240, 10%, 3.9%)));
+  --stm-agent-primary: var(--color-primary, hsl(var(--primary, 240, 5.9%, 10%)));
+  --stm-agent-primary-fg: var(--color-primary-foreground, hsl(var(--primary-foreground, 0, 0%, 98%)));
+  --stm-agent-secondary: var(--color-secondary, hsl(var(--secondary, 240, 4.8%, 95.9%)));
+  --stm-agent-secondary-fg: var(--color-secondary-foreground, hsl(var(--secondary-foreground, 240, 5.9%, 10%)));
+  --stm-agent-muted: var(--color-muted, hsl(var(--muted, 240, 4.8%, 95.9%)));
+  --stm-agent-muted-fg: var(--color-muted-foreground, hsl(var(--muted-foreground, 240, 3.8%, 46.1%)));
+  --stm-agent-accent: var(--color-accent, hsl(var(--accent, 240, 4.8%, 94%)));
+  --stm-agent-accent-fg: var(--color-accent-foreground, hsl(var(--accent-foreground, 240, 5.9%, 10%)));
+  --stm-agent-destructive: var(--color-destructive, hsl(var(--destructive, 0, 84.2%, 60.2%)));
+  --stm-agent-destructive-fg: var(--color-destructive-foreground, hsl(var(--destructive-foreground, 0, 0%, 98%)));
+  --stm-agent-border: var(--color-border, hsl(var(--border, 240, 5.9%, 90%)));
+  --stm-agent-input: var(--color-input, hsl(var(--input, 240, 5.9%, 90%)));
+  --stm-agent-ring: var(--color-ring, hsl(var(--ring, 240, 5.9%, 10%)));
+}
+
+.dark .stm-agent-root,
+.stm-agent-root.dark {
+  --stm-agent-bg: var(--color-background, hsl(var(--background, 240, 10%, 4%)));
+  --stm-agent-fg: var(--color-foreground, hsl(var(--foreground, 0, 0%, 98%)));
+  --stm-agent-card: var(--color-card, hsl(var(--card, 240, 10%, 6.5%)));
+  --stm-agent-card-fg: var(--color-card-foreground, hsl(var(--card-foreground, 0, 0%, 98%)));
+  --stm-agent-popover: var(--color-popover, hsl(var(--popover, 240, 10%, 6.5%)));
+  --stm-agent-popover-fg: var(--color-popover-foreground, hsl(var(--popover-foreground, 0, 0%, 98%)));
+  --stm-agent-primary: var(--color-primary, hsl(var(--primary, 0, 0%, 98%)));
+  --stm-agent-primary-fg: var(--color-primary-foreground, hsl(var(--primary-foreground, 240, 5.9%, 10%)));
+  --stm-agent-secondary: var(--color-secondary, hsl(var(--secondary, 240, 3.7%, 15.9%)));
+  --stm-agent-secondary-fg: var(--color-secondary-foreground, hsl(var(--secondary-foreground, 0, 0%, 98%)));
+  --stm-agent-muted: var(--color-muted, hsl(var(--muted, 240, 3.7%, 15.9%)));
+  --stm-agent-muted-fg: var(--color-muted-foreground, hsl(var(--muted-foreground, 240, 5%, 64.9%)));
+  --stm-agent-accent: var(--color-accent, hsl(var(--accent, 240, 3.7%, 15.9%)));
+  --stm-agent-accent-fg: var(--color-accent-foreground, hsl(var(--accent-foreground, 0, 0%, 98%)));
+  --stm-agent-destructive: var(--color-destructive, hsl(var(--destructive, 0, 62.8%, 50%)));
+  --stm-agent-destructive-fg: var(--color-destructive-foreground, hsl(var(--destructive-foreground, 0, 0%, 98%)));
+  --stm-agent-border: var(--color-border, hsl(var(--border, 240, 3.7%, 16%)));
+  --stm-agent-input: var(--color-input, hsl(var(--input, 240, 3.7%, 16%)));
+  --stm-agent-ring: var(--color-ring, hsl(var(--ring, 240, 4.9%, 83.9%)));
+}
+
+/* 现代完整颜色契约适配 (Shadcn v4 / OKLCH / 十六进制)：浅色模式兜底 */
+.stm-agent-root[data-theme-color="full"],
+.stm-agent-root.theme-full-color,
+.stm-agent-root[data-theme-color="full"] *,
+.stm-agent-root.theme-full-color *,
+:is([data-theme-color="full"], .theme-full-color) .stm-agent-root,
+:is([data-theme-color="full"], .theme-full-color) .stm-agent-root * {
+  --stm-agent-bg: var(--color-background, var(--background, #ffffff));
+  --stm-agent-fg: var(--color-foreground, var(--foreground, #09090b));
+  --stm-agent-card: var(--color-card, var(--card, #ffffff));
+  --stm-agent-card-fg: var(--color-card-foreground, var(--card-foreground, #09090b));
+  --stm-agent-popover: var(--color-popover, var(--popover, #ffffff));
+  --stm-agent-popover-fg: var(--color-popover-foreground, var(--popover-foreground, #09090b));
+  --stm-agent-primary: var(--color-primary, var(--primary, #2563eb));
+  --stm-agent-primary-fg: var(--color-primary-foreground, var(--primary-foreground, #ffffff));
+  --stm-agent-secondary: var(--color-secondary, var(--secondary, #f4f4f5));
+  --stm-agent-secondary-fg: var(--color-secondary-foreground, var(--secondary-foreground, #18181b));
+  --stm-agent-muted: var(--color-muted, var(--muted, #f4f4f5));
+  --stm-agent-muted-fg: var(--color-muted-foreground, var(--muted-foreground, #71717a));
+  --stm-agent-accent: var(--color-accent, var(--accent, #f4f4f5));
+  --stm-agent-accent-fg: var(--color-accent-foreground, var(--accent-foreground, #18181b));
+  --stm-agent-destructive: var(--color-destructive, var(--destructive, #ef4444));
+  --stm-agent-destructive-fg: var(--color-destructive-foreground, var(--destructive-foreground, #ffffff));
+  --stm-agent-border: var(--color-border, var(--border, #e4e4e7));
+  --stm-agent-input: var(--color-input, var(--input, #e4e4e7));
+  --stm-agent-ring: var(--color-ring, var(--ring, #18181b));
+}
+
+/* 现代完整颜色契约适配：深色模式兜底（当深色宿主仅配置部分颜色变量时，未配置的变量回退至深色安全值，杜绝浅色白屏） */
+:is(.dark, [data-theme="dark"]) .stm-agent-root[data-theme-color="full"],
+:is(.dark, [data-theme="dark"]) .stm-agent-root.theme-full-color,
+.stm-agent-root.dark[data-theme-color="full"],
+.stm-agent-root.dark.theme-full-color,
+:is(.dark, [data-theme="dark"]) :is([data-theme-color="full"], .theme-full-color) .stm-agent-root,
+:is([data-theme-color="full"], .theme-full-color).dark .stm-agent-root,
+:is([data-theme-color="full"], .theme-full-color) .stm-agent-root.dark,
+:is(.dark, [data-theme="dark"]) .stm-agent-root[data-theme-color="full"] *,
+:is(.dark, [data-theme="dark"]) .stm-agent-root.theme-full-color *,
+.stm-agent-root.dark[data-theme-color="full"] *,
+.stm-agent-root.dark.theme-full-color *,
+:is(.dark, [data-theme="dark"]) :is([data-theme-color="full"], .theme-full-color) .stm-agent-root *,
+:is([data-theme-color="full"], .theme-full-color).dark .stm-agent-root *,
+:is([data-theme-color="full"], .theme-full-color) .stm-agent-root.dark * {
+  --stm-agent-bg: var(--color-background, var(--background, #09090b));
+  --stm-agent-fg: var(--color-foreground, var(--foreground, #fafafa));
+  --stm-agent-card: var(--color-card, var(--card, #09090b));
+  --stm-agent-card-fg: var(--color-card-foreground, var(--card-foreground, #fafafa));
+  --stm-agent-popover: var(--color-popover, var(--popover, #09090b));
+  --stm-agent-popover-fg: var(--color-popover-foreground, var(--popover-foreground, #fafafa));
+  --stm-agent-primary: var(--color-primary, var(--primary, #3b82f6));
+  --stm-agent-primary-fg: var(--color-primary-foreground, var(--primary-foreground, #ffffff));
+  --stm-agent-secondary: var(--color-secondary, var(--secondary, #27272a));
+  --stm-agent-secondary-fg: var(--color-secondary-foreground, var(--secondary-foreground, #fafafa));
+  --stm-agent-muted: var(--color-muted, var(--muted, #27272a));
+  --stm-agent-muted-fg: var(--color-muted-foreground, var(--muted-foreground, #a1a1aa));
+  --stm-agent-accent: var(--color-accent, var(--accent, #27272a));
+  --stm-agent-accent-fg: var(--color-accent-foreground, var(--accent-foreground, #fafafa));
+  --stm-agent-destructive: var(--color-destructive, var(--destructive, #7f1d1d));
+  --stm-agent-destructive-fg: var(--color-destructive-foreground, var(--destructive-foreground, #fafafa));
+  --stm-agent-border: var(--color-border, var(--border, #27272a));
+  --stm-agent-input: var(--color-input, var(--input, #27272a));
+  --stm-agent-ring: var(--color-ring, var(--ring, #d4d4d8));
+}
+
+/* =========================================================================
+   Markdown 富文本与代码块防污染强力隔离 (针对全局 typography.css 的免疫护盾)
+   ========================================================================= */
+.stm-agent-root .stm-markdown-prose h1,
+.stm-markdown-prose h1,
+.stm-markdown-html h1 {
+  font-size: 1.125rem !important; /* 18px 精致标题，杜绝全局 30px 巨婴标题 */
+  font-weight: 700 !important;
+  line-height: 1.4 !important;
+  margin-top: 0.875rem !important;
+  margin-bottom: 0.375rem !important;
+  color: var(--stm-agent-fg, currentColor) !important;
+  letter-spacing: normal !important;
+}
+
+.stm-agent-root .stm-markdown-prose h2,
+.stm-markdown-prose h2,
+.stm-markdown-html h2 {
+  font-size: 1rem !important; /* 16px */
+  font-weight: 600 !important;
+  line-height: 1.4 !important;
+  margin-top: 0.75rem !important;
+  margin-bottom: 0.25rem !important;
+  color: var(--stm-agent-fg, currentColor) !important;
+  letter-spacing: normal !important;
+}
+
+.stm-agent-root .stm-markdown-prose h3,
+.stm-markdown-prose h3,
+.stm-markdown-html h3 {
+  font-size: 0.875rem !important; /* 14px */
+  font-weight: 600 !important;
+  line-height: 1.4 !important;
+  margin-top: 0.625rem !important;
+  margin-bottom: 0.25rem !important;
+  color: var(--stm-agent-fg, currentColor) !important;
+}
+
+.stm-agent-root .stm-markdown-prose h4,
+.stm-agent-root .stm-markdown-prose h5,
+.stm-agent-root .stm-markdown-prose h6,
+.stm-markdown-prose h4,
+.stm-markdown-prose h5,
+.stm-markdown-prose h6,
+.stm-markdown-html h4,
+.stm-markdown-html h5,
+.stm-markdown-html h6 {
+  font-size: 0.8125rem !important; /* 13px */
+  font-weight: 600 !important;
+  line-height: 1.4 !important;
+  margin-top: 0.5rem !important;
+  margin-bottom: 0.25rem !important;
+  color: var(--stm-agent-fg, currentColor) !important;
+}
+
+.stm-agent-root .stm-markdown-prose p,
+.stm-markdown-prose p {
+  font-size: 0.875rem !important;
+  line-height: 1.625 !important;
+  margin-top: 0 !important;
+  margin-bottom: 0.5rem !important;
+  color: var(--stm-agent-fg, currentColor) !important;
+}
+
+.stm-agent-root .stm-markdown-prose ul,
+.stm-markdown-prose ul {
+  list-style-type: disc !important;
+  padding-left: 1.25rem !important;
+  margin-top: 0.25rem !important;
+  margin-bottom: 0.5rem !important;
+}
+
+.stm-agent-root .stm-markdown-prose ol,
+.stm-markdown-prose ol {
+  list-style-type: decimal !important;
+  padding-left: 1.25rem !important;
+  margin-top: 0.25rem !important;
+  margin-bottom: 0.5rem !important;
+}
+
+.stm-agent-root .stm-markdown-prose li,
+.stm-markdown-prose li {
+  font-size: 0.875rem !important;
+  line-height: 1.625 !important;
+  margin-top: 0.125rem !important;
+  margin-bottom: 0.125rem !important;
+  color: var(--stm-agent-fg, currentColor) !important;
+}
+
+/* 行内代码 */
+.stm-agent-root .stm-markdown-prose code:not(pre code),
+.stm-markdown-prose code:not(pre code) {
+  font-size: 0.8125rem !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+  background-color: var(--stm-agent-muted, rgba(148, 163, 184, 0.15)) !important;
+  color: var(--stm-agent-fg, currentColor) !important;
+  padding: 0.125rem 0.375rem !important;
+  border-radius: 0.25rem !important;
+  border: 1px solid var(--stm-agent-border, rgba(148, 163, 184, 0.2)) !important;
+}
+
+/* 彻底阻断任何宿主 pre/code 全局样式侵入破坏代码块 */
+.stm-agent-root pre,
+.stm-markdown-prose pre {
+  background-color: transparent !important;
+  background: transparent !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  line-height: inherit !important;
+  font-size: inherit !important;
+  overflow: visible !important;
+}
+
+.stm-agent-root pre code,
+.stm-markdown-prose pre code {
+  background-color: transparent !important;
+  background: transparent !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
+}
