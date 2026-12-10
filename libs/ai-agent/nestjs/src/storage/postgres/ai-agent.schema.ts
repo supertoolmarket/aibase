@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   pgTable,
   varchar,
@@ -23,11 +22,7 @@ export const customTimestamptz = (name: string) =>
   timestamp(name, { mode: 'string', withTimezone: true });
 
 function loadAiAgentSchemaSql(): string {
-  const currentDir =
-    typeof __dirname !== 'undefined'
-      ? __dirname
-      : path.dirname(fileURLToPath(import.meta.url));
-  return fs.readFileSync(path.join(currentDir, 'schema.sql'), 'utf8');
+  return fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
 }
 
 export const AI_AGENT_SCHEMA_SQL: string = loadAiAgentSchemaSql();

@@ -1,6 +1,6 @@
 {
   "name": "@supertoolmarket/ai-agent-core",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Isomorphic AI Agent core contracts, state machine, and error model.",
   "type": "module",
   "main": "./dist/index.cjs",

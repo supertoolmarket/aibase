@@ -11,4 +11,4 @@ nodeLinker: isolated
 
 # The HTTP and Nest adapters must share the plugin's engine classes for dependency injection.
 overrides:
-  '@supertoolmarket/bpmn-engine': 0.2.0
+  '@supertoolmarket/bpmn-engine': 0.2.1

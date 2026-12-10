@@ -1,6 +1,6 @@
 {
   "name": "@supertoolmarket/admin-vite-plugin",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "AIBase Vite plugin for frontend extension discovery and bundling",
   "type": "module",
   "main": "dist/index.js",
