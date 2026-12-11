@@ -1,6 +1,6 @@
 {
   "name": "@supertoolmarket/admin-core",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "AIBase multi-tenant microkernel, auth, RBAC, RLS, and plugin loader",
   "type": "module",
   "main": "dist/index.js",
@@ -34,8 +34,8 @@
     "@nestjs/passport": "^11.0.0",
     "@nestjs/platform-express": "^11.0.0",
     "@supertoolmarket/admin-common": "workspace:*",
-    "@supertoolmarket/pg-scheduler": "0.2.1",
-    "@supertoolmarket/pg-scheduler-nestjs": "0.2.1",
+    "@supertoolmarket/pg-scheduler": "0.2.2",
+    "@supertoolmarket/pg-scheduler-nestjs": "0.2.2",
     "bcryptjs": "^2.4.3",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.2",
