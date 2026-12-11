@@ -68,6 +68,10 @@ export const GlobalSearchCommand: React.FC<GlobalSearchCommandProps> = ({
   const permissions = useAuthStore((s) => s.permissions);
   const isPlatformOperator = useAuthStore((s) => s.isPlatformOperator);
   const deploymentMode = useAuthStore((s) => s.deploymentMode);
+  const tenantIsSuperAdmin = useAuthStore((s) => s.tenantIsSuperAdmin);
+  const passwordResetRequired = useAuthStore((s) => s.passwordResetRequired);
+  const currentTenant = useAuthStore((s) => s.currentTenant);
+  const isSystemTenant = Boolean(currentTenant && (currentTenant.slug === 'platform' || (currentTenant as any).isSystem === true));
   const menuLayout = useAuthStore((s) => s.menuLayout);
 
   const [isOpen, setIsOpen] = useState(false);
@@ -162,9 +166,13 @@ export const GlobalSearchCommand: React.FC<GlobalSearchCommandProps> = ({
     const filtered = filterMenuByPermissions(layoutApplied, permissions, {
       isPlatformOperator,
       deploymentMode,
+      isSystemTenant,
+      hasTenantContext: Boolean(currentTenant),
+      isTenantSuperAdmin: tenantIsSuperAdmin,
+      passwordResetRequired,
     });
     return flattenSearchableMenus(filtered, resolveLabel);
-  }, [customNavItems, menuLayout, permissions, isPlatformOperator, deploymentMode, resolveLabel]);
+  }, [customNavItems, menuLayout, permissions, isPlatformOperator, deploymentMode, currentTenant, isSystemTenant, tenantIsSuperAdmin, passwordResetRequired, resolveLabel]);
 
   const matchedItems = useMemo(() => {
     const kw = query.trim().toLowerCase();

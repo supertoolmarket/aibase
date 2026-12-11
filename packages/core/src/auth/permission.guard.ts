@@ -1,3 +1,4 @@
+import { isTenantMaintenanceControl, isTenantMaintenanceOperation } from './sudo-tenant-scope.js';
 import { Injectable, CanActivate, ExecutionContext, Inject, Optional } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { eq } from 'drizzle-orm';
@@ -299,10 +300,25 @@ export class PermissionGuard implements CanActivate {
     );
     const effectiveMeta = this.resolveEffectiveRequiredPermissions(context, rawUrl, method);
 
+    if (user?.platformMaintenance) {
+      const path = rawUrl.split('?')[0].replace(/^\/api(?=\/)/, '');
+      if (!user.isPlatformOperator || user.membershipId || !user.tenantId || user.passwordResetRequired) {
+        throw new BusinessException('FORBIDDEN','无效平台运维身份',403);
+      }
+      if (isTenantMaintenanceControl(path,method)) return true;
+      const grant = await this.sudo?.getActiveSession(user.accountId,user.tenantId);
+      if (!grant) throw new BusinessException('SUDO_REQUIRED','跨租户授权已失效，请重新申请', {httpStatus:403,subCode:'PERM_SUDO_REQUIRED'});
+      if (!isTenantMaintenanceOperation(path,method,effectiveMeta)) {
+        throw new BusinessException('FORBIDDEN','当前平台运维身份不具备该操作权限',403);
+      }
+      req.sudoSession = grant;
+      return true;
+    }
+
     if (user?.isPlatformOperator && user?.tenantId) {
       if (!this.isWhitelistedPath(rawUrl, method)) {
         const isSys = await this.isSystemTenant(user.tenantId);
-        if (!isSys && this.compliance?.getConfig().superAdmin.elevationRequired) {
+        if (!isSys && (this.compliance?.getConfig().superAdmin.elevationRequired ?? Boolean(user.platformMaintenance))) {
           const hasNativeAccess = effectiveMeta
             ? Boolean(user.tenantIsSuperAdmin) ||
               this.matchesPermissions(user.tenantPermissions || [], effectiveMeta)

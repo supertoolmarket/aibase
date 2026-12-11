@@ -57,7 +57,7 @@ const SUPERADMIN_EXPANDED_OP_CODES = [
           const user = req?.user;
           let permissions: string[] = Array.isArray(user?.permissions) ? [...user.permissions] : [];
           let resolvedRoles: any[] = Array.isArray(user?.roles) ? [...user.roles] : [];
-          let isSuperAdmin = Boolean(user?.isPlatformOperator || user?.isSuperAdmin);
+          let isSuperAdmin = !user?.platformMaintenance && Boolean(user?.isPlatformOperator || user?.isSuperAdmin);
 
           if (
             permissions.length === 0 &&
@@ -102,6 +102,7 @@ const SUPERADMIN_EXPANDED_OP_CODES = [
             user: user
               ? {
                   ...user,
+                  isPlatformOperator: !user.platformMaintenance && Boolean(user.isPlatformOperator),
                   userId: user.membershipId || user.accountId,
                   permissions,
                   roleCodes,

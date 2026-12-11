@@ -18,14 +18,14 @@ import {
 import {
   JwtAuthGuard,
   PermissionGuard,
-  PlatformOperatorGuard,
+  InstanceOperatorGuard,
   RequirePermissions,
   type RequestContext,
 } from '@supertoolmarket/admin-core';
 import { PgSchedulerNestService } from '@supertoolmarket/pg-scheduler-nestjs';
 import { UpdateTaskDefinitionDto } from './dto/task-center.dto.js';
 
-@UseGuards(JwtAuthGuard, PlatformOperatorGuard, PermissionGuard)
+@UseGuards(JwtAuthGuard, InstanceOperatorGuard, PermissionGuard)
 @Controller('task-center')
 export class TaskCenterController {
   constructor(

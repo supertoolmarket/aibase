@@ -40,6 +40,7 @@ export class RolesService {
       throw new BusinessException('FORBIDDEN', '操作人主体身份校验不一致', 403);
     }
 
+    if (current.platformMaintenance && !current.isBreakGlass) throw new BusinessException('FORBIDDEN','缺少有效跨租户授权',403);
     if (current.isPlatformOperator) {
       return {
         isSuperAdmin: true,

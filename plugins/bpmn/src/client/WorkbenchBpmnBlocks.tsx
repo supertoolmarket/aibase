@@ -28,6 +28,7 @@ import {
   Laptop,
 } from 'lucide-react';
 import { apiGet, apiPost, spaNavigate, useAuthStore } from '@supertoolmarket/admin-ui';
+import { ApprovalMemberNotice, useMemberlessMaintenance } from './ApprovalMemberBoundary.js';
 import { DelegationRules } from './task-governance/components/DelegationRules.js';
 
 interface TodoItem {
@@ -154,6 +155,11 @@ export const DelegationRulesDialog: React.FC<{
 };
 
 export const WorkbenchBpmnActionBar: React.FC = () => {
+  const maintenance = useMemberlessMaintenance();
+  return maintenance ? null : <MemberWorkbenchBpmnActionBar/>;
+};
+
+const MemberWorkbenchBpmnActionBar: React.FC = () => {
   const { i18n } = useTranslation();
   const langKey = (i18n.language || 'zh').slice(0, 2);
   const [delegationOpen, setDelegationOpen] = useState(false);
@@ -603,10 +609,17 @@ const BPMN_WORKBENCH_COPY = {
   },
 } as const;
 
-export const WorkbenchBpmnDashboard: React.FC<{
+interface WorkbenchBpmnDashboardProps {
   context?: { tenant?: { id?: string } | null };
   onTestHandlers?: (handlers: any) => void;
-}> = ({
+}
+
+export const WorkbenchBpmnDashboard: React.FC<WorkbenchBpmnDashboardProps> = props => {
+  const maintenance = useMemberlessMaintenance();
+  return maintenance ? <ApprovalMemberNotice/> : <MemberWorkbenchBpmnDashboard {...props}/>;
+};
+
+const MemberWorkbenchBpmnDashboard: React.FC<WorkbenchBpmnDashboardProps> = ({
   context,
   onTestHandlers,
 }) => {

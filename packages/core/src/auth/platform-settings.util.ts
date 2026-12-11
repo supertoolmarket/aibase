@@ -1,4 +1,4 @@
-import { eq, or } from 'drizzle-orm';
+import { eq, or, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from '../database/schema.js';
 import type { DeploymentMode } from './deployment.config.js';
@@ -179,10 +179,9 @@ export async function patchPlatformSettings(
 ): Promise<void> {
   const sys = await findSystemTenant(db);
   if (!sys) return;
-  const current = (sys.settings ?? {}) as Record<string, unknown>;
   await db
     .update(tenants)
-    .set({ settings: { ...current, ...patch }, updatedAt: new Date().toISOString() })
+    .set({ settings: sql`coalesce(${tenants.settings}, '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb`, updatedAt: new Date().toISOString() })
     .where(eq(tenants.id, sys.id));
 }
 

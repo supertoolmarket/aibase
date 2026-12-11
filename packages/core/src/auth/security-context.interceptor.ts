@@ -73,6 +73,7 @@ export class SecurityContextInterceptor implements NestInterceptor {
             accountId: user.accountId,
             tenantId: user.tenantId,
             membershipId: user.membershipId,
+            platformMaintenance: user.platformMaintenance,
             sessionId: user.sessionId,
             isPlatformOperator: user.isPlatformOperator,
             tokenType: user.tokenType,
@@ -89,7 +90,16 @@ export class SecurityContextInterceptor implements NestInterceptor {
             let failed = false;
             let errorMessage: string | undefined;
             const stream$ =
-              sudoSession && !skipBreakGlassTrail
+              user.platformMaintenance && !sudoSession && !skipBreakGlassTrail
+                ? next.handle().pipe(
+                    tap({error: () => { failed = true; }}),
+                    finalize(() => {
+                      if (req.__platformMaintenanceTrailDispatched) return;
+                      req.__platformMaintenanceTrailDispatched = true;
+                      void this.recordMaintenanceTrail(user, method, rawUrl, failed ? 'FAILURE' : 'SUCCESS');
+                    }),
+                  )
+                : sudoSession && !skipBreakGlassTrail
                 ? next.handle().pipe(
                     tap({
                       error: (err: any) => {
@@ -123,6 +133,33 @@ export class SecurityContextInterceptor implements NestInterceptor {
     return next.handle();
   }
 
+  private async recordMaintenanceTrail(user: RequestContext, method: string, rawUrl: string, status: 'SUCCESS' | 'FAILURE') {
+    const path = rawUrl.split('?')[0];
+    try {
+      if (this.auditSink && !(this.auditSink instanceof NoopAuditSink)) {
+        await this.auditSink.logOperation({
+          action: 'PLATFORM_MAINTENANCE_ACCESS', targetType: 'tenant', targetId: user.tenantId,
+          status, details: { method, path, sessionId: user.sessionId },
+          ctx: { tenantId: user.tenantId, actorAccount: user.accountId, actorId: user.accountId },
+        });
+        return;
+      }
+    } catch (err) {
+      this.logger.warn('平台运维审计写入失败，转入内核日志');
+    }
+    if (this.db) {
+      try {
+        await this.db.insert(sysErrorLog).values({
+          id: generateId(ID_PREFIXES.sysErrorLog), errorType: 'PLATFORM_MAINTENANCE_ACCESS',
+          tenantId: user.tenantId ?? null, message: method + ' ' + path,
+          detail: { actorAccountId: user.accountId, sessionId: user.sessionId, status },
+        });
+      } catch {
+        this.logger.error('平台运维审计兜底日志写入失败');
+      }
+    }
+  }
+
   private async recordBreakGlassTrail(
     req: any,
     user: RequestContext,
@@ -138,6 +175,7 @@ export class SecurityContextInterceptor implements NestInterceptor {
       method,
       path: rawUrl,
       sudoSessionId: sudoSession.id,
+      sessionId: user.sessionId,
       reason: sudoSession.reason,
       ...(errorMessage ? { errorMessage } : {}),
     };

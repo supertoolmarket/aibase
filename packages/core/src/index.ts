@@ -33,6 +33,7 @@ export * from './auth/require-permissions.decorator.js';
 export * from './auth/permission.guard.js';
 export * from './auth/platform.guard.js';
 export * from './auth/platform-operator.guard.js';
+export * from './auth/instance-operator.guard.js';
 export * from './auth/permission.service.js';
 export * from './auth/permission-registry.js';
 export * from './auth/roles.controller.js';

@@ -1,3 +1,4 @@
+import { canOperateInstance } from '@supertoolmarket/admin-common';
 import type { TenantMenuLayoutSnapshot } from '../../stores/auth.store.js';
 
 export interface NavMenuItem {
@@ -14,6 +15,7 @@ export interface NavMenuItem {
   collapsible?: boolean;
   badge?: string;
   platformOnly?: boolean;
+  instanceOperatorOnly?: boolean;
   children?: NavMenuItem[];
 }
 
@@ -21,6 +23,9 @@ export interface MenuFilterOptions {
   isPlatformOperator?: boolean;
   deploymentMode?: 'singleTenant' | 'multiTenant';
   isSystemTenant?: boolean;
+  hasTenantContext?: boolean;
+  isTenantSuperAdmin?: boolean;
+  passwordResetRequired?: boolean;
 }
 
 export const PROTECTED_MENU_CODES = new Set(['system', 'system_menu_layout']);
@@ -207,6 +212,7 @@ export function filterMenuByPermissions(
     const result: NavMenuItem[] = [];
 
     for (const node of nodeList) {
+      if (node.instanceOperatorOnly && !canOperateInstance(options)) continue;
       if (node.platformOnly && !canSeePlatform) {
         continue;
       }

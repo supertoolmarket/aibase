@@ -14,6 +14,7 @@ import {
   unwrapAdminEnvelopeResponse,
   subscribeSessionScopeInvalidation,
 } from '@supertoolmarket/admin-ui';
+import { ApprovalMemberNotice, useMemberlessMaintenance } from './ApprovalMemberBoundary.js';
 import { registerAdminCustomForms } from './custom-forms/bpmn-custom-forms.js';
 
 export { unwrapAdminEnvelopeResponse as handleEngineResponse };
@@ -325,6 +326,7 @@ export interface BpmnWcPageOptions {
   injectJobPermissions?: boolean;
   handleNavigationEvents?: boolean;
   cardContainer?: boolean;
+  memberOnlyTitleKey?: string;
 }
 
 export function createBpmnWcPage<T extends BpmnWcTagName>(tag: T, options: BpmnWcPageOptions = {}): React.FC {
@@ -337,9 +339,11 @@ export function createBpmnWcPage<T extends BpmnWcTagName>(tag: T, options: BpmnW
     injectJobPermissions,
     handleNavigationEvents,
     cardContainer,
+    memberOnlyTitleKey,
   } = options;
 
   const BpmnWcPage: React.FC = () => {
+    const memberlessMaintenance = useMemberlessMaintenance();
     const [revision, setRevision] = React.useState(0);
     const bumpRevision = React.useCallback(() => setRevision((v) => v + 1), []);
     const [searchParams] = useAdminSearchParams();
@@ -414,6 +418,8 @@ export function createBpmnWcPage<T extends BpmnWcTagName>(tag: T, options: BpmnW
         },
       };
     }, [navigate]);
+
+    if (memberOnlyTitleKey && memberlessMaintenance) return <ApprovalMemberNotice titleKey={memberOnlyTitleKey}/>;
 
     if (cardContainer) {
       return (

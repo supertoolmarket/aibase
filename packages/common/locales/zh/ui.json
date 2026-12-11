@@ -1444,6 +1444,8 @@
     "errAdminPwdMismatch": "两次输入的管理员密码不一致"
   },
   "systemSettings": {
+    "showPassword": "显示密码",
+    "hidePassword": "隐藏密码",
     "complianceTitle": "安全合规等级",
     "complianceDesc": "设置当前租户的 SOC 合规等级（Basic / Standard / Strict）与安全策略，仅影响当前租户。",
     "loginMethodsTitle": "登录方式",
@@ -1451,8 +1453,8 @@
     "saveFailed": "保存失败",
     "upgradeTitle": "升级为多租户",
     "upgradeDesc": "升级后可作为 SaaS 平台创建和管理多个租户（公司），现有数据将作为第一个业务租户完整保留。请先设置一个平台运营账号，用于升级后跨租户管理平台。",
-    "operatorLabel": "平台运营登录标识（手机号或邮箱）",
-    "operatorPlaceholder": "如 13800000000 或 admin@example.com",
+    "operatorLabel": "平台运营登录标识",
+    "operatorPlaceholder": "如 admin2",
     "passwordLabel": "平台运营密码（至少 8 位）",
     "passwordConfirm": "确认密码",
     "displayNameLabel": "姓名（可选）",
@@ -3569,5 +3571,9 @@
     "loadingDepts": "正在加载部门...",
     "noMatch": "未找到匹配部门",
     "noDepts": "暂无组织部门"
+  },
+  "approvalMemberBoundary": {
+    "title": "当前为平台运维身份",
+    "description": "审批中心仅面向企业成员。平台运维身份不具备当前企业的成员身份，无法发起申请、办理任务或查看个人审批记录。"
   }
 }

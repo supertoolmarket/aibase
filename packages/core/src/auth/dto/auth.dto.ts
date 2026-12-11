@@ -1,9 +1,8 @@
 import { IsNotEmpty, IsOptional, IsString, MinLength, MaxLength, Matches } from 'class-validator';
-import { BusinessException } from '@supertoolmarket/admin-common';
+import { BusinessException, LOGIN_USERNAME_REGEX, LOGIN_USERNAME_FORMAT_MESSAGE } from '@supertoolmarket/admin-common';
 
-export const USERNAME_REGEX = /^[a-zA-Z][a-zA-Z0-9_-]{2,31}$/;
-export const USERNAME_FORMAT_MESSAGE =
-  '用户名必须以英文字母开头，长度3-32位，仅支持字母、数字、下划线及中划线，严禁与手机号或邮箱冲突';
+export const USERNAME_REGEX = LOGIN_USERNAME_REGEX;
+export const USERNAME_FORMAT_MESSAGE = LOGIN_USERNAME_FORMAT_MESSAGE;
 
 export function assertValidUsername(username: string): string {
   if (!username || typeof username !== 'string') {
@@ -21,6 +20,7 @@ export function assertValidUsername(username: string): string {
 export class RegisterDto {
   @IsString()
   @IsNotEmpty()
+  @MaxLength(254)
   identifier!: string;
 
   @IsString()
@@ -35,6 +35,7 @@ export class RegisterDto {
 export class LoginDto {
   @IsString()
   @IsNotEmpty()
+  @MaxLength(254)
   identifier!: string;
 
   @IsString()

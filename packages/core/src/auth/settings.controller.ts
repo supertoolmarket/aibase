@@ -23,6 +23,7 @@ import { RequirePermissions } from './require-permissions.decorator.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
 import { PermissionGuard } from './permission.guard.js';
 import { PlatformGuard } from './platform.guard.js';
+import { InstanceOperatorGuard } from './instance-operator.guard.js';
 import { getDeploymentMode } from './deployment.config.js';
 import { SettingsService } from './settings.service.js';
 import {
@@ -142,6 +143,7 @@ export class SettingsController {
     return this.settingsService.updateSettings(user.tenantId, dto);
   }
 
+  @UseGuards(InstanceOperatorGuard)
   @Get('compliance-default')
   @RequirePermissions(['sys:tenant:manage', 'menu:tenant-mgmt'], { mode: 'any' })
   getComplianceDefault(@CurrentUser() user: RequestContext) {
@@ -155,6 +157,7 @@ export class SettingsController {
     };
   }
 
+  @UseGuards(InstanceOperatorGuard)
   @Put('compliance-default')
   @RequirePermissions(['sys:tenant:manage', 'op:tenant-mgmt:edit'], { mode: 'any' })
   async setComplianceDefault(

@@ -1,8 +1,11 @@
+import { canOperateInstance, validateLoginIdentifier } from '@supertoolmarket/admin-common';
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import {
   KeyRound,
+  Eye,
+  EyeOff,
   Rocket,
   ShieldCheck,
   CheckCircle2,
@@ -47,6 +50,16 @@ export function SystemSettingsPage() {
   const { t } = useTranslation();
   const deploymentMode = useAuthStore((s) => s.deploymentMode);
   const isSingle = deploymentMode === 'singleTenant';
+  const currentTenant = useAuthStore(s => s.currentTenant);
+  const tenantIsSuperAdmin = useAuthStore(s => s.tenantIsSuperAdmin);
+  const passwordResetRequired = useAuthStore(s => s.passwordResetRequired);
+  const canManageInstance = isSingle && canOperateInstance({
+    deploymentMode, hasTenantContext: Boolean(currentTenant),
+    isSystemTenant: Boolean(currentTenant && (currentTenant.slug === 'platform' || (currentTenant as any).isSystem)),
+    isTenantSuperAdmin: tenantIsSuperAdmin, passwordResetRequired,
+  });
+  const [downloadLimit, setDownloadLimit] = useState(30);
+  const [savingLimit, setSavingLimit] = useState(false);
 
   const [loginMethods, setLoginMethods] = useState<LoginMethods>({
     phone: true,
@@ -60,6 +73,8 @@ export function SystemSettingsPage() {
   const [operatorIdentifier, setOperatorIdentifier] = useState('');
   const [operatorPassword, setOperatorPassword] = useState('');
   const [operatorPassword2, setOperatorPassword2] = useState('');
+  const [showOperatorPassword, setShowOperatorPassword] = useState(false);
+  const [showOperatorPassword2, setShowOperatorPassword2] = useState(false);
   const [operatorDisplayName, setOperatorDisplayName] = useState('');
   const [upgrading, setUpgrading] = useState(false);
   const [upgradeError, setUpgradeError] = useState<string | null>(null);
@@ -68,8 +83,9 @@ export function SystemSettingsPage() {
 
   async function loadLoginMethods() {
     try {
-      const r = await apiGet<{ loginMethods: LoginMethods; allowRegister?: boolean }>('/platform-settings');
+      const r = await apiGet<{ loginMethods: LoginMethods; allowRegister?: boolean; storageSecurity?: { downloadRateLimit: number } }>('/platform-settings');
       if (r?.loginMethods) setLoginMethods(r.loginMethods);
+      if (r?.storageSecurity) setDownloadLimit(r.storageSecurity.downloadRateLimit);
       if (typeof r?.allowRegister === 'boolean') setAllowRegister(r.allowRegister);
     } catch {
       /* ignore */
@@ -116,8 +132,14 @@ export function SystemSettingsPage() {
       toast.error(msg);
       return;
     }
-    if (operatorPassword.length < 8) {
-      const msg = t('ui:systemSettings.passwordTooShort');
+    const parsed = validateLoginIdentifier(operatorIdentifier, loginMethods);
+    if (!parsed.ok) {
+      setUpgradeError(parsed.message);
+      toast.error(parsed.message);
+      return;
+    }
+    if (operatorPassword.length < 8 || !/^(?=.*[A-Za-z])(?=.*\d).+$/.test(operatorPassword)) {
+      const msg = t('ui:setup.errAdminPwdPolicy');
       setUpgradeError(msg);
       toast.error(msg);
       return;
@@ -136,7 +158,7 @@ export function SystemSettingsPage() {
     setUpgradeError(null);
     try {
       const r = await apiPost<UpgradeResult>('/platform-settings/upgrade', {
-        operatorIdentifier: operatorIdentifier.trim(),
+        operatorIdentifier,
         operatorPassword,
         operatorDisplayName: operatorDisplayName.trim() || undefined,
       });
@@ -161,6 +183,8 @@ export function SystemSettingsPage() {
   }, []);
 
   const activeLoginMethodsCount = Object.values(loginMethods).filter(Boolean).length;
+  const operatorMethodsLabel = [loginMethods.phone && t('ui:login.phone'), loginMethods.email && t('ui:login.email'), loginMethods.username && t('ui:login.username')].filter(Boolean).join(' / ');
+  const operatorExamples = [loginMethods.phone && '13800000000', loginMethods.email && 'admin@example.com', loginMethods.username && 'admin2'].filter(Boolean).join(' / ');
 
   return (
     <div className="flex flex-1 flex-col gap-6 p-6 md:p-8 overflow-y-auto max-w-7xl mx-auto w-full">
@@ -185,7 +209,7 @@ export function SystemSettingsPage() {
       </Card>
 
       {/* 登录方式 */}
-      {isSingle && (
+      {canManageInstance && (
         <Card className="rounded-xl border bg-card shadow-xs">
           <CardHeader className="pb-3 border-b">
             <CardTitle className="text-sm font-semibold flex items-center gap-2">
@@ -254,8 +278,20 @@ export function SystemSettingsPage() {
         </Card>
       )}
 
+      {canManageInstance && (
+        <>
+          <Card className="rounded-xl border bg-card shadow-xs">
+            <CardHeader><CardTitle className="text-sm">存储安全与防泄密</CardTitle><CardDescription>全实例单用户下载次数限制，0 表示不限流。</CardDescription></CardHeader>
+            <CardContent className="flex items-end gap-3">
+              <div className="space-y-2"><Label htmlFor="instance-download-limit">下载频次上限（次/分钟）</Label><Input id="instance-download-limit" type="number" min={0} max={10000} value={downloadLimit} onChange={e => setDownloadLimit(Number(e.target.value))}/></div>
+              <Button disabled={savingLimit || loginMethodsLoading || !Number.isInteger(downloadLimit) || downloadLimit < 0 || downloadLimit > 10000} onClick={async () => {setSavingLimit(true);try {await apiPut('/platform-settings/storage-security', {downloadRateLimit: downloadLimit});toast.success('已保存');}catch(e){toast.error((e as Error).message);}finally{setSavingLimit(false);}}}>保存</Button>
+            </CardContent>
+          </Card>
+        </>
+      )}
+
       {/* 升级多租户（单租户模式可见；升级成功后保留结果卡片展示） */}
-      {(isSingle || upgradeResult) && (
+      {(canManageInstance || upgradeResult) && (
         <Card className="rounded-xl border bg-card shadow-xs">
           <CardHeader className="pb-3 border-b">
             <CardTitle className="text-sm font-semibold flex items-center gap-2">
@@ -274,20 +310,22 @@ export function SystemSettingsPage() {
               </Alert>
             )}
 
-            {isSingle && (
+            {canManageInstance && (
               <form onSubmit={doUpgrade} className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <Label htmlFor="op-identifier">
-                    {t('ui:systemSettings.operatorLabel')}
+                    {t('ui:systemSettings.operatorLabel')} ({operatorMethodsLabel})
                     <span className="text-destructive ml-0.5">*</span>
                   </Label>
                   <Input
                     id="op-identifier"
+                    name="upgrade-login-identifier"
                     value={operatorIdentifier}
                     onChange={(e) => setOperatorIdentifier(e.target.value)}
-                    placeholder={t('ui:systemSettings.operatorPlaceholder')}
-                    autoComplete="off"
+                    placeholder={operatorExamples}
+                    maxLength={254}
+                    autoComplete="section-upgrade username"
                     required
                   />
                 </div>
@@ -295,10 +333,15 @@ export function SystemSettingsPage() {
                   <Label htmlFor="op-name">{t('ui:systemSettings.displayNameLabel')}</Label>
                   <Input
                     id="op-name"
+                    name="upgrade-display-full-name"
+                    data-lpignore="true"
+                    data-1p-ignore="true"
+                    data-bwignore="true"
+                    data-form-type="other"
                     value={operatorDisplayName}
                     onChange={(e) => setOperatorDisplayName(e.target.value)}
                     placeholder={t('ui:systemSettings.displayNamePlaceholder')}
-                    autoComplete="off"
+                    autoComplete="section-upgrade name"
                   />
                 </div>
               </div>
@@ -309,35 +352,49 @@ export function SystemSettingsPage() {
                     {t('ui:systemSettings.passwordLabel')}
                     <span className="text-destructive ml-0.5">*</span>
                   </Label>
+                  <div className="relative">
                   <Input
                     id="op-password"
-                    type="password"
+                    type={showOperatorPassword ? 'text' : 'password'}
+                    name="upgrade-new-password"
+                    className="pr-10"
                     value={operatorPassword}
                     onChange={(e) => setOperatorPassword(e.target.value)}
-                    autoComplete="new-password"
+                    autoComplete="section-upgrade new-password"
                     placeholder="••••••••"
                     required
                   />
+                    <button type="button" aria-label={showOperatorPassword ? t('ui:systemSettings.hidePassword', '隐藏密码') : t('ui:systemSettings.showPassword', '显示密码')} aria-pressed={showOperatorPassword} aria-controls="op-password" onClick={() => setShowOperatorPassword(v => !v)} className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground transition-colors">
+                      {showOperatorPassword ? <EyeOff className="size-4"/> : <Eye className="size-4"/>}
+                    </button>
+                  </div>
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="op-password2">
                     {t('ui:systemSettings.passwordConfirm')}
                     <span className="text-destructive ml-0.5">*</span>
                   </Label>
+                  <div className="relative">
                   <Input
                     id="op-password2"
-                    type="password"
+                    type={showOperatorPassword2 ? 'text' : 'password'}
+                    name="upgrade-confirm-new-password"
+                    className="pr-10"
                     value={operatorPassword2}
                     onChange={(e) => setOperatorPassword2(e.target.value)}
-                    autoComplete="new-password"
+                    autoComplete="section-upgrade new-password"
                     placeholder="••••••••"
                     required
                   />
+                    <button type="button" aria-label={showOperatorPassword2 ? t('ui:systemSettings.hidePassword', '隐藏密码') : t('ui:systemSettings.showPassword', '显示密码')} aria-pressed={showOperatorPassword2} aria-controls="op-password2" onClick={() => setShowOperatorPassword2(v => !v)} className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground transition-colors">
+                      {showOperatorPassword2 ? <EyeOff className="size-4"/> : <Eye className="size-4"/>}
+                    </button>
+                  </div>
                 </div>
               </div>
 
               <div className="pt-2 flex items-center gap-3">
-                <Button type="submit" variant="outline" disabled={upgrading}>
+                <Button type="submit" variant="outline" disabled={upgrading || loginMethodsLoading}>
                   {upgrading ? (
                     <>
                       <Loader2 className="mr-1.5 size-4 animate-spin" />

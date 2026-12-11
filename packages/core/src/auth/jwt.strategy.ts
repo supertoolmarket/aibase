@@ -1,4 +1,4 @@
-import { Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import { Inject, Injectable, UnauthorizedException, Optional } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { eq, and, isNull } from 'drizzle-orm';
@@ -12,6 +12,8 @@ import { getJwtSecret, getSessionIdleTimeoutMs } from './jwt-config.js';
 import { type AnyTokenPayload, computeCredentialVersion } from './token.service.js';
 import { runWithSecurityContext } from '../database/internal-security-context.js';
 import type { RequestContext } from './types.js';
+import { SudoService } from './sudo.service.js';
+import { findSystemTenant } from './platform-settings.util.js';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -23,6 +25,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     sessions: SessionService,
     @Inject(KERNEL_DRIZZLE) db: NodePgDatabase<typeof schema>,
     permissions: PermissionService,
+    @Optional() private readonly sudo?: SudoService,
   ) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
@@ -132,10 +135,30 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         throw new UnauthorizedException('所属租户已被停用');
       }
 
+      if (payload.un === null) {
+        if (!acc.isPlatformOperator || acc.passwordResetRequired || t.isSystem || t.slug === 'platform') {
+          throw new UnauthorizedException('平台运维会话授权已失效');
+        }
+        const platform = await findSystemTenant(this.#db);
+        const [platformMember] = platform && platform.status === 'active' ? await this.#db.select({ id: memberships.id }).from(memberships)
+          .where(and(eq(memberships.accountId, payload.sub), eq(memberships.tenantId, platform.id), eq(memberships.status, 'active'))).limit(1) : [];
+        if (!platformMember) throw new UnauthorizedException('平台成员身份已失效');
+        const grant = await this.sudo?.getActiveSession(payload.sub, payload.tnt);
+        const perms = this.#permissions.getPlatformMaintenancePermissions(Boolean(grant));
+        return {
+          accountId: payload.sub, isPlatformOperator: true, tenantId: payload.tnt,
+          sessionId: payload.sid, tokenType: 'access', platformMaintenance: true, sudoActive: Boolean(grant), sudoExpiresAt: grant?.expiresAt,
+          roles: perms.roles, permissions: perms.permissions, isSuperAdmin: false,
+          tenantPermissions: [], tenantIsSuperAdmin: false, passwordResetRequired: false,
+        };
+      }
+      if (acc.isPlatformOperator && !t.isSystem && t.slug !== 'platform') throw new UnauthorizedException('旧平台成员会话已失效，请重新选择租户并申请 Sudo');
+      const memberId = payload.un;
+      if (!memberId) throw new UnauthorizedException('访问令牌缺少成员身份');
       const [m] = await this.#db
         .select()
         .from(memberships)
-        .where(and(eq(memberships.id, payload.un), eq(memberships.tenantId, payload.tnt)))
+        .where(and(eq(memberships.id, payload.un), eq(memberships.tenantId, payload.tnt), eq(memberships.accountId, payload.sub)))
         .limit(1);
       if (!m || m.status !== 'active') {
         throw new UnauthorizedException('租户成员已被禁用');
@@ -150,7 +173,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
           isPlatformOperator: !!acc.isPlatformOperator,
           tokenType: 'access',
         },
-        () => this.#permissions.getMemberPermissions(payload.un, payload.tnt),
+        () => this.#permissions.getMemberPermissions(memberId, payload.tnt),
       );
 
       return {
@@ -165,6 +188,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         isSuperAdmin: perms.isSuperAdmin,
         tenantPermissions: perms.tenantPermissions ?? [],
         tenantIsSuperAdmin: Boolean(perms.tenantIsSuperAdmin),
+        passwordResetRequired: Boolean(acc.passwordResetRequired),
       };
     }
 

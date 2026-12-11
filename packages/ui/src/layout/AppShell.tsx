@@ -26,6 +26,7 @@ export interface AppShellProps {
   switchingTenantId?: string | null;
   tenantSwitchError?: string | null;
   upgradeRequired?: boolean;
+  maintenanceLocked?: boolean;
   onSwitchTenant?: (tenantId: string) => void | Promise<void>;
   onRetrySwitchTenant?: () => void | Promise<void>;
   onReselectTenant?: () => void;
@@ -50,6 +51,7 @@ export function AppShell({
   switchingTenantId,
   tenantSwitchError,
   upgradeRequired = false,
+  maintenanceLocked = false,
   onSwitchTenant,
   onRetrySwitchTenant,
   onReselectTenant,
@@ -70,7 +72,7 @@ export function AppShell({
   isSystemTenantRef.current = isSystemTenant;
 
   const isScopeBlocked = Boolean(
-    isSwitchingTenant || switchingTenantId || upgradeRequired || tenantSwitchError,
+    isSwitchingTenant || switchingTenantId || upgradeRequired || tenantSwitchError || maintenanceLocked,
   );
   const isScopeBlockedRef = React.useRef(isScopeBlocked);
   isScopeBlockedRef.current = isScopeBlocked;
@@ -185,6 +187,8 @@ export function AppShell({
                   </span>
                 </div>
               </div>
+            ) : maintenanceLocked ? (
+              <ForbiddenView sudoRequired onBackToWorkbench={() => onNavigate?.('/')}/>
             ) : tenantSwitchError ? (
               <TenantSwitchErrorView
                 errorMessage={tenantSwitchError}

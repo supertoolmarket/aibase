@@ -1444,6 +1444,8 @@
     "errAdminPwdMismatch": "確認用パスワードが一致しません"
   },
   "systemSettings": {
+    "showPassword": "パスワードを表示",
+    "hidePassword": "パスワードを隠す",
     "complianceTitle": "セキュリティ・コンプライアンス等級",
     "complianceDesc": "現在のテナントの SOC コンプライアンス等級（Basic / Standard / Strict）とセキュリティポリシーを設定します。現在のテナントのみに影響します。",
     "loginMethodsTitle": "ログイン方式",
@@ -1451,8 +1453,8 @@
     "saveFailed": "保存に失敗しました",
     "upgradeTitle": "マルチテナントへアップグレード",
     "upgradeDesc": "アップグレード後は SaaS プラットフォームとして複数のテナント（企業）を作成・管理できます。既存データは最初のビジネステナントとして完全に保持されます。まずプラットフォーム運営アカウントを設定してください。",
-    "operatorLabel": "プラットフォーム運営の識別子（電話番号またはメール）",
-    "operatorPlaceholder": "例: 13800000000 または admin@example.com",
+    "operatorLabel": "プラットフォーム運営の識別子",
+    "operatorPlaceholder": "例: admin2",
     "passwordLabel": "プラットフォーム運営パスワード（8 文字以上）",
     "passwordConfirm": "パスワード確認",
     "displayNameLabel": "氏名（任意）",
@@ -3569,5 +3571,9 @@
     "loadingDepts": "部門を読み込み中...",
     "noMatch": "一致する部門がありません",
     "noDepts": "部門がありません"
+  },
+  "approvalMemberBoundary": {
+    "title": "プラットフォーム運用セッション",
+    "description": "承認センターは企業メンバー向けです。この運用セッションには現在の企業のメンバー資格がないため、申請、タスク処理、個人の承認履歴の閲覧はできません。"
   }
 }

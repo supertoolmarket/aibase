@@ -151,12 +151,12 @@ export class AuthController {
       {
         accountId: user.accountId,
         tenantId: dto.tenantId,
-        membershipId: r.member.id,
+        membershipId: r.member?.id,
         sessionId: r.sessionId,
         isPlatformOperator: !!user.isPlatformOperator,
         tokenType: 'access',
       },
-      () => this.#permissions.getMemberPermissions(r.member.id, dto.tenantId),
+      () => r.member ? this.#permissions.getMemberPermissions(r.member.id, dto.tenantId) : this.#permissions.getPlatformMaintenancePermissions(r.sudoActive),
     );
     const menuLayout = this.#menuLayout
       ? await this.#menuLayout.getLayoutForTenant(dto.tenantId)
@@ -165,8 +165,12 @@ export class AuthController {
       accessToken: r.accessToken,
       isPlatformOperator: !!user.isPlatformOperator,
       member: r.member,
+      platformMaintenance: r.platformMaintenance,
+      sudoActive: r.sudoActive,
+      sudoExpiresAt: r.sudoExpiresAt,
       tenant: r.tenant,
       roles: perms.roles,
+      tenantIsSuperAdmin: Boolean(perms.tenantIsSuperAdmin),
       permissions: perms.permissions,
       dataScope: perms.dataScope,
       fieldModes: perms.fieldModes,
@@ -199,12 +203,12 @@ export class AuthController {
       {
         accountId: user.accountId,
         tenantId: dto.tenantId,
-        membershipId: r.member.id,
+        membershipId: r.member?.id,
         sessionId: r.sessionId,
         isPlatformOperator: !!user.isPlatformOperator,
         tokenType: 'access',
       },
-      () => this.#permissions.getMemberPermissions(r.member.id, dto.tenantId),
+      () => r.member ? this.#permissions.getMemberPermissions(r.member.id, dto.tenantId) : this.#permissions.getPlatformMaintenancePermissions(r.sudoActive),
     );
     const menuLayout = this.#menuLayout
       ? await this.#menuLayout.getLayoutForTenant(dto.tenantId)
@@ -213,8 +217,12 @@ export class AuthController {
       accessToken: r.accessToken,
       isPlatformOperator: !!user.isPlatformOperator,
       member: r.member,
+      platformMaintenance: r.platformMaintenance,
+      sudoActive: r.sudoActive,
+      sudoExpiresAt: r.sudoExpiresAt,
       tenant: r.tenant,
       roles: perms.roles,
+      tenantIsSuperAdmin: Boolean(perms.tenantIsSuperAdmin),
       permissions: perms.permissions,
       dataScope: perms.dataScope,
       fieldModes: perms.fieldModes,
@@ -272,6 +280,11 @@ export class AuthController {
           nativeOnly = true;
         }
       }
+    }
+    if (user.platformMaintenance) {
+      const allowed = new Set(this.#permissions.getPlatformMaintenancePermissions(Boolean(user.sudoActive)).permissions);
+      const list = await this.#permissions.getMyPermissions(undefined, user.tenantId, true);
+      return nativeOnly ? [] : list.filter(p => allowed.has(p.code));
     }
     return this.#permissions.getMyPermissions(
       user.membershipId,

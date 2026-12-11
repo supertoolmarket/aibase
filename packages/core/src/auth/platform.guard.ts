@@ -23,6 +23,7 @@ export class PlatformGuard implements CanActivate {
     if (user.passwordResetRequired) {
       throw new BusinessException('FORBIDDEN', '首次登录必须修改初始密码后再操作', 403);
     }
+    if (user.platformMaintenance) throw new BusinessException('FORBIDDEN','企业运维会话不能执行平台治理操作',403);
     if (user.isPlatformOperator) return true;
 
     if (!user.tenantId) {

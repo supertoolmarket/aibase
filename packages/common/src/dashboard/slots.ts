@@ -40,6 +40,7 @@ export interface AdminDashboardExtensionConfig {
     order?: number;
     requiresPermission?: string[];
     platformOnly?: boolean;
+    instanceOperatorOnly?: boolean;
     i18nKey?: string;
     labelI18n?: Partial<Record<'zh' | 'en' | 'ja', string>>;
     defaultCollapsed?: boolean;
@@ -52,6 +53,7 @@ export interface AdminDashboardExtensionConfig {
     exact?: boolean;
     requiresPermission?: string[];
     platformOnly?: boolean;
+    instanceOperatorOnly?: boolean;
   }>;
 
   actionBarItems?: Array<{

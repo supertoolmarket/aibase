@@ -1,3 +1,4 @@
+import { isTenantMaintenancePermission } from './sudo-tenant-scope.js';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { eq, and, inArray } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
@@ -67,6 +68,23 @@ export class PermissionService {
     this.#db = db;
     this.#spiRegistry = spiRegistry;
     this.#registry = registry ?? defaultPermissionRegistry;
+  }
+
+  /** Only called after a memberless platform session has been authenticated. */
+  getPlatformMaintenancePermissions(elevated = false): ComputedPermissions {
+    const permissions = elevated ? this.#registry.getTree().flatMap(g => g.permissions.map(p => p.code)).filter(isTenantMaintenancePermission) : [];
+    return {
+      roles: [{ id: 'role_platform_maintenance', code: 'platform_maintenance', name: '平台运维', isSuperAdmin: false }],
+      permissions,
+      isSuperAdmin: false,
+      dataScope: DATA_SCOPE.all,
+      fieldModes: elevated ? this.#buildDefaultSuperAdminFieldModes() : {},
+      tenantRoles: [],
+      tenantPermissions: [],
+      tenantIsSuperAdmin: false,
+      tenantDataScope: DATA_SCOPE.self,
+      tenantFieldModes: {},
+    };
   }
 
   async getMemberPermissions(memberId: string, tenantId: string): Promise<ComputedPermissions> {

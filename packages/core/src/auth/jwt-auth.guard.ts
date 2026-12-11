@@ -35,6 +35,7 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
         tokenType: user.tokenType,
         sessionId: user.sessionId,
         membershipId: user.membershipId,
+            platformMaintenance: user.platformMaintenance,
         credentialVersion: user.credentialVersion,
       });
     }

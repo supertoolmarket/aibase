@@ -82,6 +82,8 @@ export function Header({
   const isPlatformOperator = useAuthStore((s) => s.isPlatformOperator);
   const menuLayout = useAuthStore((s) => s.menuLayout);
   const deploymentMode = useAuthStore((s) => s.deploymentMode);
+  const tenantIsSuperAdmin = useAuthStore((s) => s.tenantIsSuperAdmin);
+  const passwordResetRequired = useAuthStore((s) => s.passwordResetRequired);
 
   const [sudoBanner, setSudoBanner] = React.useState<{
     active: boolean;
@@ -158,8 +160,11 @@ export function Header({
       isPlatformOperator,
       deploymentMode,
       isSystemTenant,
+      hasTenantContext: Boolean(currentTenant),
+      isTenantSuperAdmin: tenantIsSuperAdmin,
+      passwordResetRequired,
     });
-  }, [allNavItems, menuLayout, permissions, isPlatformOperator, deploymentMode, isSystemTenant]);
+  }, [allNavItems, menuLayout, permissions, isPlatformOperator, deploymentMode, isSystemTenant, currentTenant, tenantIsSuperAdmin, passwordResetRequired]);
 
   const breadcrumbs = React.useMemo(() => {
     return resolveBreadcrumbs(currentPath, allNavItems, authorizedNavItems);

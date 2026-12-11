@@ -32,6 +32,9 @@ export function MembersListPage() {
   const { t } = useTranslation();
   const currentAuthMember = useAuthStore((s) => s.member);
   const currentTenant = useAuthStore((s) => s.currentTenant);
+  const isPlatformOperator = useAuthStore(s => s.isPlatformOperator);
+  const sudoActive = useAuthStore(s => s.sudoActive);
+  const maintenanceReadOnly = Boolean(currentTenant && isPlatformOperator && !currentAuthMember && !sudoActive);
   const [data, setData] = useState<MemberRecord[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -264,6 +267,7 @@ export function MembersListPage() {
             {t('ui:membersMgmt.actionDetail', '详情')}
           </Button>
 
+          {!maintenanceReadOnly && <>
           <Button
             variant="ghost"
             size="sm"
@@ -307,6 +311,7 @@ export function MembersListPage() {
             <Trash2 className="h-3.5 w-3.5 mr-1" />
             {t('ui:membersMgmt.actionRemove', '移除')}
           </Button>
+          </>}
         </div>
         );
       },
@@ -340,12 +345,12 @@ export function MembersListPage() {
         pageId="system-members"
         title={t('ui:membersMgmt.pageTitle', '成员管理')}
         description={t('ui:membersMgmt.pageDesc', '管理企业租户成员、账号关联、入职邀请与部门分配。')}
-        headerActions={
+        headerActions={maintenanceReadOnly ? null : (
           <Button size="sm" onClick={() => setCreateOpen(true)} className="gap-1.5">
             <UserPlus className="h-4 w-4" />
             <span>{t('ui:membersMgmt.addMember', '添加成员')}</span>
           </Button>
-        }
+        )}
         filterFields={filterFields}
         onFilterChange={(newFilters) => {
           setFilters(newFilters);
@@ -381,7 +386,7 @@ export function MembersListPage() {
         open={detailOpen}
         onOpenChange={setDetailOpen}
         member={currentMember}
-        onEdit={(m) => handleOpenEdit(m)}
+        onEdit={maintenanceReadOnly ? undefined : (m) => handleOpenEdit(m)}
       />
     </>
   );

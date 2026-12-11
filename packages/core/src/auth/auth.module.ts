@@ -22,6 +22,7 @@ import { JwtAuthGuard } from './jwt-auth.guard.js';
 import { PermissionGuard } from './permission.guard.js';
 import { PlatformGuard } from './platform.guard.js';
 import { PlatformOperatorGuard } from './platform-operator.guard.js';
+import { InstanceOperatorGuard } from './instance-operator.guard.js';
 import { SecurityContextInterceptor } from './security-context.interceptor.js';
 import { BusinessExceptionFilter } from './business-exception.filter.js';
 import { ExceptionListenerRegistry } from './exception-listener.registry.js';
@@ -98,6 +99,7 @@ export interface AuthModuleOptions {
     PermissionGuard,
     PlatformGuard,
     PlatformOperatorGuard,
+    InstanceOperatorGuard,
     BusinessExceptionFilter,
     ExceptionListenerRegistry,
     {
@@ -140,6 +142,7 @@ export interface AuthModuleOptions {
     PermissionGuard,
     PlatformGuard,
     PlatformOperatorGuard,
+    InstanceOperatorGuard,
     RateLimiterService,
     BusinessExceptionFilter,
     ExceptionListenerRegistry,

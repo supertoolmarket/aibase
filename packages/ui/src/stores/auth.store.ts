@@ -88,9 +88,14 @@ export interface AuthState {
   sessionId: string | null;
   account: AccountBrief | null;
   tenants: TenantBrief[];
-  currentTenant: { id: string; name: string; slug?: string; logo?: string | null; brandTitle?: string | null; region?: string; i18n_name?: Record<string, string> | null } | null;
+  currentTenant: { id: string; name: string; slug?: string; isSystem?: boolean; logo?: string | null; brandTitle?: string | null; region?: string; i18n_name?: Record<string, string> | null } | null;
   member: MemberBrief | null;
   roles: RoleBrief[];
+  tenantIsSuperAdmin: boolean;
+  sudoActive: boolean;
+  sudoExpiresAt: string | null;
+  sudoTarget: TenantBrief | null;
+  resolveSudoTarget: (approved: boolean) => void;
   permissions: string[];
   dataScope: string;
   fieldModes: Record<string, FieldMode>;
@@ -133,6 +138,22 @@ export interface AuthState {
   hasPermission(codes?: string | string[], options?: { mode?: 'all' | 'any' }): boolean;
 }
 
+let pendingSudo: { resolve: (approved: boolean) => void; accountId: string | undefined; sessionId: string | null } | null = null;
+export async function ensureTenantSudo(tenantId: string): Promise<boolean> {
+  const state = useAuthStore.getState();
+  const target = state.tenants.find(t => t.tenantId === tenantId);
+  if (!state.isPlatformOperator || !target || target.slug === 'platform') return true;
+  const response = await apiGet<{active:boolean}>(`/auth/sudo/targets/${encodeURIComponent(tenantId)}/status`);
+  const now = useAuthStore.getState();
+  if (now.account?.id !== state.account?.id || now.sessionId !== state.sessionId) return false;
+  if (response?.active) return true;
+  if (pendingSudo) pendingSudo.resolve(false);
+  return new Promise<boolean>(resolve => {
+    pendingSudo = {resolve, accountId: state.account?.id, sessionId: state.sessionId};
+    useAuthStore.setState({sudoTarget:target});
+  });
+}
+
 function generateSessionId(): string {
   return 'sess_' + Date.now() + '_' + Math.random().toString(36).slice(2, 9);
 }
@@ -144,6 +165,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   currentTenant: null,
   member: null,
   roles: [],
+  tenantIsSuperAdmin: false,
+  sudoActive: false,
+  sudoExpiresAt: null,
+  sudoTarget: null,
+  resolveSudoTarget(approved) {
+    const pending = pendingSudo;
+    pendingSudo = null;
+    set({sudoTarget:null});
+    pending?.resolve(approved && pending.accountId === get().account?.id && pending.sessionId === get().sessionId);
+  },
   permissions: [],
   dataScope: 'self',
   fieldModes: {},
@@ -192,8 +223,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             boundExtensionRegistry.setScope(sessionId, currentTenant.id);
             set({
               roles: me.roles ?? [],
+              tenantIsSuperAdmin: Boolean(me?.tenantIsSuperAdmin),
+              sudoActive: Boolean(me?.sudoActive),
+              sudoExpiresAt: me?.sudoExpiresAt ?? null,
               permissions: me.permissions ?? [],
-              member: me.member ?? get().member,
+              member: me.platformMaintenance ? null : (me.member ?? get().member),
               upgradeRequired: false,
               upgradeTargetTenantId: null,
               isSwitchingTenant: false,
@@ -224,6 +258,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       tenantSwitchError: null,
       targetTenantId: null,
       roles: [],
+      tenantIsSuperAdmin: false,
+      sudoActive: false,
+      sudoExpiresAt: null,
       permissions: [],
       currentTenant: null,
       member: null,
@@ -233,6 +270,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   async refreshPermissions() {
+    await get().refreshPlatformSettings();
     const { sessionId, currentTenant, authStage } = get();
     if (authStage !== 'authenticated' || !sessionId || !currentTenant) {
       return;
@@ -252,6 +290,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       ) {
         set({
           roles: me?.roles ?? [],
+          tenantIsSuperAdmin: Boolean(me?.tenantIsSuperAdmin),
+          sudoActive: Boolean(me?.sudoActive),
+          sudoExpiresAt: me?.sudoExpiresAt ?? null,
           permissions: me?.permissions ?? [],
           dataScope: me?.dataScope ?? 'self',
           fieldModes: me?.fieldModes ?? {},
@@ -259,7 +300,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         });
       }
     } catch {
-      // Ignored
+      const latest=get();
+      if(latest.currentTenant?.id===capturedTenantId && latest.sessionId===capturedSessionId && latest.isPlatformOperator && !latest.member) {
+        set({sudoActive:false,sudoExpiresAt:null,roles:[],permissions:[],fieldModes:{},menuLayout:EMPTY_MENU_LAYOUT});
+      }
     }
   },
 
@@ -368,6 +412,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   async selectTenant(tenantId: string) {
+    if (!await ensureTenantSudo(tenantId)) throw new Error('已取消跨租户授权');
     try {
       const r = await apiPost<any>('/auth/select-tenant', { tenantId });
       setAccessToken(r.accessToken);
@@ -380,6 +425,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         currentTenant: r.tenant,
         member: r.member,
         roles: r.roles ?? [],
+        tenantIsSuperAdmin: Boolean(r.tenantIsSuperAdmin),
+        sudoActive: Boolean(r?.sudoActive),
+        sudoExpiresAt: r?.sudoExpiresAt ?? null,
         permissions: r.permissions ?? [],
         dataScope: r.dataScope ?? 'self',
         fieldModes: r.fieldModes ?? {},
@@ -415,6 +463,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       return;
     }
 
+    if (!await ensureTenantSudo(tenantId)) throw new Error('已取消跨租户授权');
     boundExtensionRegistry.invalidateDynamicScope();
 
     set({
@@ -422,6 +471,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       tenantSwitchError: null,
       targetTenantId: tenantId,
       roles: [],
+      tenantIsSuperAdmin: false,
+      sudoActive: false,
+      sudoExpiresAt: null,
       permissions: [],
       authStage: 'select_tenant',
     });
@@ -440,6 +492,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         currentTenant: r.tenant,
         member: r.member,
         roles: r.roles ?? [],
+        tenantIsSuperAdmin: Boolean(r.tenantIsSuperAdmin),
+        sudoActive: Boolean(r?.sudoActive),
+        sudoExpiresAt: r?.sudoExpiresAt ?? null,
         permissions: r.permissions ?? [],
         dataScope: r.dataScope ?? 'self',
         fieldModes: r.fieldModes ?? {},
@@ -481,6 +536,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           currentTenant: null,
           member: null,
           roles: [],
+          tenantIsSuperAdmin: false,
+          sudoActive: false,
+          sudoExpiresAt: null,
           permissions: [],
           tenants: [],
           isPlatformOperator: false,
@@ -516,6 +574,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   async logout() {
+    get().resolveSudoTarget(false);
     // Immediately clear token, auth store, and extension scope before revoking on the server
     // so mounted shell/plugin widgets unmount synchronously and never fire 401 bursts.
     clearAccessToken();
@@ -525,6 +584,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       currentTenant: null,
       member: null,
       roles: [],
+      tenantIsSuperAdmin: false,
+      sudoActive: false,
+      sudoExpiresAt: null,
       permissions: [],
       tenants: [],
       authStage: 'unauthenticated',
@@ -589,6 +651,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         currentTenant: null,
         member: null,
         roles: [],
+        tenantIsSuperAdmin: false,
+        sudoActive: false,
+        sudoExpiresAt: null,
         permissions: [],
         authStage: 'unauthenticated',
         isPlatformOperator: false,
@@ -620,6 +685,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         currentTenant: me.tenant ?? null,
         member: me.member ?? null,
         roles: me.roles ?? [],
+        tenantIsSuperAdmin: Boolean(me?.tenantIsSuperAdmin),
+        sudoActive: Boolean(me?.sudoActive),
+        sudoExpiresAt: me?.sudoExpiresAt ?? null,
         permissions: me.permissions ?? [],
         dataScope: me.dataScope ?? 'self',
         fieldModes: me.fieldModes ?? {},
@@ -642,6 +710,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         currentTenant: null,
         member: null,
         roles: [],
+        tenantIsSuperAdmin: false,
+        sudoActive: false,
+        sudoExpiresAt: null,
         permissions: [],
         authStage: 'unauthenticated',
         isPlatformOperator: false,

@@ -46,7 +46,7 @@ export class OrgController {
     return {
       operatorMemberId: user.membershipId,
       permissions: user.permissions || [],
-      isSuperAdmin: Boolean(user.isSuperAdmin),
+      isSuperAdmin: Boolean(user.isSuperAdmin || (user.platformMaintenance && user.sudoActive)),
     };
   }
 

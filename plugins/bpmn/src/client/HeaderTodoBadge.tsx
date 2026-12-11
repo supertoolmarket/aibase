@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { useMemberlessMaintenance } from './ApprovalMemberBoundary.js';
 import { SquareCheck } from 'lucide-react';
 import { useRealtimeTopic, useAdminNavigate } from '@supertoolmarket/admin-ui';
 
@@ -9,7 +10,12 @@ export interface HeaderTodoBadgeProps {
   };
 }
 
-export function HeaderTodoBadge({ initialCount = 0, sseClient }: HeaderTodoBadgeProps) {
+export function HeaderTodoBadge(props: HeaderTodoBadgeProps) {
+  const maintenance = useMemberlessMaintenance();
+  return maintenance ? null : <MemberHeaderTodoBadge {...props}/>;
+}
+
+function MemberHeaderTodoBadge({ initialCount = 0, sseClient }: HeaderTodoBadgeProps) {
   const [todoCount, setTodoCount] = React.useState(initialCount);
   const navigate = useAdminNavigate();
 

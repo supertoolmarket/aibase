@@ -5,6 +5,8 @@ import { runWithSecurityContext } from '../dist/database/internal-security-conte
 import { SettingsController } from '../dist/auth/settings.controller.js';
 import { SettingsService } from '../dist/auth/settings.service.js';
 import { PlatformSettingsController } from '../dist/auth/platform-settings.controller.js';
+import { InstanceOperatorGuard } from '../dist/auth/instance-operator.guard.js';
+import { GUARDS_METADATA } from '@nestjs/common/constants.js';
 import { SudoService } from '../dist/auth/sudo.service.js';
 import { SetupService } from '../dist/auth/setup.service.js';
 import { ComplianceService } from '../dist/auth/compliance.service.js';
@@ -256,7 +258,14 @@ console.log('--- 3. PlatformSettingsController Branches ---');
 
   // 2. updateStorageSecurity: non-operator vs operator
   const normalUser = { accountId: 'a1', isPlatformOperator: false };
-  await assert.rejects(() => ctrl.updateStorageSecurity(normalUser, { downloadRateLimit: 50 }), /仅平台运营可执行此操作/);
+  const instanceGuard = new InstanceOperatorGuard({getInstanceMaintenanceScope:async()=>({deploymentMode:'multiTenant',isSystemTenant:false})});
+  const guardContext = user=>({switchToHttp:()=>({getRequest:()=>({user})})});
+  for (const method of ['updateStorageSecurity','update','upgradeToMultiTenant']) {
+    assert.ok(Reflect.getMetadata(GUARDS_METADATA,PlatformSettingsController.prototype[method]).includes(InstanceOperatorGuard));
+    await assert.rejects(()=>instanceGuard.canActivate(guardContext({...normalUser,tokenType:'access',tenantId:'tenant',membershipId:'m',tenantIsSuperAdmin:true})),/仅实例运维管理员/);
+  }
+  const singleGuard=new InstanceOperatorGuard({getInstanceMaintenanceScope:async()=>({deploymentMode:'singleTenant',isSystemTenant:false})});
+  assert.equal(await singleGuard.canActivate(guardContext({...normalUser,tokenType:'access',tenantId:'tenant',membershipId:'m',tenantIsSuperAdmin:true})),true);
 
   const opUser = { accountId: 'a1', isPlatformOperator: true };
   const st1 = await ctrl.updateStorageSecurity(opUser, { downloadRateLimit: 100 });
@@ -281,7 +290,7 @@ console.log('--- 3. PlatformSettingsController Branches ---');
   assert.equal(advRes.advancedSecurity.sudoApprovalRequired, false);
 
   // 4. update login methods: non-operator in multiTenant vs all methods false
-  await assert.rejects(() => ctrl.update(normalUser, {}), /仅平台运营可修改全平台登录方式/);
+  await assert.rejects(() => ctrl.update(opUser, {}), /至少保留一种登录方式开启/);
   await assert.rejects(
     () => ctrl.update(opUser, { loginMethods: { phone: false, email: false, username: false } }),
     /至少保留一种登录方式开启/,
@@ -298,8 +307,10 @@ console.log('--- 3. PlatformSettingsController Branches ---');
   // 5. upgradeToMultiTenant branches
   setDeploymentModeCache('multiTenant');
   await assert.rejects(() => ctrl.upgradeToMultiTenant(opUser, {}), /当前已是多租户部署模式，无需升级/);
+  const singleCtrl=new PlatformSettingsController(createMockDb({select:()=>[{id:'sys',slug:'platform',settings:{deploymentMode:'singleTenant'}}]}),mockAudit);
   setDeploymentModeCache('singleTenant');
-  await assert.rejects(() => ctrl.upgradeToMultiTenant(opUser, {}), /请填写平台运营登录标识/);
+  await assert.rejects(() => singleCtrl.upgradeToMultiTenant(opUser, {}), /密码至少 8 位/);
+  await assert.rejects(() => singleCtrl.upgradeToMultiTenant(opUser, {operatorPassword:'Password123'}), /登录标识为空/);
   setDeploymentModeCache('multiTenant');
 
   // 6. listOperators, listAccounts, deleteAccount, restoreAccount, purgeAccount

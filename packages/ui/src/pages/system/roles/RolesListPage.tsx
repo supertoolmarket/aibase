@@ -33,6 +33,7 @@ const DATA_SCOPE_LABEL_CONFIG: Record<string, { key: string; fallback: string }>
 
 export function RolesListPage() {
   const { t } = useTranslation();
+  const maintenanceReadOnly = useAuthStore(s => Boolean(s.currentTenant && s.isPlatformOperator && !s.member && !s.sudoActive));
   const [data, setData] = useState<RoleRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [filters, setFilters] = useState<Record<string, any>>({});
@@ -142,6 +143,7 @@ export function RolesListPage() {
       header: t('ui:rolesMgmt.colActions', '操作'),
       align: 'right',
       cell: ({ row }) => {
+        if (maintenanceReadOnly) return null;
         const isProtected = row.isSuperAdmin || row.isSystem;
         return (
           <div className="flex items-center justify-end gap-1">
@@ -197,7 +199,7 @@ export function RolesListPage() {
         pageId="system-roles"
         title={t('ui:rolesMgmt.pageTitle', '角色与权限')}
         description={t('ui:rolesMgmt.pageDesc', '定义组织功能角色、数据范围策略与微内核权限分配。')}
-        headerActions={
+        headerActions={maintenanceReadOnly ? null : (
           <Button
             size="sm"
             onClick={() => {
@@ -209,7 +211,7 @@ export function RolesListPage() {
             <Plus className="h-4 w-4" />
             <span>{t('ui:rolesMgmt.createRole', '新建角色')}</span>
           </Button>
-        }
+        )}
         onFilterChange={setFilters}
         columns={columns}
         data={data}

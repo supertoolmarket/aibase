@@ -40,7 +40,11 @@ export class BpmnAuthGuard implements CanActivate {
       req.headers['x-tenant-id'] = user.tenantId;
     }
 
-    if (user.isPlatformOperator || user.isSuperAdmin || user.permissions?.includes('*')) {
+    if (user.platformMaintenance && !user.sudoActive) {
+      throw new BusinessException('FORBIDDEN', '跨租户运维授权已失效', 403);
+    }
+
+    if (!user.platformMaintenance && (user.isPlatformOperator || user.isSuperAdmin || user.permissions?.includes('*'))) {
       return true;
     }
 

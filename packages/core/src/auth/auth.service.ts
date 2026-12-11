@@ -2,7 +2,7 @@ import { Inject, Injectable, Optional } from '@nestjs/common';
 import { and, eq, ne, isNotNull, isNull } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { BusinessException } from '@supertoolmarket/admin-common';
+import { BusinessException, validateLoginIdentifier } from '@supertoolmarket/admin-common';
 import { AUDIT_SINK_SPI, type AuditSinkSPI, NoopAuditSink } from '@supertoolmarket/admin-common';
 import pg from 'pg';
 import { KERNEL_DRIZZLE, KERNEL_PG_POOL } from '../database/kernel-tokens.js';
@@ -15,8 +15,9 @@ import { SessionService, type SessionMeta } from './session.service.js';
 import { RateLimiterService } from './rate-limiter.service.js';
 import { PermissionService } from './permission.service.js';
 import { ComplianceService } from './compliance.service.js';
+import { SudoService } from './sudo.service.js';
 import { MenuLayoutService } from './menu-layout.service.js';
-import { readAllowRegister, readLoginMethods } from './platform-settings.util.js';
+import { readAllowRegister, readLoginMethods, readPlatformSettings, findSystemTenant } from './platform-settings.util.js';
 import { decryptSecret } from './crypto.js';
 import { verifyTotp } from './totp.js';
 import { verifyPassword, hashPassword } from '../common/utils/password.js';
@@ -53,6 +54,7 @@ export class AuthService {
     @Optional() @Inject(AUDIT_SINK_SPI) audit?: AuditSinkSPI,
     @Optional() compliance?: ComplianceService,
     @Optional() menuLayout?: MenuLayoutService,
+    @Optional() private readonly sudo?: SudoService,
   ) {
     this.#db = db;
     this.#pool = pool;
@@ -74,10 +76,10 @@ export class AuthService {
       });
     }
 
-    const rawIdentifier = dto.identifier.trim();
-    const isEmail = rawIdentifier.includes('@');
-    const identifierValue = isEmail ? rawIdentifier.toLowerCase() : rawIdentifier;
-    const type = isEmail ? 'email' : 'phone';
+    const loginMethods = await readLoginMethods(this.#db);
+    const parsed = validateLoginIdentifier(dto.identifier, { ...loginMethods, username: false });
+    if (!parsed.ok) throw new BusinessException('BAD_REQUEST', parsed.message, 400);
+    const { type, value: identifierValue } = parsed;
 
     const [existingIdent] = await this.#db
       .select()
@@ -147,7 +149,7 @@ export class AuthService {
 
     if (identRow) {
       account = identRow.account;
-    } else {
+    } else if (type === 'username') {
       const usernameAccountRes = await this.#pool.query(
         'SELECT fn_admin2_find_account_id_by_username($1) as account_id',
         [lookupIdentifier],
@@ -388,39 +390,33 @@ export class AuthService {
       const isOperator = !!acc.is_platform_operator;
       const kernelDb = drizzle(client, { schema });
 
-      let [m] = await kernelDb
-        .select()
-        .from(memberships)
-        .where(and(eq(memberships.accountId, accountId), eq(memberships.tenantId, tenantId)))
-        .limit(1);
-
-      if (!m && isOperator) {
-        [m] = await kernelDb
-          .insert(memberships)
-          .values({
-            accountId,
-            tenantId,
-            name: acc.display_name || '平台管理员',
-            nickname: acc.display_name,
-            status: 'active',
-          })
-          .returning();
-      }
-
-      if (!m || m.status !== 'active') {
-        throw new BusinessException('FORBIDDEN', '你不属于该租户或成员已停用');
-      }
-
+      const [actualMember] = await kernelDb.select().from(memberships)
+        .where(and(eq(memberships.accountId, accountId), eq(memberships.tenantId, tenantId))).limit(1);
+      if (!isOperator && (!actualMember || actualMember.status !== 'active')) throw new BusinessException('FORBIDDEN', '你不属于该租户或成员已停用');
       const [t] = await kernelDb.select().from(tenants).where(eq(tenants.id, tenantId)).limit(1);
-      if (!t || t.status !== 'active') {
-        throw new BusinessException('FORBIDDEN', '租户不可用');
+      if (!t || t.status !== 'active') throw new BusinessException('FORBIDDEN', '租户不可用');
+      const platformVisit = isOperator && !t.isSystem && t.slug !== 'platform';
+      // Preserve all stored memberships, but never reuse them as the actor of a
+      // platform maintenance visit.
+      const m = platformVisit ? undefined : actualMember;
+      if (!platformVisit && (!m || m.status !== 'active')) throw new BusinessException('FORBIDDEN', '你不属于该租户或成员已停用');
+      let sudoGrant: Awaited<ReturnType<SudoService['getActiveSession']>> | null = null;
+      if (platformVisit) {
+        const platform = await findSystemTenant(kernelDb);
+        const [platformMember] = platform && platform.id !== tenantId && platform.status === 'active'
+          ? await kernelDb.select({ id: memberships.id }).from(memberships)
+              .where(and(eq(memberships.accountId, accountId), eq(memberships.tenantId, platform.id), eq(memberships.status, 'active'))).limit(1)
+          : [];
+        if (!platformMember) throw new BusinessException('FORBIDDEN', '缺少有效平台成员身份');
+        sudoGrant = await this.sudo?.getActiveSession(accountId, tenantId) ?? null;
+        if (!sudoGrant) throw new BusinessException('SUDO_REQUIRED', '进入企业前必须获得该租户的 Sudo 授权', { httpStatus:403, subCode:'PERM_SUDO_REQUIRED' });
       }
 
       const tenantPolicy = (t.settings as any)?.securityPolicy;
       const targetPolicyVersion = tenantPolicy?.policyVersion ?? 1;
       const accountCv = acc.credential_version ?? 1;
-      const verifiedCv = m.verifiedCredentialVersion ?? 1;
-      const verifiedPv = m.verifiedPolicyVersion ?? 1;
+      const verifiedCv = m?.verifiedCredentialVersion ?? 1;
+      const verifiedPv = m?.verifiedPolicyVersion ?? 1;
 
       if (!isOperator && (verifiedCv !== accountCv || verifiedPv < targetPolicyVersion)) {
         throw new BusinessException(
@@ -444,9 +440,9 @@ export class AuthService {
         id: sessionId,
         token: refreshToken,
         revokedSessionIds,
-      } = await this.#sessions.issue(accountId, tenantId, m.id, meta, client);
+      } = await this.#sessions.issue(accountId, tenantId, m?.id ?? null, meta, client);
       const ttlMin = this.#compliance?.getConfig(tenantId).session.accessTokenTtlMin;
-      const accessToken = this.#token.signAccessToken(accountId, tenantId, m.id, sessionId, isOperator, ttlMin);
+      const accessToken = this.#token.signAccessToken(accountId, tenantId, m?.id ?? null, sessionId, isOperator, ttlMin);
 
       await client.query('COMMIT');
       if (revokedSessionIds.length > 0) {
@@ -457,19 +453,23 @@ export class AuthService {
         sessionId,
         accessToken,
         refreshToken,
-        member: {
+        platformMaintenance: !m,
+        sudoActive: Boolean(sudoGrant),
+        sudoExpiresAt: sudoGrant?.expiresAt,
+        member: m ? {
           id: m.id,
           name: m.name,
           i18n_name: m.i18n_name,
           nickname: m.nickname,
           status: m.status,
           username: m.username,
-        },
+        } : null,
         tenant: {
           id: t.id,
           name: t.name,
           i18n_name: t.i18n_name,
           slug: t.slug,
+          isSystem: t.isSystem,
           logo: t.logo,
           brandTitle: (t.settings as any)?.brandTitle ?? null,
         },
@@ -487,12 +487,13 @@ export class AuthService {
     if (!rotated) throw new BusinessException('AUTH_TOKEN_EXPIRED', '登录已过期，请重新登录');
 
     const s = rotated.session;
-    if (!s.currentTenantId || !s.currentMemberId) {
+    if (!s.currentTenantId) {
       throw new BusinessException('UNAUTHORIZED', '会话未选择租户');
     }
 
     const [acc] = await this.#db.select({ isPlatformOperator: accounts.isPlatformOperator }).from(accounts).where(eq(accounts.id, s.accountId)).limit(1);
 
+    if (!s.currentMemberId && !acc?.isPlatformOperator) throw new BusinessException('UNAUTHORIZED', '平台运维会话授权已失效');
     const ttlMin = this.#compliance?.getConfig(s.currentTenantId).session.accessTokenTtlMin;
     const accessToken = this.#token.signAccessToken(
       s.accountId,
@@ -519,6 +520,23 @@ export class AuthService {
         ctx: { actorAccount: revoked.accountId, clientIp: meta?.ip ?? undefined, userAgent: meta?.userAgent ?? undefined },
       });
     }
+  }
+
+  /** Authoritative instance scope, deliberately not cached across deployment-mode changes. */
+  async getInstanceMaintenanceScope(tenantId: string) {
+    const settings = await readPlatformSettings(this.#db);
+    if (!settings.setupCompleted) return null;
+    const [tenant] = await this.#db.select().from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+    if (!tenant || tenant.status !== 'active') return null;
+    const systemTenant = await findSystemTenant(this.#db);
+    if (!systemTenant) return null;
+    const isSystemTenant = systemTenant.id === tenantId;
+    if (settings.deploymentMode === 'singleTenant') {
+      const businessTenants = await this.#db.select({ id: tenants.id }).from(tenants)
+        .where(eq(tenants.isSystem, false)).limit(2);
+      if (businessTenants.length !== 1 || businessTenants[0].id !== tenantId) return null;
+    }
+    return { deploymentMode: settings.deploymentMode, isSystemTenant };
   }
 
   async me(ctx: RequestContext) {
@@ -566,7 +584,7 @@ export class AuthService {
       let dataScope = current.isPlatformOperator ? 'all' : 'self';
       let fieldModes: Record<string, string> = {};
       let menuLayout = { overrides: [] as any[], disabledCodes: [] as string[] };
-      if (m) {
+      if (m && !ctx.platformMaintenance) {
         if (m.status !== 'active') {
           throw new BusinessException('FORBIDDEN', '租户成员已停用');
         }
@@ -581,21 +599,25 @@ export class AuthService {
         };
 
         const perms = await this.#permissionService.getMemberPermissions(m.id, effectiveTenantId);
+        result.tenantIsSuperAdmin = Boolean(perms.tenantIsSuperAdmin);
+        rolesList = perms.roles;
+        permsList = perms.permissions;
+        dataScope = perms.dataScope;
+        fieldModes = perms.fieldModes;
+      } else if (ctx.platformMaintenance && current.isPlatformOperator) {
+        const perms = this.#permissionService.getPlatformMaintenancePermissions(Boolean(ctx.sudoActive));
+        result.member = null;
+        result.platformMaintenance = true;
+        result.sudoActive = Boolean(ctx.sudoActive);
+        result.sudoExpiresAt = ctx.sudoExpiresAt;
+        result.tenantIsSuperAdmin = false;
         rolesList = perms.roles;
         permsList = perms.permissions;
         dataScope = perms.dataScope;
         fieldModes = perms.fieldModes;
       } else if (current.isPlatformOperator) {
-        const defaultPerms = await this.#permissionService.getMyPermissions(
-          undefined,
-          effectiveTenantId,
-          true,
-        );
-        for (const p of defaultPerms) {
-          if (p.type === 'field') {
-            fieldModes[p.code] = 'editable';
-          }
-        }
+        const defaultPerms = await this.#permissionService.getMyPermissions(undefined, effectiveTenantId, true);
+        for (const p of defaultPerms) if (p.type === 'field') fieldModes[p.code] = 'editable';
       }
       if (t) {
         result.tenant = {
@@ -603,11 +625,12 @@ export class AuthService {
           name: t.name,
           i18n_name: t.i18n_name,
           slug: t.slug,
+          isSystem: t.isSystem,
           logo: t.logo,
           brandTitle: (t.settings as any)?.brandTitle ?? null,
         };
       }
-      if (this.#menuLayout) {
+      if (this.#menuLayout && (!ctx.platformMaintenance || ctx.sudoActive)) {
         menuLayout = await this.#menuLayout.getLayoutForTenant(effectiveTenantId);
       }
       result.dataScope = dataScope;
@@ -732,7 +755,7 @@ export class AuthService {
         if (
           !activeSession ||
           !activeSession.currentTenantId ||
-          !activeSession.currentMemberId ||
+          (!activeSession.currentMemberId && !acc.is_platform_operator) ||
           activeSession.revokedAt ||
           new Date(activeSession.expiresAt).getTime() <= Date.now()
         ) {

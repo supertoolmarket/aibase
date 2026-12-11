@@ -24,6 +24,7 @@ function createChain(result) {
     orderBy: () => chain,
     returning: () => chain,
     onConflictDoNothing: () => chain,
+    for: () => chain,
     then: p.then.bind(p),
     catch: p.catch.bind(p),
     finally: p.finally.bind(p),
@@ -168,7 +169,7 @@ console.log('--- Testing SetupService Edge Branches ---');
         tenantName: 'Tenant A',
         admin: { identifier: '138', password: 'Password123' },
       },
-    }), /业务租户管理员手机号格式不正确/);
+    }), /业务租户管理员[：:]?手机号格式不正确/);
 
     await assert.rejects(() => setup.run({
       mode: 'multiTenant',
@@ -177,7 +178,7 @@ console.log('--- Testing SetupService Edge Branches ---');
         tenantName: 'Tenant A',
         admin: { identifier: 'bad@email', password: 'Password123' },
       },
-    }), /业务租户管理员邮箱格式不正确/);
+    }), /业务租户管理员[：:]?邮箱格式不正确/);
 
     // Duplicate admin identifier
     const dbDup = createMockDb({
@@ -219,7 +220,7 @@ console.log('--- Testing SetupService Edge Branches ---');
         async connect() { throw new Error('CONN_FAILED'); }
         async end() {}
       };
-      await assert.rejects(() => setup.testDbConnection({ host: '127.0.0.1', username: 'postgres', password: 'pw', database: 'aibase' }), /无法连接到数据库/);
+      await assert.rejects(() => setup.testDbConnection({ host: '127.0.0.1', username: 'postgres', password: 'pw', database: 'aibase' }), /数据库连接未通过|无法连接到数据库/);
     } finally {
       pg.Client = origPgClient;
     }
@@ -432,9 +433,10 @@ console.log('--- Testing PlatformSettingsController & SettingsService Edge Branc
     setDeploymentModeCache('multiTenant');
   }
 
-  // deploymentMode is multiTenant (already upgraded)
+  // deploymentMode is multiTenant (already upgraded): persisted mode is authoritative
+  const multiCtrl = new PlatformSettingsController(createMockDb({select:()=>[{id:'sys',slug:'platform',settings:{deploymentMode:'multiTenant'}}]}));
   await assert.rejects(
-    () => ctrl.upgradeToMultiTenant({ isPlatformOperator: true }, { operatorIdentifier: '13800000000', operatorPassword: 'Password123' }),
+    () => multiCtrl.upgradeToMultiTenant({ isPlatformOperator: true }, { operatorIdentifier: '13800000000', operatorPassword: 'Password123' }),
     /当前已是多租户部署模式，无需升级/,
   );
 
@@ -506,7 +508,8 @@ console.log('--- Testing PlatformSettingsController & SettingsService Edge Branc
       upgradeCall++;
       if (upgradeCall === 1) return [{ slug: 'system', isSystem: true, settings: { deploymentMode: 'singleTenant' } }];
       if (upgradeCall === 2) return [{ id: 'sys1', slug: 'system', isSystem: true }];
-      if (upgradeCall === 3) return [{ id: 'ident_dup' }]; // dup identity!
+      if (upgradeCall === 3) return [{ id: 'sys1', settings:{deploymentMode:'singleTenant'} }]; // locked tenant
+      if (upgradeCall === 4) return [{ id: 'ident_dup' }]; // dup identity!
       return [];
     },
   });
@@ -524,8 +527,9 @@ console.log('--- Testing PlatformSettingsController & SettingsService Edge Branc
       upgradeCall2++;
       if (upgradeCall2 === 1) return [{ slug: 'system', isSystem: true, settings: { deploymentMode: 'singleTenant' } }];
       if (upgradeCall2 === 2) return [{ id: 'sys1', slug: 'system', isSystem: true }];
-      if (upgradeCall2 === 3) return []; // no dup
-      if (upgradeCall2 === 4) return [{ id: 'role_op_existing' }]; // opRole exists!
+      if (upgradeCall2 === 3) return [{id:'sys1',settings:{deploymentMode:'singleTenant'}}]; // locked tenant
+      if (upgradeCall2 === 4) return []; // no dup
+      if (upgradeCall2 === 5) return [{ id: 'role_op_existing' }]; // opRole exists!
       return [];
     },
     insert: (t, v) => [{ id: 'new_id', ...v }],
@@ -1053,7 +1057,7 @@ console.log('--- Testing PlatformSettingsController & SettingsService Edge Branc
   const setupConnFail = new SetupService(createMockDb({ select: () => [] }), complianceSvc);
   await assert.rejects(
     () => setupConnFail.testDbConnection({ host: '127.0.0.1', port: 9999, database: 'non_existent' }),
-    /无法连接到数据库/,
+    /数据库连接未通过|无法连接到数据库/,
   );
 
   // ==========================================
@@ -1167,7 +1171,7 @@ console.log('--- Testing PlatformSettingsController & SettingsService Edge Branc
     const dbUpgradeNoOpRole = createMockDb({
       select: () => {
         opRoleStep++;
-        if (opRoleStep <= 2) {
+        if (opRoleStep <= 3) {
           return [{ id: 'sys_single', isSystem: true, slug: 'platform', settings: { deploymentMode: 'singleTenant' } }];
         }
         return [];
@@ -1415,13 +1419,17 @@ console.log('--- Testing PlatformSettingsController & SettingsService Edge Branc
   // 14. SetupService resolveConnectionString edge cases (L481, L484)
   const connCustom = setupSvcStatusErr['resolveConnectionString']({ connectionString: 'postgres://custom_conn' });
   assert.equal(connCustom, 'postgres://custom_conn');
-  const origEnvUrl = process.env.DATABASE_URL;
+  const savedEnv=Object.fromEntries(['DATABASE_URL','DB_NAME','DB_ADMIN_USER','DB_OWNER_USER','DB_USER'].map(k=>[k,process.env[k]]));
   try {
     process.env.DATABASE_URL = 'postgres://user:pw@host:5432/db';
-    const connNoHost = setupSvcStatusErr['resolveConnectionString']({ host: undefined });
-    assert.equal(connNoHost, 'postgres://user:pw@host:5432/db');
+    process.env.DB_NAME='fixture_isolated';
+    process.env.DB_ADMIN_USER='fixture_admin';
+    const structured=setupSvcStatusErr['resolveConnectionString']({host:undefined});
+    assert.equal(new URL(structured).pathname,'/fixture_isolated');
+    delete process.env.DB_NAME;
+    assert.equal(setupSvcStatusErr['resolveConnectionString']({host:undefined}),'postgres://user:pw@host:5432/db');
   } finally {
-    process.env.DATABASE_URL = origEnvUrl;
+    for(const [k,v] of Object.entries(savedEnv)) {if(v===undefined)delete process.env[k];else process.env[k]=v;}
   }
 
   // 15. SudoService onModuleInit (L62)
@@ -1521,9 +1529,14 @@ console.log('--- Testing PlatformSettingsController & SettingsService Edge Branc
       (err) => err.code === 'DB_UNAVAILABLE' && err.httpStatus === 503,
     );
 
-    const statusRes2 = await new SetupService(null, new ComplianceService(dbSetupThrowIsComp)).getDbStatus();
-    assert.equal(statusRes2.ok, true);
-    assert.equal(statusRes2.connected, false);
+    const originalClient=pg.Client;
+    try {
+      pg.Client=class {async connect(){throw new Error('fixture connection failure')} async end(){}};
+      const statusRes2 = await new SetupService(null, new ComplianceService(dbSetupThrowIsComp)).getDbStatus();
+      assert.equal(statusRes2.ok, true);
+      assert.equal(statusRes2.connected, false);
+    } finally {pg.Client=originalClient;}
+
 
     // SetupService initPlatformAdmin with all false loginMethods (L326)
     let capturedLoginMethods = null;
@@ -1857,10 +1870,10 @@ console.log('--- Testing PlatformSettingsController & SettingsService Edge Branc
     });
 
     // SetupService: getDbStatus when res.rows is empty (L100)
-    const dbStatusEmptyRows = {
+    const dbStatusEmptyRows = createMockDb({
       select: () => [{ id: 'sys', slug: 'system', isSystem: true, settings: { setupCompleted: false } }],
       execute: async () => ({ rows: [] }),
-    };
+    });
     const setupSvcStatusEmpty = new SetupService(dbStatusEmptyRows, complianceSvc);
     const statusEmptyRes = await setupSvcStatusEmpty.getDbStatus();
     assert.equal(statusEmptyRes.connected, false);
@@ -1890,7 +1903,7 @@ console.log('--- Testing PlatformSettingsController & SettingsService Edge Branc
         }
         async end() {}
       };
-      const setupSvcInitExist = new SetupService(createMockDb({ select: () => [] }), complianceSvc);
+      const setupSvcInitExist = new SetupService(null, complianceSvc);
       const initResExist = await setupSvcInitExist.initDbTables({ connectionString: 'postgresql://usr:pwd@127.0.0.1:5432/db', confirmOverwrite: false });
       assert.equal(initResExist.tableCount, 0);
 
@@ -1902,7 +1915,7 @@ console.log('--- Testing PlatformSettingsController & SettingsService Edge Branc
         }
         async end() {}
       };
-      const setupSvcInitNoTables = new SetupService(createMockDb({ select: () => [] }), complianceSvc);
+      const setupSvcInitNoTables = new SetupService(null, complianceSvc);
       setupSvcInitNoTables.loadCoreSchemaSql = () => 'SELECT 1;';
       const initResNoTables = await setupSvcInitNoTables.initDbTables({ connectionString: 'postgresql://usr:pwd@127.0.0.1:5432/db', confirmOverwrite: true });
       assert.equal(initResNoTables.ok, true);
@@ -1981,6 +1994,8 @@ console.log('--- Testing PlatformSettingsController & SettingsService Edge Branc
         host: 'dbhost',
         port: 5432,
         database: 'mydb',
+        username: 'usr',
+        password: 'pwd',
       });
       assert.equal(connMatched, 'postgresql://usr:pwd@dbhost:5432/mydb');
 

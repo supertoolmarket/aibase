@@ -119,6 +119,7 @@ export function mergeRoutes(
       exact: extRoute.exact,
       requiresPermission: finalPermissions,
       platformOnly: extRoute.platformOnly,
+      instanceOperatorOnly: extRoute.instanceOperatorOnly,
       disabled: isDisabled || extRoute.disabled,
       disabledReason: disabledReason || extRoute.disabledReason,
       component: extRoute.component,

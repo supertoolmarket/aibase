@@ -43,3 +43,5 @@ export {
   type PluginPermissionDeclaration,
   type PluginPermissionModuleDeclaration,
 } from './plugin/metadata.js';
+export * from './security/instance-operator.js';
+export * from './security/login-identifier.js';

@@ -5,6 +5,7 @@ export interface SecurityContextStore {
   readonly accountId: string;
   readonly tenantId?: string | null;
   readonly membershipId?: string | null;
+  readonly platformMaintenance?: boolean;
   readonly sessionId?: string | null;
   readonly isPlatformOperator?: boolean;
   readonly tokenType?: 'account' | 'access' | null;

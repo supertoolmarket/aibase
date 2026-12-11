@@ -1662,11 +1662,11 @@ console.log('--- Testing AuthService Deep Branches ---');
     assert.ok(initUpdateCalled);
     assert.ok(initWildcardInserted);
 
-    // enterTenant auto create membership for operator
+    // enterTenant creates a memberless platform-maintenance session, never a business member
     let enterMemCreated = false;
     const mockPoolEnterOp = {
       connect: async () => ({
-        query: async (sql) => {
+        query: async (sql, params) => {
           const sqlText = typeof sql === 'string' ? sql : (sql?.text || '');
           if (sqlText.includes('admin_accounts')) {
             return toPgResult(sql, [{ id: 'acc_op_enter', display_name: 'Platform Op', is_platform_operator: true, status: 'active' }]);
@@ -1676,8 +1676,9 @@ console.log('--- Testing AuthService Deep Branches ---');
             return toPgResult(sql, [{ id: 'm_created', account_id: 'acc_op_enter', tenant_id: 't1', status: 'active', name: 'Platform Op' }]);
           }
           if (sqlText.includes('admin_tenants')) {
-            return toPgResult(sql, [{ id: 't1', status: 'active', name: 'T1', slug: 't1' }]);
+            return toPgResult(sql, sqlText.includes('is_system') && params?.includes('platform') ? [{ id: 'tp', status: 'active', name: 'Platform', slug: 'platform', is_system: true }] : [{ id: 't1', status: 'active', name: 'T1', slug: 't1' }]);
           }
+          if (sqlText.includes('admin_memberships') && params?.includes('tp')) return toPgResult(sql, [{id:'mp'}]);
           return toPgResult(sql, []);
         },
         release: () => {},
@@ -1689,12 +1690,14 @@ console.log('--- Testing AuthService Deep Branches ---');
         { id: 't1', status: 'active', name: 'T1', slug: 't1' },
       ],
     });
-    const authSvcEnterOp = new AuthService(mockDbEnterOp, mockPoolEnterOp, mockSessions, {}, {}, new TokenService());
+    const authSvcEnterOp = new AuthService(mockDbEnterOp, mockPoolEnterOp, mockSessions, {}, {}, new TokenService(),undefined,undefined,undefined,{getActiveSession:async()=>({id:'sudo1',expiresAt:new Date(Date.now()+60000).toISOString()})});
     await runWithSecurityContext({ accountId: 'acc_op_enter', isPlatformOperator: true }, async () => {
       const enterRes = await authSvcEnterOp.enterTenant('acc_op_enter', 't1', {});
       assert.ok(enterRes.accessToken);
+      assert.equal(enterRes.member,null);
+      assert.equal(enterRes.platformMaintenance,true);
     });
-    assert.ok(enterMemCreated);
+    assert.equal(enterMemCreated,false);
   }
 
   {
@@ -3082,6 +3085,7 @@ console.log('--- Testing AuthService Deep Branches ---');
             return toPgResult(sql, [{
               id: 't_active',
               code: 't_act',
+              slug:'platform', is_system:true,
               name: 'Tenant Active',
               status: 'active',
               settings: {},
@@ -3100,7 +3104,7 @@ console.log('--- Testing AuthService Deep Branches ---');
             }]);
           }
           if (s.includes('admin_memberships')) {
-            return toPgResult(sql, []);
+            return toPgResult(sql, [{ id:'m_active', account_id:'op_active', tenant_id:'t_active', status:'active', name:'Explicit member' }]);
           }
           return toPgResult(sql, []);
         },

@@ -28,7 +28,7 @@ export class AuditSinkAdapter implements AuditSinkSPI {
       const tenantId = entry.ctx?.tenantId || '__PLATFORM__';
       const eventId = `evt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
       const isBreakGlass = Boolean(entry.isBreakGlass ?? entry.ctx?.isBreakGlass);
-      await this.auditService.record({
+      const result = await this.auditService.record({
         tenantId,
         eventId,
         actorAccountId: entry.ctx?.actorAccount || entry.ctx?.actorId || null,
@@ -45,8 +45,12 @@ export class AuditSinkAdapter implements AuditSinkSPI {
         errorMessage: entry.errorMessage || null,
         isBreakGlass,
       });
+      if ((isBreakGlass || entry.action.startsWith('SUDO_') || entry.action === 'CROSS_TENANT_ACCESS_BLOCKED') && result == null) {
+        throw new Error('Sudo 审计未持久化');
+      }
     } catch (err: any) {
       this.logger.warn(`[AuditSinkAdapter] 写入操作审计日志失败: ${err?.message}`);
+      if (entry.isBreakGlass || entry.ctx?.isBreakGlass || entry.action.startsWith('SUDO_') || entry.action === 'CROSS_TENANT_ACCESS_BLOCKED') throw err;
     }
   }
 

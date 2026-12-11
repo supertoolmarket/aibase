@@ -1,3 +1,4 @@
+import { canOperateInstance } from '@supertoolmarket/admin-common';
 import React, { Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RouteGuard } from './RouteGuard.js';
@@ -29,6 +30,7 @@ export interface StaticRouteConfig {
   exact?: boolean;
   requiresPermission?: string[];
   platformOnly?: boolean;
+  instanceOperatorOnly?: boolean;
   disabled?: boolean;
   disabledReason?: string;
   component: DashboardComponent<any>;
@@ -113,6 +115,8 @@ export function RouterOutlet({
   const isPlatformOperator = useAuthStore((s) => s.isPlatformOperator);
   const deploymentMode = useAuthStore((s) => s.deploymentMode);
   const currentTenant = useAuthStore((s) => s.currentTenant);
+  const tenantIsSuperAdmin = useAuthStore((s) => s.tenantIsSuperAdmin);
+  const passwordResetRequired = useAuthStore((s) => s.passwordResetRequired);
   const isSystemTenant = Boolean(
     currentTenant && (currentTenant.slug === 'platform' || (currentTenant as any).isSystem === true),
   );
@@ -146,6 +150,8 @@ export function RouterOutlet({
       requiresPermission={matchedRoute.requiresPermission}
       permissions={permissions}
       platformOnly={matchedRoute.platformOnly}
+      instanceOperatorOnly={matchedRoute.instanceOperatorOnly}
+      isInstanceOperator={canOperateInstance({ deploymentMode, isSystemTenant, isPlatformOperator, hasTenantContext: Boolean(currentTenant), isTenantSuperAdmin: tenantIsSuperAdmin, passwordResetRequired })}
       isPlatformOperator={isPlatformOperator && deploymentMode !== 'singleTenant' && isSystemTenant}
       disabled={matchedRoute.disabled || isLayoutDisabled}
       disabledReason={

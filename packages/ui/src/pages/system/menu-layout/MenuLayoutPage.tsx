@@ -1,3 +1,4 @@
+import { canOperateInstance } from '@supertoolmarket/admin-common';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -43,6 +44,7 @@ function buildEditableItems(
   isPlatformOperator: boolean,
   deploymentMode: string,
   isSystemTenant: boolean,
+  isInstanceOperator: boolean,
 ): EditableMenuItem[] {
   const canSeePlatform = isPlatformOperator && deploymentMode !== 'singleTenant' && isSystemTenant;
   const overrideMap = new Map(overrides.map((o) => [o.menuCode, o]));
@@ -51,6 +53,7 @@ function buildEditableItems(
   function walk(nodes: NavMenuItem[], defaultParent: string | null) {
     nodes.forEach((n, idx) => {
       if (n.platformOnly && !canSeePlatform) return;
+      if (n.instanceOperatorOnly && !isInstanceOperator) return;
       const ov = overrideMap.get(n.code);
       const isContainer = Boolean((n.children && n.children.length > 0) || !n.path);
       const isProtected = PROTECTED_MENU_CODES.has(n.code);
@@ -87,6 +90,9 @@ export const MenuLayoutPage: React.FC = () => {
   const isSystemTenant = Boolean(
     currentTenant && (currentTenant.slug === 'platform' || (currentTenant as any).isSystem === true),
   );
+  const tenantIsSuperAdmin = useAuthStore((s) => s.tenantIsSuperAdmin);
+  const passwordResetRequired = useAuthStore((s) => s.passwordResetRequired);
+  const isInstanceOperator = canOperateInstance({ deploymentMode, isSystemTenant, isPlatformOperator, hasTenantContext: Boolean(currentTenant), isTenantSuperAdmin: tenantIsSuperAdmin, passwordResetRequired });
   const refreshMenuLayout = useAuthStore((s) => s.refreshMenuLayout);
 
   const [items, setItems] = useState<EditableMenuItem[]>([]);
@@ -105,14 +111,14 @@ export const MenuLayoutPage: React.FC = () => {
     try {
       const res = await apiGet<TenantMenuLayoutSnapshot>('/menu-layout');
       const overrides = res?.overrides ?? [];
-      setItems(buildEditableItems(mergedTree, overrides, isPlatformOperator, deploymentMode, isSystemTenant));
+      setItems(buildEditableItems(mergedTree, overrides, isPlatformOperator, deploymentMode, isSystemTenant, isInstanceOperator));
     } catch (err: any) {
       setError(err?.message);
-      setItems(buildEditableItems(mergedTree, [], isPlatformOperator, deploymentMode, isSystemTenant));
+      setItems(buildEditableItems(mergedTree, [], isPlatformOperator, deploymentMode, isSystemTenant, isInstanceOperator));
     } finally {
       setLoading(false);
     }
-  }, [mergedTree, isPlatformOperator, deploymentMode, isSystemTenant]);
+  }, [mergedTree, isPlatformOperator, deploymentMode, isSystemTenant, isInstanceOperator]);
 
   useEffect(() => {
     void loadLayout();

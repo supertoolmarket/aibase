@@ -11,23 +11,29 @@ import {
 const TaskGovernancePage = lazy(() => import('./task-governance/TaskGovernancePage.js'));
 
 const ApprovalTodoPage = createBpmnWcPage('stm-bpmn-approval-todo', {
+  memberOnlyTitleKey: 'ui:menu.approval-todo',
   refreshOnTopic: 'bpm:todo:update',
   orgPickerMode: 'runtime',
   handleNavigationEvents: true,
 });
 const ApprovalLaunchPage = createBpmnWcPage('stm-bpmn-approval-launch', {
+  memberOnlyTitleKey: 'ui:menu.approval-launch',
   orgPickerMode: 'runtime',
 });
 const ApprovalMyPage = createBpmnWcPage('stm-bpmn-approval-my', {
+  memberOnlyTitleKey: 'ui:menu.approval-my',
   handleNavigationEvents: true,
 });
 const ApprovalDonePage = createBpmnWcPage('stm-bpmn-approval-done', {
+  memberOnlyTitleKey: 'ui:menu.approval-done',
   handleNavigationEvents: true,
 });
 const ApprovalCcPage = createBpmnWcPage('stm-bpmn-approval-cc', {
+  memberOnlyTitleKey: 'ui:menu.approval-cc',
   handleNavigationEvents: true,
 });
 const ApprovalTaskHandlePage = createBpmnWcPage('stm-bpmn-approval-task', {
+  memberOnlyTitleKey: 'ui:menu.approval-todo',
   orgPickerMode: 'runtime',
   cardContainer: true,
   searchParamAliases: {

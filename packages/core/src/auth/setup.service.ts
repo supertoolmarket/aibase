@@ -1,3 +1,4 @@
+import { validateLoginIdentifier } from '@supertoolmarket/admin-common';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { and, eq, sql } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
@@ -118,7 +119,7 @@ export class SetupService {
     }
 
     const connStr = this.resolveConnectionString();
-    let parsedInfo: { host?: string; port?: string; database?: string; username?: string; hasSavedCredentials?: boolean } = {};
+    let parsedInfo: { host?: string; port?: string; database?: string; username?: string; hasSavedCredentials?: boolean; appUser?: string; schedulerUser?: string } = {};
     try {
       if (connStr) {
         const u = new URL(connStr);
@@ -128,6 +129,8 @@ export class SetupService {
           database: u.pathname.replace(/^\//, ''),
           username: u.username,
           hasSavedCredentials: Boolean(u.password),
+          appUser: process.env.DB_APP_USER,
+          schedulerUser: process.env.DB_SCHEDULER_USER,
         };
       }
     } catch {
@@ -187,6 +190,7 @@ export class SetupService {
       ok: true,
       connected,
       tablesCreated,
+      runtimeReady: Boolean(this.db),
       tableCount,
       setupCompleted: false,
       info: parsedInfo,
@@ -291,6 +295,21 @@ export class SetupService {
     const connStr = this.resolveConnectionString(dto);
     if (!connStr) {
       throw new BusinessException('BAD_REQUEST', '未提供数据库连接参数', 400);
+    }
+
+    // The setup-only fallback may activate a new target in place. Once the
+    // complete Nest API has opened DB pools, switching their target requires
+    // a fresh startup; never persist a different target while using old pools.
+    if (this.db) {
+      const active = this.resolveConnectionString();
+      if (active) {
+        const a = new URL(active);
+        const b = new URL(connStr);
+        if (a.hostname !== b.hostname || (a.port || '5432') !== (b.port || '5432') ||
+            a.pathname !== b.pathname || a.username !== b.username) {
+          throw new BusinessException('BAD_REQUEST', '当前服务已连接另一个数据库，请修改启动配置后重试，禁止跨库初始化。', 400);
+        }
+      }
     }
 
     const shouldCreateDb = dto?.createDatabaseIfMissing !== false;
@@ -701,44 +720,9 @@ export class SetupService {
     allowed: LoginMethods,
     roleLabel: string,
   ): { type: 'phone' | 'email' | 'username'; value: string } {
-    const allowedNames = [
-      allowed.phone ? '手机号' : null,
-      allowed.email ? '邮箱' : null,
-      allowed.username ? '用户名' : null,
-    ].filter(Boolean);
-
-    if (raw.includes('@')) {
-      if (!allowed.email) {
-        throw new BusinessException('BAD_REQUEST', `${roleLabel}不可使用邮箱（当前仅启用：${allowedNames.join('、')}）`, 400);
-      }
-      const val = raw.toLowerCase();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) {
-        throw new BusinessException('BAD_REQUEST', `${roleLabel}邮箱格式不正确`, 400);
-      }
-      return { type: 'email', value: val };
-    }
-
-    if (/^\d+$/.test(raw)) {
-      if (!allowed.phone) {
-        throw new BusinessException('BAD_REQUEST', `${roleLabel}不可使用手机号（当前仅启用：${allowedNames.join('、')}）`, 400);
-      }
-      if (!/^\d{5,20}$/.test(raw)) {
-        throw new BusinessException('BAD_REQUEST', `${roleLabel}手机号格式不正确`, 400);
-      }
-      return { type: 'phone', value: raw };
-    }
-
-    if (!allowed.username) {
-      throw new BusinessException('BAD_REQUEST', `${roleLabel}不可使用用户名（当前仅启用：${allowedNames.join('、')}）`, 400);
-    }
-    if (!/^[a-zA-Z][a-zA-Z0-9_.-]{1,31}$/.test(raw)) {
-      throw new BusinessException(
-        'BAD_REQUEST',
-        `${roleLabel}用户名需以字母开头，长度 2~32 位（支持字母、数字、._-）`,
-        400,
-      );
-    }
-    return { type: 'username', value: raw.toLowerCase() };
+    const parsed = validateLoginIdentifier(raw, allowed);
+    if (!parsed.ok) throw new BusinessException('BAD_REQUEST', roleLabel + '：' + parsed.message, 400);
+    return { type: parsed.type, value: parsed.value };
   }
 
   private resolveConnectionString(dto?: DbConfigDto): string | null {
@@ -746,19 +730,18 @@ export class SetupService {
     if (dto?.host) {
       return this.buildConnectionString(dto);
     }
-    if (process.env.DATABASE_URL) {
-      return process.env.DATABASE_URL;
-    }
-    if (process.env.DB_HOST || process.env.DB_ADMIN_USER || process.env.DB_USER) {
+    // The running server resolves its target from structured DB_* settings.
+    // Do not let a URL inherited from another instance override DB_NAME.
+    if (process.env.DB_NAME && (process.env.DB_ADMIN_USER || process.env.DB_OWNER_USER || process.env.DB_USER)) {
       return this.buildConnectionString({
         host: process.env.DB_HOST || '127.0.0.1',
         port: process.env.DB_PORT || '5432',
         database: process.env.DB_NAME || '',
-        username: process.env.DB_ADMIN_USER || process.env.DB_USER || '',
-        password: process.env.DB_ADMIN_PASSWORD || process.env.DB_PASSWORD || '',
+        username: process.env.DB_ADMIN_USER || process.env.DB_OWNER_USER || process.env.DB_USER || '',
+        password: process.env.DB_ADMIN_PASSWORD || process.env.DB_OWNER_PASSWORD || process.env.DB_PASSWORD || '',
       });
     }
-    return null;
+    return process.env.DATABASE_URL || null;
   }
 
   private buildConnectionString(dto?: DbConfigDto): string | null {
@@ -766,10 +749,12 @@ export class SetupService {
     const user = (dto.username || process.env.DB_USER || process.env.DB_ADMIN_USER || '').trim();
     const db = (dto.database || process.env.DB_NAME || '').trim();
     if (!user || !db) return null;
-    const envUser = (process.env.DB_USER || process.env.DB_ADMIN_USER || process.env.DB_OWNER_USER || '').trim();
+    const envUser = (process.env.DB_ADMIN_USER || process.env.DB_OWNER_USER || process.env.DB_USER || '').trim();
+    const sameServer = dto.host.trim() === (process.env.DB_HOST || '127.0.0.1') &&
+      String(dto.port || '5432').trim() === String(process.env.DB_PORT || '5432');
     const fallbackPwd =
-      user && user === envUser
-        ? (process.env.DB_PASSWORD || process.env.DB_ADMIN_PASSWORD || process.env.DB_OWNER_PASSWORD || '')
+      sameServer && user && user === envUser
+        ? (process.env.DB_ADMIN_PASSWORD || process.env.DB_OWNER_PASSWORD || process.env.DB_PASSWORD || '')
         : '';
     const rawPwd = dto.password !== undefined && dto.password !== '' ? dto.password : fallbackPwd;
     const pwd = rawPwd ? `:${encodeURIComponent(rawPwd)}` : '';

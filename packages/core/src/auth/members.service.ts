@@ -1,7 +1,7 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { eq, and, sql, desc, inArray, gt } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { BusinessException } from '@supertoolmarket/admin-common';
+import { BusinessException, validateLoginIdentifier } from '@supertoolmarket/admin-common';
 import pg from 'pg';
 import { KERNEL_DRIZZLE, KERNEL_PG_POOL } from '../database/kernel-tokens.js';
 import * as schema from '../database/schema.js';
@@ -57,6 +57,7 @@ export class MembersService {
       throw new BusinessException('FORBIDDEN', '操作人主体身份校验不一致', 403);
     }
 
+    if (current.platformMaintenance && !current.isBreakGlass) throw new BusinessException('FORBIDDEN','缺少有效跨租户授权',403);
     if (current.isPlatformOperator) {
       return {
         isSuperAdmin: true,
@@ -411,14 +412,14 @@ export class MembersService {
       }
     }
 
-    let resolvedUsername = dto.username?.trim() || '';
+    let resolvedUsername = dto.username || '';
     let resolvedEmail = dto.email?.trim() || '';
     let resolvedPhone = dto.phone?.trim() || '';
     const legacyId = dto.identifier?.trim() || '';
     if (legacyId) {
       if (legacyId.includes('@')) {
         if (!resolvedEmail) resolvedEmail = legacyId;
-      } else if (/^\+?\d{7,15}$/.test(legacyId)) {
+      } else if (/^\d+$/.test(legacyId)) {
         if (!resolvedPhone) resolvedPhone = legacyId;
       } else if (!resolvedUsername) {
         resolvedUsername = legacyId;
@@ -426,14 +427,14 @@ export class MembersService {
     }
 
     const identEntries: Array<{ type: 'username' | 'email' | 'phone'; value: string }> = [];
-    if (resolvedPhone) identEntries.push({ type: 'phone', value: resolvedPhone });
-    if (resolvedEmail) {
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(resolvedEmail)) {
-        throw new BusinessException('BAD_REQUEST', '邮箱格式不正确', 400);
-      }
-      identEntries.push({ type: 'email', value: resolvedEmail });
+    const all = {phone:true,email:true,username:true};
+    for (const [type, raw] of [['phone',resolvedPhone],['email',resolvedEmail],['username',resolvedUsername]] as const) {
+      if (!raw) continue;
+      const parsed = validateLoginIdentifier(raw, all, type);
+      if (!parsed.ok) throw new BusinessException('BAD_REQUEST', parsed.message, 400);
+      identEntries.push({type:parsed.type,value:parsed.value});
+      if (type === 'username') resolvedUsername = parsed.value;
     }
-    if (resolvedUsername) identEntries.push({ type: 'username', value: resolvedUsername });
 
     if (identEntries.length === 0) {
       throw new BusinessException('BAD_REQUEST', '用户名、邮箱、手机号至少填写一项', 400);

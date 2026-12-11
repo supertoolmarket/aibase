@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ModuleGraphModule } from '@supertoolmarket/nest-module-graph';
-import { JwtAuthGuard } from '@supertoolmarket/admin-core';
+import { JwtAuthGuard, InstanceOperatorGuard } from '@supertoolmarket/admin-core';
 import { TaskCenterController } from './task-center.controller.js';
 import { ModuleGraphPermissionGuard } from './module-graph-permission.guard.js';
 
@@ -33,7 +33,7 @@ const CORE_MODULE_NAMES = new Set([
     ModuleGraphModule.forRoot({
       enableUi: false,
       path: 'system-tools/module-graph',
-      guards: [JwtAuthGuard, ModuleGraphPermissionGuard],
+      guards: [JwtAuthGuard, InstanceOperatorGuard, ModuleGraphPermissionGuard],
       permissions: ['menu:module-graph'],
       scopeClassifier: (ctx) => {
         for (const p of ctx.filePaths) {

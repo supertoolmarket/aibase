@@ -46,6 +46,20 @@ export function loadAppEnv(appRoot, shellEnv = process.env) {
       }
     }
   }
+  // Structured settings are authoritative for the server and installation wizard.
+  // A base .env URL may name another DB when a dedicated instance overrides DB_NAME.
+  const name = shellEnv.DB_NAME || process.env.DB_NAME;
+  const host = shellEnv.DB_HOST || process.env.DB_HOST || '127.0.0.1';
+  const port = String(shellEnv.DB_PORT || process.env.DB_PORT || '5432');
+  const admin = shellEnv.DB_ADMIN_USER || process.env.DB_ADMIN_USER || process.env.DB_OWNER_USER || process.env.DB_USER;
+  if (name && admin && process.env.DATABASE_URL) {
+    const u = new URL(process.env.DATABASE_URL);
+    if (decodeURIComponent(u.pathname.slice(1)) !== name || u.hostname !== host ||
+        (u.port || '5432') !== port || decodeURIComponent(u.username) !== admin) {
+      // Drop stale URL rather than forwarding its credentials to another server.
+      delete process.env.DATABASE_URL;
+    }
+  }
 }
 
 export function resolveDevEnvConfig(env = process.env) {

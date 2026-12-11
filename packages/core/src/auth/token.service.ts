@@ -19,7 +19,7 @@ export interface AccessTokenPayload {
   sub: string;
   typ: 'access';
   tnt: string;
-  un: string;
+  un: string | null;
   sid: string;
   isPlatformOperator?: boolean;
 }
@@ -58,7 +58,7 @@ export class TokenService {
   signAccessToken(
     accountId: string,
     tenantId: string,
-    membershipId: string,
+    membershipId: string | null,
     sid: string,
     isPlatformOperator = false,
     ttlMin?: number,

@@ -549,7 +549,7 @@ try {
   assert.ok(systemToolsDashboardExtension.navItems.some((n) => n.path === '/system/module-graph'));
   const taskCenterRoute = systemToolsDashboardExtension.routes.find((r) => r.path === '/platform/task-center');
   assert.ok(taskCenterRoute, '应包含 /platform/task-center 路由');
-  assert.equal(taskCenterRoute.platformOnly, true, '任务中心直达路由必须声明 platformOnly: true 门禁');
+  assert.equal(taskCenterRoute.instanceOperatorOnly, true, '任务中心直达路由必须声明实例运维门禁');
   assert.ok(systemToolsDashboardExtension.routes.some((r) => r.path === '/system/module-graph'));
   passedCount++;
   console.log('✓ TC-12 通过: 后端与前端全栈扩展契约校验无缺漏 (含 platformOnly 门禁)');

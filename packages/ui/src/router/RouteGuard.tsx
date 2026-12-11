@@ -5,6 +5,8 @@ export interface RouteGuardProps {
   requiresPermission?: string[];
   permissions?: string[];
   platformOnly?: boolean;
+  instanceOperatorOnly?: boolean;
+  isInstanceOperator?: boolean;
   isPlatformOperator?: boolean;
   disabled?: boolean;
   disabledReason?: string;
@@ -16,6 +18,8 @@ export function RouteGuard({
   requiresPermission,
   permissions = [],
   platformOnly,
+  instanceOperatorOnly,
+  isInstanceOperator,
   isPlatformOperator = false,
   disabled,
   disabledReason,
@@ -30,6 +34,10 @@ export function RouteGuard({
         requiredPermissions={requiresPermission}
       />
     );
+  }
+
+  if (instanceOperatorOnly && !isInstanceOperator) {
+    return <ForbiddenView onBackToWorkbench={onBackToWorkbench} requiredPermissions={['instance:operator']} />;
   }
 
   if (platformOnly && !isPlatformOperator) {

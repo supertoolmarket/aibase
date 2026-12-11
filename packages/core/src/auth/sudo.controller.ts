@@ -29,6 +29,16 @@ class DecideSudoRequestDto {
 export class SudoController {
   constructor(private readonly sudo: SudoService) {}
 
+  @Get('targets/:tenantId/status')
+  async targetStatus(@CurrentUser() user: RequestContext,@Param('tenantId') tenantId: string) {
+    return this.sudo.status(await this.sudo.targetContext(user,tenantId));
+  }
+
+  @Post('targets/:tenantId/activate')
+  async activateTarget(@CurrentUser() user: RequestContext,@Param('tenantId') tenantId: string,@Body() dto: ActivateSudoDto,@Req() req: Request) {
+    return this.sudo.activate(await this.sudo.targetContext(user,tenantId),dto.reason,req.ip);
+  }
+
   @Post('activate')
   activate(@CurrentUser() user: RequestContext, @Body() dto: ActivateSudoDto, @Req() req: Request) {
     return this.sudo.activate(user, dto.reason, req.ip);

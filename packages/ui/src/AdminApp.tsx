@@ -8,6 +8,7 @@ import { getAdminLogicalPath, isSafeAdminRoute } from './router/basePath.js';
 import { LoginPage } from './pages/login/LoginPage.js';
 import { RegisterPage } from './pages/register/RegisterPage.js';
 import { SetupPage } from './pages/setup/SetupPage.js';
+import { TenantSudoDialog } from './pages/security/TenantSudoDialog.js';
 import { CredentialUpgradeDialog } from './pages/login/CredentialUpgradeDialog.js';
 import { apiGet, clearAccessToken } from './http/client.js';
 import { useAuthStore, bindExtensionRegistry } from './stores/auth.store.js';
@@ -48,6 +49,43 @@ export function AdminApp({
   const account = useAuthStore((s) => s.account);
   const currentTenant = useAuthStore((s) => s.currentTenant);
   const member = useAuthStore((s) => s.member);
+  const isPlatformOperator = useAuthStore((s) => s.isPlatformOperator);
+  const sudoActive = useAuthStore(s => s.sudoActive);
+  const sudoExpiresAt = useAuthStore(s => s.sudoExpiresAt);
+  const maintenanceContext = Boolean(currentTenant && currentTenant.slug !== 'platform' && !currentTenant.isSystem && isPlatformOperator && !member);
+  useEffect(() => {
+    if (!maintenanceContext) return;
+    let running = false;
+    const lock = () => {
+      const state=useAuthStore.getState();
+      if(state.currentTenant?.id===currentTenant?.id && state.isPlatformOperator && !state.member) {
+        useAuthStore.setState({sudoActive:false,sudoExpiresAt:null,permissions:[],roles:[],fieldModes:{}});
+      }
+    };
+    const reconcile = async () => {
+      if(running) return;
+      running=true;
+      const before=useAuthStore.getState();
+      if(before.sudoExpiresAt && Date.parse(before.sudoExpiresAt)<=Date.now()) lock();
+      try { await useAuthStore.getState().refreshPermissions(); } finally {running=false;}
+      const state = useAuthStore.getState();
+      if (state.currentTenant?.id !== currentTenant?.id || state.sudoActive) return;
+      const platform = state.tenants.find(t=>t.slug==='platform');
+      if(platform && !state.isSwitchingTenant) {
+        try { await state.switchTenant(platform.tenantId); spaNavigate('/'); } catch {}
+      }
+    };
+    const expiry = sudoExpiresAt ? Date.parse(sudoExpiresAt) : 0;
+    const timeout = setTimeout(()=>void reconcile(), sudoActive && expiry ? Math.max(0,Math.min(expiry-Date.now(),2147483647)) : 0);
+    const interval = setInterval(()=>void reconcile(),15000);
+    const onChange = ()=>void reconcile();
+    window.addEventListener('admin:sudo-changed',onChange);
+    const onRequired=()=>{lock();void reconcile();};
+    window.addEventListener('admin:sudo-required',onRequired);
+    window.addEventListener('focus',onChange);
+    return ()=>{clearTimeout(timeout);clearInterval(interval);window.removeEventListener('admin:sudo-changed',onChange);window.removeEventListener('admin:sudo-required',onRequired);window.removeEventListener('focus',onChange);};
+  },[maintenanceContext,currentTenant?.id,sudoActive,sudoExpiresAt]);
+
   const roles = useAuthStore((s) => s.roles);
   const permissions = useAuthStore((s) => s.permissions);
   const tenants = useAuthStore((s) => s.tenants);
@@ -84,6 +122,7 @@ export function AdminApp({
 
   const effectiveSessionId = account ? (sessionId || account.id) : null;
   const effectiveTenantId = isSwitchingTenant || authStage !== 'authenticated' ? null : (currentTenant?.id || null);
+  const memberlessMaintenance = Boolean(effectiveTenantId && isPlatformOperator && !member);
 
   const isScopeAligned =
     activeRegistry.getScopeState().sessionId === effectiveSessionId &&
@@ -94,6 +133,15 @@ export function AdminApp({
       activeRegistry.setScope(effectiveSessionId, effectiveTenantId);
     }
   }, [effectiveSessionId, effectiveTenantId, activeRegistry, isScopeAligned]);
+
+  // Refresh mode when returning to an existing session in another tab/window.
+  // API authorization always uses the authoritative stored mode, even before UI refresh.
+  useEffect(() => {
+    if (authStage !== 'authenticated') return;
+    const refresh = () => { void useAuthStore.getState().refreshPlatformSettings(); };
+    window.addEventListener('focus', refresh);
+    return () => window.removeEventListener('focus', refresh);
+  }, [authStage]);
 
   // Actions
   const bootstrap = useAuthStore((s) => s.bootstrap);
@@ -187,7 +235,7 @@ export function AdminApp({
   }, [account, setupRetryNonce]);
 
   useEffect(() => {
-    if (effectiveTenantId && effectiveSessionId) {
+    if (effectiveTenantId && effectiveSessionId && !memberlessMaintenance) {
       realtimeClient.start();
 
       const unsubKick = realtimeClient.subscribe('session.kicked', () => {
@@ -202,7 +250,7 @@ export function AdminApp({
     } else {
       realtimeClient.stop();
     }
-  }, [effectiveTenantId, effectiveSessionId, logout]);
+  }, [effectiveTenantId, effectiveSessionId, logout, memberlessMaintenance]);
 
   const [currentPath, setCurrentPath] = useState<string>(() => {
     return getAdminLogicalPath();
@@ -461,6 +509,7 @@ export function AdminApp({
           switchingTenantId={targetTenantId}
           tenantSwitchError={tenantSwitchError}
           upgradeRequired={upgradeRequired}
+          maintenanceLocked={maintenanceContext && !sudoActive}
           onSwitchTenant={handleSwitchTenant}
           onRetrySwitchTenant={handleRetrySwitchTenant}
           onReselectTenant={() => setShowSelectTenantDialog(true)}
@@ -537,6 +586,7 @@ export function AdminApp({
       <ProviderPipeline location="app" providers={allCustomProviders}>
         <TooltipProvider delayDuration={100}>
           {content}
+          <TenantSudoDialog/>
           <Toaster richColors position="top-right" />
         </TooltipProvider>
       </ProviderPipeline>

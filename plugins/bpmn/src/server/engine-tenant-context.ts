@@ -119,7 +119,7 @@ export class EngineTenantContextInterceptor implements NestInterceptor {
       accountId: typeof u?.accountId === 'string' ? u.accountId : undefined,
       userName: typeof u?.name === 'string' ? u.name : (u?.displayName || u?.username),
       membershipId: effectiveMemberId,
-      isPlatformOperator: Boolean(u?.isPlatformOperator),
+      isPlatformOperator: !u?.platformMaintenance && Boolean(u?.isPlatformOperator),
       isSuperAdmin: Boolean(u?.isSuperAdmin),
       permissions: Array.isArray(u?.permissions) ? Object.freeze([...u.permissions]) : undefined,
     });

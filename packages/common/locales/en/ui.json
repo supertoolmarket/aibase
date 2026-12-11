@@ -1445,6 +1445,8 @@
     "errAdminPwdMismatch": "Admin passwords do not match"
   },
   "systemSettings": {
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
     "complianceTitle": "Security & compliance tier",
     "complianceDesc": "Set the SOC compliance tier (Basic / Standard / Strict) and security policies for the current tenant. Affects the current tenant only.",
     "loginMethodsTitle": "Login methods",
@@ -1452,8 +1454,8 @@
     "saveFailed": "Save failed",
     "upgradeTitle": "Upgrade to multi-tenant",
     "upgradeDesc": "After upgrade this system can create and manage multiple tenants (companies) as a SaaS platform. Existing data is kept intact as the first business tenant. Set up a platform operator account first for cross-tenant platform management.",
-    "operatorLabel": "Platform operator identifier (phone or email)",
-    "operatorPlaceholder": "e.g. 13800000000 or admin@example.com",
+    "operatorLabel": "Platform operator identifier",
+    "operatorPlaceholder": "e.g. admin2",
     "passwordLabel": "Platform operator password (min 8 chars)",
     "passwordConfirm": "Confirm password",
     "displayNameLabel": "Display name (optional)",
@@ -3570,5 +3572,9 @@
     "loadingDepts": "Loading departments...",
     "noMatch": "No matching departments",
     "noDepts": "No departments found"
+  },
+  "approvalMemberBoundary": {
+    "title": "Platform maintenance session",
+    "description": "The approval center is for company members. This platform maintenance session has no membership in the current company and cannot submit requests, handle tasks or view personal approval records."
   }
 }

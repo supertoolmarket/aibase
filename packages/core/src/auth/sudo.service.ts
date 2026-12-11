@@ -6,6 +6,7 @@ import {
   BusinessException,
   MESSAGE_CHANNEL_SPI,
   NoopMessageChannel,
+  NoopAuditSink,
   SUDO_APPROVAL_SPI,
   type AuditSinkSPI,
   type MessageChannelSPI,
@@ -19,7 +20,7 @@ import { TenantContextService } from '../database/tenant-context.service.js';
 import { generateId, ID_PREFIXES } from '../common/utils/id.js';
 import { ComplianceService } from './compliance.service.js';
 import { KernelSpiRegistry } from './kernel-spi.registry.js';
-import { readPlatformSettings, SYSTEM_TENANT_SLUG } from './platform-settings.util.js';
+import { readPlatformSettings, findSystemTenant, SYSTEM_TENANT_SLUG } from './platform-settings.util.js';
 import type { RequestContext } from './types.js';
 import { computeSudoExpiry, isElevationActive } from './sudo.logic.js';
 
@@ -92,6 +93,17 @@ export class SudoService implements OnModuleInit {
   async isElevated(accountId: string, tenantId?: string | null): Promise<boolean> {
     const active = await this.getActiveSession(accountId, tenantId);
     return active !== null;
+  }
+
+  async targetContext(user: RequestContext, tenantId: string): Promise<RequestContext> {
+    if (!user.isPlatformOperator || user.passwordResetRequired || !tenantId) throw new BusinessException('FORBIDDEN','仅有效平台运营可申请跨租户授权',403);
+    const platform = await findSystemTenant(this.db);
+    if (!platform || platform.status !== 'active') throw new BusinessException('FORBIDDEN','平台不可用',403);
+    const [target] = await this.db.select().from(tenants).where(eq(tenants.id,tenantId)).limit(1);
+    if (!target || target.status !== 'active' || target.id === platform.id || target.isSystem || target.slug === SYSTEM_TENANT_SLUG) throw new BusinessException('FORBIDDEN','目标业务租户不可用',403);
+    const [member] = await this.db.select({id:memberships.id}).from(memberships).where(and(eq(memberships.accountId,user.accountId),eq(memberships.tenantId,platform.id),eq(memberships.status,'active'))).limit(1);
+    if (!member) throw new BusinessException('FORBIDDEN','缺少有效平台成员身份',403);
+    return {...user,tenantId:target.id,membershipId:undefined,platformMaintenance:true};
   }
 
   async activate(ctx: RequestContext, reason: string, actorIp?: string): Promise<ActivateResult> {
@@ -508,7 +520,7 @@ export class SudoService implements OnModuleInit {
     const [pendingReq] = await this.db
       .select({ id: sudoRequests.id, createdAt: sudoRequests.createdAt })
       .from(sudoRequests)
-      .where(and(eq(sudoRequests.accountId, ctx.accountId), eq(sudoRequests.status, 'pending')))
+      .where(and(eq(sudoRequests.accountId, ctx.accountId), eq(sudoRequests.status, 'pending'), eq(sudoRequests.targetTenantId, ctx.tenantId ?? '')))
       .orderBy(desc(sudoRequests.createdAt))
       .limit(1);
     return {
@@ -647,8 +659,8 @@ export class SudoService implements OnModuleInit {
     breakGlassReason?: string;
     details?: Record<string, unknown>;
   }): Promise<void> {
-    if (!this.auditSink) return;
     try {
+      if (!this.auditSink || this.auditSink instanceof NoopAuditSink) throw new Error('审计插件未启用');
       await this.auditSink.logOperation({
         action: params.action,
         targetType: params.targetType,
@@ -670,7 +682,16 @@ export class SudoService implements OnModuleInit {
         },
       });
     } catch (err) {
-      this.logger.warn(`写入 Sudo 审计日志失败: ${(err as Error).message}`);
+      this.logger.warn(`写入 Sudo 审计日志失败，转内核兜底: ${(err as Error).message}`);
+      try {
+        await this.db.insert(schema.sysErrorLog).values({
+          id:generateId(ID_PREFIXES.sysErrorLog),errorType:'SUDO_AUDIT_FALLBACK',
+          tenantId:params.tenantId ?? null,message:params.action,
+          detail:{actorAccountId:params.actorAccountId,targetId:params.targetId,breakGlassId:params.breakGlassId,reason:params.breakGlassReason,details:params.details},
+        });
+      } catch (fallbackError) {
+        this.logger.error('Sudo 兜底审计失败: '+(fallbackError as Error).message);
+      }
     }
   }
 }

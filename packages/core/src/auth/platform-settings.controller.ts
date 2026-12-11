@@ -19,6 +19,7 @@ import {
   type AuditSinkSPI,
   BusinessException,
   NoopAuditSink,
+  validateLoginIdentifier,
 } from '@supertoolmarket/admin-common';
 import { KERNEL_DRIZZLE } from '../database/kernel-tokens.js';
 import * as schema from '../database/schema.js';
@@ -35,13 +36,15 @@ import {
 import { generateId, ID_PREFIXES } from '../common/utils/id.js';
 import { hashPassword } from '../common/utils/password.js';
 import { CurrentUser } from './current-user.decorator.js';
-import { getDeploymentMode, setDeploymentModeCache } from './deployment.config.js';
+import { setDeploymentModeCache } from './deployment.config.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
 import { PermissionGuard } from './permission.guard.js';
 import { PlatformOperatorGuard } from './platform-operator.guard.js';
+import { InstanceOperatorGuard } from './instance-operator.guard.js';
 import { SessionService } from './session.service.js';
 import {
   ADVANCED_SECURITY_MIN_OPERATORS,
+  defaultLoginMethods,
   findSystemTenant,
   patchPlatformSettings,
   readPlatformSettings,
@@ -137,15 +140,12 @@ export class PlatformSettingsController implements OnModuleInit {
     return rows.length;
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, InstanceOperatorGuard)
   @Put('storage-security')
   async updateStorageSecurity(
     @CurrentUser() user: RequestContext,
     @Body() body: { downloadRateLimit?: number },
   ) {
-    if (!user?.isPlatformOperator) {
-      throw new BusinessException('FORBIDDEN', '仅平台运营可执行此操作', 403);
-    }
     const rawLimit = body.downloadRateLimit !== undefined ? Number(body.downloadRateLimit) : 30;
     const limit = Math.max(0, Math.min(10000, Number.isNaN(rawLimit) ? 30 : rawLimit));
     await patchPlatformSettings(this.db, { storageSecurity: { downloadRateLimit: limit } });
@@ -188,16 +188,13 @@ export class PlatformSettingsController implements OnModuleInit {
     return { advancedSecurity: resolution.value };
   }
 
-  @UseGuards(JwtAuthGuard, PermissionGuard)
+  @UseGuards(JwtAuthGuard, InstanceOperatorGuard, PermissionGuard)
   @RequirePermissions(['sys:tenant:manage', 'op:system-settings:edit'], { mode: 'any' })
   @Put()
   async update(
     @CurrentUser() user: RequestContext,
     @Body() body: { loginMethods?: Partial<LoginMethods>; allowRegister?: boolean },
   ) {
-    if (getDeploymentMode() !== 'singleTenant' && !user?.isPlatformOperator) {
-      throw new BusinessException('FORBIDDEN', '多租户模式下仅平台运营可修改全平台登录方式', 403);
-    }
 
     const hasLoginMethods = body?.loginMethods !== undefined;
     const hasAllowRegister = typeof body?.allowRegister === 'boolean';
@@ -219,19 +216,10 @@ export class PlatformSettingsController implements OnModuleInit {
     if (!sys) throw new BusinessException('NOT_FOUND', '系统租户不存在', 404);
     const current = (sys.settings ?? {}) as Record<string, unknown>;
     const nextAllowRegister = hasAllowRegister ? body.allowRegister === true : current.allowRegister === true;
-    const nextSettings: Record<string, unknown> = {
-      ...current,
+    await patchPlatformSettings(this.db, {
       ...(normalized ? { loginMethods: normalized } : {}),
-      ...(hasAllowRegister ? { allowRegister: nextAllowRegister } : {}),
-    };
-
-    await this.db
-      .update(tenants)
-      .set({
-        settings: nextSettings,
-        updatedAt: new Date().toISOString(),
-      })
-      .where(eq(tenants.id, sys.id));
+      allowRegister: nextAllowRegister,
+    });
     await this.auditSink.logOperation({
       action: 'COMPLIANCE_CHANGE',
       targetType: 'platform',
@@ -249,7 +237,7 @@ export class PlatformSettingsController implements OnModuleInit {
     };
   }
 
-  @UseGuards(JwtAuthGuard, PermissionGuard)
+  @UseGuards(JwtAuthGuard, InstanceOperatorGuard, PermissionGuard)
   @RequirePermissions(['sys:tenant:manage', 'op:system-settings:upgrade'], { mode: 'any' })
   @Post('upgrade')
   async upgradeToMultiTenant(
@@ -261,39 +249,33 @@ export class PlatformSettingsController implements OnModuleInit {
       operatorDisplayName?: string;
     },
   ) {
-    if (getDeploymentMode() !== 'singleTenant') {
+    if ((await readPlatformSettings(this.db)).deploymentMode !== 'singleTenant') {
       throw new BusinessException('BAD_REQUEST', '当前已是多租户部署模式，无需升级', 400);
     }
 
-    const identifier = body.operatorIdentifier?.trim();
-    const password = body.operatorPassword ?? '';
-    const displayName = body.operatorDisplayName?.trim() || '平台运营';
-    if (!identifier) {
-      throw new BusinessException('BAD_REQUEST', '请填写平台运营登录标识（手机号或邮箱）', 400);
+    const identifier = body?.operatorIdentifier;
+    const password = body?.operatorPassword ?? '';
+    const displayName = typeof body?.operatorDisplayName === 'string' ? body.operatorDisplayName.trim() || '平台运营' : '平台运营';
+    if (typeof password !== 'string' || password.length < 8 || !/^(?=.*[A-Za-z])(?=.*\d).+$/.test(password)) {
+      throw new BusinessException('BAD_REQUEST', '平台运营密码至少 8 位且需同时包含字母和数字', 400);
     }
-    if (password.length < 8) {
-      throw new BusinessException('BAD_REQUEST', '平台运营密码至少 8 位', 400);
-    }
-
-    const type = identifier.includes('@') ? 'email' : 'phone';
-    const value = type === 'email' ? identifier.toLowerCase() : identifier;
-    if (type === 'phone' && !/^\d{5,20}$/.test(value)) {
-      throw new BusinessException('BAD_REQUEST', '手机号格式不正确', 400);
-    }
-    if (type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
-      throw new BusinessException('BAD_REQUEST', '邮箱格式不正确', 400);
-    }
-
+    const parsed = validateLoginIdentifier(identifier, {phone:true,email:true,username:true});
+    if (!parsed.ok) throw new BusinessException('BAD_REQUEST', parsed.message, 400);
+    const { type, value } = parsed;
     const passwordHash = await hashPassword(password);
 
     const acc = await this.db.transaction(async (tx) => {
-      const currentSettings = await readPlatformSettings(tx);
-      if (currentSettings.deploymentMode !== 'singleTenant') {
-        throw new BusinessException('BAD_REQUEST', '当前已是多租户部署模式，无需升级', 400);
-      }
-
       const sys = await findSystemTenant(tx);
       if (!sys) throw new BusinessException('NOT_FOUND', '系统租户不存在', 404);
+      // Serialize concurrent upgrades and re-read the committed deployment mode under the row lock.
+      const [locked] = await tx.select().from(tenants).where(eq(tenants.id, sys.id)).for('update');
+      if ((locked?.settings as any)?.deploymentMode !== 'singleTenant') {
+        throw new BusinessException('BAD_REQUEST', '当前已是多租户部署模式，无需升级', 400);
+      }
+      const loginMethods = { ...defaultLoginMethods, ...((locked?.settings as any)?.loginMethods ?? {}) };
+      if (!loginMethods[type]) {
+        throw new BusinessException('BAD_REQUEST', '请先启用新平台管理员对应的登录方式，再升级多租户', 400);
+      }
 
       const [dup] = await tx
         .select({ id: identities.id })

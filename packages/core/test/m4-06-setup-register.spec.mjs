@@ -6,6 +6,22 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { SetupService } from '../dist/auth/setup.service.js';
 import { ComplianceService } from '../dist/auth/compliance.service.js';
+import { PgDialect } from 'drizzle-orm/pg-core';
+
+// Settings are now updated atomically with a bound JSONB patch; assert the
+// actual SQL parameter rather than treating the expression as a plain object.
+function extractSetupPatch(updates) {
+  for (const u of updates) {
+    if (u.settings?.setupCompleted === true) return u.settings;
+    if (!u.settings?.getSQL) continue;
+    const {sql,params} = new PgDialect().sqlToQuery(u.settings);
+    assert.ok(sql.includes('||'), 'settings patch must be an atomic merge');
+    for (const param of params) {
+      if (typeof param !== 'string') continue;
+      try { const patch=JSON.parse(param); if (patch.setupCompleted === true) return patch; } catch {}
+    }
+  }
+}
 
 function makeMockDb({ setupCompleted = false, selectQueue = [] } = {}) {
   let sIdx = 0;
@@ -227,9 +243,9 @@ describe('M4-06 首次安装向导 (SetupService) 与防重入锁死', () => {
     assert.equal(res.mode, 'multiTenant');
     assert.equal(res.adminIdentifier, '13800000000');
     assert.equal(res.tenantAdmin?.tenantName, '演示企业');
-    const settingsUpdate = dbOk.updates.find((u) => u.settings?.setupCompleted === true);
+    const settingsUpdate = extractSetupPatch(dbOk.updates);
     assert.ok(settingsUpdate);
-    assert.equal(settingsUpdate.settings.deploymentMode, 'multiTenant');
+    assert.equal(settingsUpdate.deploymentMode, 'multiTenant');
   });
 
   it('resolveRestrictedRoleCredentials 与 applyRestrictedRoleCredentials 应支持选填两个账号且留空时复用超管 postgres 密码（绝不用默认密码）', async () => {
@@ -378,9 +394,9 @@ describe('M4-06 首次安装向导 (SetupService) 与防重入锁死', () => {
     assert.deepEqual(resSingle.seededPluginItems, ['default:expense_reimbursement_approval']);
     assert.equal(capturedSingle.length, 1);
     assert.equal(typeof capturedSingle[0].grantRolePermissions, 'function');
-    const singleSettingsWrite = dbSingle.updates.find((u) => u.settings?.setupCompleted === true);
+    const singleSettingsWrite = extractSetupPatch(dbSingle.updates);
     assert.ok(singleSettingsWrite);
-    assert.equal(singleSettingsWrite.settings.deploymentMode, 'singleTenant');
+    assert.equal(singleSettingsWrite.deploymentMode, 'singleTenant');
 
     // 4. multiTenant quick setup creates platform + demo + acme
     const spiMulti = new KernelSpiRegistry();
@@ -415,8 +431,8 @@ describe('M4-06 首次安装向导 (SetupService) 与防重入锁死', () => {
       ['platform:admin', 'demo:lixiao', 'demo:xiaowang', 'demo:zhaomin', 'acme:zhanghua'],
     );
     assert.equal(capturedMulti.length, 1);
-    const multiSettingsWrite = dbMulti.updates.find((u) => u.settings?.setupCompleted === true);
+    const multiSettingsWrite = extractSetupPatch(dbMulti.updates);
     assert.ok(multiSettingsWrite);
-    assert.equal(multiSettingsWrite.settings.deploymentMode, 'multiTenant');
+    assert.equal(multiSettingsWrite.deploymentMode, 'multiTenant');
   });
 });

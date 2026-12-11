@@ -205,7 +205,7 @@ export function createAdmin2AiSecurityResolver(
 
     let permissions = Array.isArray(user.permissions) ? [...user.permissions] : [];
     let resolvedRoles: any[] = Array.isArray(user.roles) ? [...user.roles] : [];
-    let isSuperAdmin = Boolean(user.isPlatformOperator || user.isSuperAdmin);
+    let isSuperAdmin = !user.platformMaintenance && Boolean(user.isPlatformOperator || user.isSuperAdmin);
 
     if (
       permissions.length === 0 &&
@@ -245,7 +245,7 @@ export function createAdmin2AiSecurityResolver(
       roles: roleCodes,
       permissions,
       isSuperAdmin,
-      isPlatformOperator: Boolean(user.isPlatformOperator),
+      isPlatformOperator: !user.platformMaintenance && Boolean(user.isPlatformOperator),
       metadata: {
         accountId: user.accountId,
         membershipId: user.membershipId,

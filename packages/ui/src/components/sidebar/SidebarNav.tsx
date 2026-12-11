@@ -106,6 +106,8 @@ export function SidebarNav({
 
   const isPlatformOperator = useAuthStore((s) => s.isPlatformOperator);
   const deploymentMode = useAuthStore((s) => s.deploymentMode);
+  const tenantIsSuperAdmin = useAuthStore((s) => s.tenantIsSuperAdmin);
+  const passwordResetRequired = useAuthStore((s) => s.passwordResetRequired);
   const menuLayout = useAuthStore((s) => s.menuLayout);
 
   const isSystemTenant = Boolean(
@@ -118,8 +120,11 @@ export function SidebarNav({
       isPlatformOperator,
       deploymentMode,
       isSystemTenant,
+      hasTenantContext: Boolean(currentTenant),
+      isTenantSuperAdmin: tenantIsSuperAdmin,
+      passwordResetRequired,
     });
-  }, [rawItems, menuLayout, permissions, isPlatformOperator, deploymentMode, isSystemTenant]);
+  }, [rawItems, menuLayout, permissions, isPlatformOperator, deploymentMode, isSystemTenant, currentTenant, tenantIsSuperAdmin, passwordResetRequired]);
 
   const resolveLabel = React.useCallback(
     (item: NavMenuItem): string => {
@@ -165,7 +170,7 @@ export function SidebarNav({
       ? roles[0].name
       : t('ui:shell.ordinaryMember', '普通成员');
   const userName = localName(member, i18n.language) || member?.nickname || member?.name || account?.displayName || t('ui:shell.unassigned', '未认证');
-  const userSubtitle = member?.username || roleTitle;
+  const userSubtitle = isPlatformOperator && !member && currentTenant ? t('ui:shell.platformMaintenance', '平台运维（非企业成员）') : member?.username || roleTitle;
   const userInitial = userName.charAt(0).toUpperCase();
   const currentTenantName = localName(currentTenant, i18n.language) || currentTenant?.name || t('ui:shell.selectWorkspace', '选择工作空间');
 

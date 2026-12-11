@@ -10,6 +10,10 @@ export interface RequestContext {
   isPlatformOperator: boolean;
   tenantId?: string;
   membershipId?: string;
+  /** Cross-tenant operator session, not an employee membership. */
+  platformMaintenance?: boolean;
+  sudoActive?: boolean;
+  sudoExpiresAt?: string;
   sessionId?: string;
   tokenType: 'account' | 'access';
   passwordResetRequired?: boolean;
