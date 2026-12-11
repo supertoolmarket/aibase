@@ -1,6 +1,6 @@
 {
   "name": "@supertoolmarket/admin-plugin-audit",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "AIBase security and operation audit log plugin",
   "type": "module",
   "main": "dist/index.js",
@@ -31,8 +31,8 @@
     "@supertoolmarket/admin-common": "workspace:*",
     "@supertoolmarket/admin-core": "workspace:*",
     "@supertoolmarket/admin-ui": "workspace:*",
-    "@supertoolmarket/pg-scheduler": "0.2.2",
-    "@supertoolmarket/pg-scheduler-nestjs": "0.2.2",
+    "@supertoolmarket/pg-scheduler": "0.3.0",
+    "@supertoolmarket/pg-scheduler-nestjs": "0.3.0",
     "lucide-react": "^1.16.0",
     "pg": "^8.13.1",
     "react": "^19.0.0",

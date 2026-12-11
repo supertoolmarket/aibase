@@ -1,6 +1,6 @@
 {
   "name": "@supertoolmarket/create",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Scaffold a clean AIBase application without core source code",
   "license": "Apache-2.0",
   "repository": {

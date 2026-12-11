@@ -1,6 +1,6 @@
 {
   "name": "@supertoolmarket/pg-scheduler",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Standalone, production-ready PostgreSQL job scheduler with SKIP LOCKED atomic claims, LISTEN/NOTIFY wakeup, fallback polling, exponential backoff retries, AbortSignal cancellation, job-level mutual exclusion, and state history. Depends only on pg.",
   "type": "module",
   "main": "dist/index.js",

@@ -1,6 +1,6 @@
 {
   "name": "@supertoolmarket/module-graph-react",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Embeddable React component and visual panels for NestJS module dependency graph.",
   "type": "module",
   "main": "./dist/index.js",
