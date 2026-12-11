@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { toAdminBrowserPath } from '@supertoolmarket/admin-ui';
 import { ShieldCheck, Activity, AlertTriangle, ArrowRight } from 'lucide-react';
 
 export interface AuditSummaryCardProps {
@@ -90,7 +91,7 @@ export function AuditSummaryCard({
           </div>
         </div>
         <a
-          href="/audit"
+          href={toAdminBrowserPath('/audit')}
           className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
         >
           查看全部 <ArrowRight className="size-3.5" />

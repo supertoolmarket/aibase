@@ -1,3 +1,4 @@
+import { getAdminLogicalPath, toAdminBrowserPath } from '../router/basePath.js';
 import axios, { AxiosHeaders } from 'axios';
 import type { AxiosError, AxiosInstance, AxiosRequestConfig, InternalAxiosRequestConfig } from 'axios';
 import { createTokenRefresher, shouldAttemptRefresh, shouldPreRefresh } from './token-refresh.js';
@@ -398,14 +399,13 @@ async function resolveUnauthorized(error: AxiosError, instance: AxiosInstance): 
   }
 
   clearAccessToken();
-  const currentPath = window.location.pathname;
+  const currentPath = getAdminLogicalPath();
   const isRootOrAuth =
     currentPath === '/' ||
-    currentPath.startsWith('/login') ||
-    currentPath.startsWith('/register');
+    /^\/(?:login|register)(?:\/|$)/i.test(currentPath);
   if (!isRootOrAuth) {
-    const redirectParam = encodeURIComponent(currentPath + (window.location.search || ''));
-    window.location.replace(`/login?redirect=${redirectParam}${reason === 'session-revoked' ? '&reason=session-revoked' : ''}`);
+    const redirectParam = encodeURIComponent(currentPath + (window.location.search || '') + (window.location.hash || ''));
+    window.location.replace(toAdminBrowserPath(`/login?redirect=${redirectParam}${reason === 'session-revoked' ? '&reason=session-revoked' : ''}`));
   }
   return Promise.reject(toApiError(error));
 }

@@ -116,6 +116,8 @@ export interface UseSafeChatOptions {
   locale?: string;
   /** 当前租户 ID (用于租户切换时触发显式取消与代际隔离) */
   tenantId?: string;
+  /** Host-supplied logical pathname for controlled navigation validation. */
+  getCurrentPathname?: () => string;
 }
 
 export function useSafeChat(options: UseSafeChatOptions = {}) {
@@ -614,7 +616,7 @@ export function useSafeChat(options: UseSafeChatOptions = {}) {
                       const transition = controlledTransitionRef.current;
                       const isAborted = executionSignal.aborted;
                       const isEpochChanged = viewportContextRef.current.epochId !== startEpoch;
-                      const currentPath = window.location.pathname;
+                      const currentPath = optionsRef.current.getCurrentPathname?.() ?? window.location.pathname;
                       const actionAny = actionRes as any;
                       const isControlledNav =
                         !isAborted &&

@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { getAdminLogicalPath, toAdminBrowserPath } from './basePath.js';
 
 export interface AdminNavigateOptions {
   replace?: boolean;
@@ -12,10 +13,11 @@ export function spaNavigate(path: string, options?: AdminNavigateOptions): void 
     window.open(path, '_blank');
     return;
   }
+  const browserPath = toAdminBrowserPath(path);
   if (options?.replace) {
-    window.history.replaceState({}, '', path);
+    window.history.replaceState({}, '', browserPath);
   } else {
-    window.history.pushState({}, '', path);
+    window.history.pushState({}, '', browserPath);
   }
   window.dispatchEvent(new CustomEvent(ADMIN_NAVIGATE_EVENT, { detail: { path } }));
   if (options?.emitPopstate !== false) {
@@ -47,7 +49,7 @@ export function useAdminSearchParams() {
   const setSearchParams = React.useCallback(
     (next: URLSearchParams | string, options?: AdminNavigateOptions) => {
       const qs = typeof next === 'string' ? next.replace(/^\?/, '') : next.toString();
-      const url = `${window.location.pathname}${qs ? `?${qs}` : ''}`;
+      const url = `${getAdminLogicalPath()}${qs ? `?${qs}` : ''}${window.location.hash}`;
       spaNavigate(url, options);
     },
     [],

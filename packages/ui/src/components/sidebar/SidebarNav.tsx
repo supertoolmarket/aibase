@@ -177,6 +177,7 @@ export function SidebarNav({
       <SidebarMenuItem key={item.code}>
         <SidebarMenuButton
           isActive={isActive}
+          data-admin-route={item.path}
           tooltip={label}
           onClick={(e) => handleItemClick(item.path, e)}
           className={cn(
@@ -247,6 +248,7 @@ export function SidebarNav({
                 <li key={child.code}>
                   <button
                     type="button"
+                    data-admin-route={child.path}
                     onClick={(e) => handleItemClick(child.path, e)}
                     className={cn(
                       'flex h-7 w-full items-center gap-2 rounded-[4px] px-2 text-xs transition-colors cursor-pointer',

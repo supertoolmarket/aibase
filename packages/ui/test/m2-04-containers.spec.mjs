@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
+  i18n,
   ModalAlert,
   useModalForm,
   TableCellErrorBoundary,
@@ -21,6 +22,7 @@ import {
 import { useAuthStore } from '../dist/stores/auth.store.js';
 import { apiClient } from '../dist/http/client.js';
 
+await i18n.changeLanguage('zh');
 const h = React.createElement;
 
 function renderToContainer(element) {
@@ -496,7 +498,8 @@ console.log('\n--- 3.3 标准页面容器与自愈测试 (M2-04-PAGE) ---');
   assert.ok(container.textContent.includes('Item 1'), '表格数据正常展示');
   assert.ok(container.textContent.includes('共 50 条数据'), '分页汇总信息展示');
 
-  const nextBtn = container.querySelectorAll('button')[2];
+  const nextBtn = Array.from(container.querySelectorAll('button')).find(button => button.textContent.trim() === '下一页');
+  assert.ok(nextBtn, '下一页按钮存在');
   act(() => {
     nextBtn.click();
   });

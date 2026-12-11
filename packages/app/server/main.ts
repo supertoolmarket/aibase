@@ -44,8 +44,33 @@ function tryServeSpaStatic(reqPath: string, method: string | undefined, res: any
   const indexHtml = path.join(CLIENT_DIST_DIR, 'index.html');
   if (!existsSync(indexHtml)) return false;
 
-  const normalizedPath = decodeURIComponent((reqPath || '/').split('?')[0]);
+  let normalizedPath: string;
+  try { normalizedPath = decodeURIComponent((reqPath || '/').split('?')[0]); } catch { return false; }
   if (normalizedPath === '/api' || normalizedPath.startsWith('/api/')) return false;
+
+  // Vite plugin emits the actual build base, so startup need not repeat build-time configuration.
+  let mountPath = '/';
+  const deploymentFile = path.join(CLIENT_DIST_DIR, 'aibase-deployment.json');
+  if (existsSync(deploymentFile)) {
+    try {
+      let configured = JSON.parse(readFileSync(deploymentFile, 'utf8')).basePath;
+      if (typeof configured === 'string') {
+        if (/^https?:\/\//i.test(configured)) configured = new URL(configured).pathname;
+        if (configured.startsWith('/') && !configured.startsWith('//')) {
+          mountPath = configured.replace(/\/+$/, '') + '/';
+        }
+      }
+    } catch { return false; }
+  }
+  if (mountPath !== '/') {
+    if (normalizedPath === mountPath.slice(0, -1)) {
+      res.writeHead(308, { Location: mountPath });
+      res.end();
+      return true;
+    }
+    if (!normalizedPath.startsWith(mountPath)) return false;
+    normalizedPath = '/' + normalizedPath.slice(mountPath.length);
+  }
 
   const relPath = normalizedPath.replace(/^\/+/, '');
   const candidate = relPath ? path.resolve(CLIENT_DIST_DIR, relPath) : indexHtml;

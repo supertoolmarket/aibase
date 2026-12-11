@@ -42,6 +42,7 @@ export function createViteConfig(options: { mode?: string; isWsl?: boolean } = {
   const isWorkspaceDev = fs.existsSync(path.resolve(import.meta.dirname, '../ui/package.json'));
 
   return {
+    base: process.env.VITE_BASE_URL || env.VITE_BASE_URL || '/',
     plugins: [adminPlugin(), react(), tailwindcss()],
     resolve: {
       dedupe: ['react', 'react-dom', 'react-i18next', 'i18next'],

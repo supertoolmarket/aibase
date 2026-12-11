@@ -4,6 +4,7 @@ import type { AdminCustomProvider, AdminDashboardExtensionConfig } from '@supert
 import { RefreshCw, Building2, DatabaseZap, RotateCw } from 'lucide-react';
 import { Toaster } from 'sonner';
 import { spaNavigate } from './router/spaNavigate.js';
+import { getAdminLogicalPath, isSafeAdminRoute } from './router/basePath.js';
 import { LoginPage } from './pages/login/LoginPage.js';
 import { RegisterPage } from './pages/register/RegisterPage.js';
 import { SetupPage } from './pages/setup/SetupPage.js';
@@ -204,7 +205,7 @@ export function AdminApp({
   }, [effectiveTenantId, effectiveSessionId, logout]);
 
   const [currentPath, setCurrentPath] = useState<string>(() => {
-    return window.location.pathname;
+    return getAdminLogicalPath();
   });
 
   useEffect(() => {
@@ -215,7 +216,7 @@ export function AdminApp({
 
   useEffect(() => {
     const onPopState = () => {
-      setCurrentPath(window.location.pathname);
+      setCurrentPath(getAdminLogicalPath());
     };
     window.addEventListener('popstate', onPopState);
     window.addEventListener('admin:navigate', onPopState);
@@ -227,13 +228,13 @@ export function AdminApp({
 
   const handleNavigate = (path: string) => {
     spaNavigate(path, { emitPopstate: false });
-    setCurrentPath(path);
+    setCurrentPath(getAdminLogicalPath());
   };
 
   const getSafeRedirectTarget = (): string => {
     const urlParams = new URLSearchParams(window.location.search);
     const redirect = urlParams.get('redirect');
-    if (redirect && redirect.startsWith('/') && !redirect.startsWith('/login')) {
+    if (redirect && isSafeAdminRoute(redirect) && !/^\/(?:login|register|setup)(?:[/?#]|$)/i.test(redirect)) {
       return redirect;
     }
     return '/';
@@ -243,7 +244,7 @@ export function AdminApp({
     await bootstrap();
     const target = getSafeRedirectTarget();
     spaNavigate(target, { replace: true, emitPopstate: false });
-    setCurrentPath(target);
+    setCurrentPath(getAdminLogicalPath());
   };
 
   const handleLogout = async () => {
@@ -257,11 +258,22 @@ export function AdminApp({
       const norm = currentPath.toLowerCase();
       if (norm === '/login' || norm.startsWith('/login?') || norm.startsWith('/login/')) {
         const target = getSafeRedirectTarget();
-        window.history.replaceState({}, '', target);
-        setCurrentPath(target);
+        spaNavigate(target, { replace: true, emitPopstate: false });
+        setCurrentPath(getAdminLogicalPath());
       }
     }
   }, [ready, authStage, account, currentPath]);
+
+  // Preserve a protected deep link across the login screen, in logical route space.
+  useEffect(() => {
+    if (!setupStatus.checked || !setupStatus.completed || setupStatus.unavailable ||
+        !ready || account || authStage !== 'unauthenticated') return;
+    if (currentPath === '/' || /^\/(?:login|register|setup)(?:\/|$)/i.test(currentPath)) return;
+    const destination = currentPath + window.location.search + window.location.hash;
+    if (!isSafeAdminRoute(destination)) return;
+    spaNavigate('/login?redirect=' + encodeURIComponent(destination), { replace: true, emitPopstate: false });
+    setCurrentPath('/login');
+  }, [setupStatus.checked, setupStatus.completed, setupStatus.unavailable, ready, account, authStage, currentPath]);
 
   const handleSwitchTenant = async (tenantId: string) => {
     setNotification(null);
@@ -327,10 +339,10 @@ export function AdminApp({
     if (!setupStatus.checked || setupStatus.unavailable) return;
     const norm = currentPath.toLowerCase();
     if (!setupStatus.completed && norm !== '/setup') {
-      window.history.replaceState({}, '', '/setup');
+      spaNavigate('/setup', { replace: true, emitPopstate: false });
       setCurrentPath('/setup');
     } else if (setupStatus.completed && norm === '/setup') {
-      window.history.replaceState({}, '', '/login');
+      spaNavigate('/login', { replace: true, emitPopstate: false });
       setCurrentPath('/login');
     }
   }, [setupStatus.checked, setupStatus.unavailable, setupStatus.completed, currentPath]);
@@ -420,7 +432,7 @@ export function AdminApp({
         onCompleted={async () => {
           clearAccessToken();
           setSetupStatus({ checked: true, completed: true, unavailable: false });
-          window.history.replaceState({}, '', '/login');
+          spaNavigate('/login', { replace: true, emitPopstate: false });
           setCurrentPath('/login');
           await bootstrap();
         }}

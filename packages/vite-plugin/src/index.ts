@@ -361,6 +361,7 @@ export function findConfigFile(root: string, customFile?: string): string | null
 export function adminPlugin(options: AdminVitePluginOptions = {}): Plugin {
   let projectRoot = process.cwd();
   let isBuild = false;
+  let basePath = '/';
   let resolvedConfigPath: string | null = null;
   let watchedDependencies = new Set<string>();
 
@@ -398,6 +399,16 @@ export function adminPlugin(options: AdminVitePluginOptions = {}): Plugin {
     configResolved(config: ResolvedConfig) {
       projectRoot = config.root;
       isBuild = config.command === 'build';
+      basePath = config.base || '/';
+    },
+
+    transformIndexHtml() {
+      return [{ tag: 'meta', attrs: { name: 'aibase-base-path', content: basePath }, injectTo: 'head-prepend' }];
+    },
+
+    generateBundle() {
+      // The standalone host can mount the same build at its configured base.
+      this.emitFile({ type: 'asset', fileName: 'aibase-deployment.json', source: JSON.stringify({ basePath }) });
     },
 
     resolveId(id: string) {

@@ -85,6 +85,7 @@ export * from './framework/router/mergeRoutes.js';
 export * from './realtime/realtime-client.js';
 export * from './realtime/use-realtime-topic.js';
 export * from './router/spaNavigate.js';
+export * from './router/basePath.js';
 
 export * from './components/common/ModalAlert.js';
 export * from './components/common/MemberSelect.js';

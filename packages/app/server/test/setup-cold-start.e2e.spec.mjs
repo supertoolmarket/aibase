@@ -41,7 +41,7 @@ test('Admin 2.0 无库冷启动 → 自动建库 → 生成 .env → 热切换 �
   await maint.query(`DROP DATABASE IF EXISTS "${TEMP_DB}" WITH (FORCE)`);
   await maint.end();
 
-  const child = spawn('pnpm', ['exec', 'tsx', 'server/main.ts'], {
+  const child = spawn(process.execPath, ['--import', 'tsx', 'server/main.ts'], {
     cwd: APP_ROOT,
     env: {
       ...process.env,
@@ -74,6 +74,7 @@ test('Admin 2.0 无库冷启动 → 自动建库 → 生成 .env → 热切换 �
         port: '5432',
         database: TEMP_DB,
         username: 'superme',
+        password: 'superme',
         createDatabaseIfMissing: true,
       }),
     }).then((r) => r.json());
@@ -90,6 +91,7 @@ test('Admin 2.0 无库冷启动 → 自动建库 → 生成 .env → 热切换 �
         port: '5432',
         database: TEMP_DB,
         username: 'superme',
+        password: 'superme',
         appUser: TEMP_APP_USER,
         schedulerUser: TEMP_SCHED_USER,
         createDatabaseIfMissing: true,

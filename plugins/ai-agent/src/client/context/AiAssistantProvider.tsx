@@ -12,6 +12,7 @@ import {
   ADMIN_NAVIGATE_EVENT,
   apiGet,
   getAccessToken,
+  getAdminLogicalPath,
   spaNavigate,
   toast,
   useAuthStore,
@@ -198,7 +199,7 @@ function readBrowserLocation() {
     return { pathname: '/', search: '', hash: '' };
   }
   return {
-    pathname: window.location.pathname || '/',
+    pathname: getAdminLogicalPath(),
     search: window.location.search || '',
     hash: window.location.hash || '',
   };
@@ -312,7 +313,7 @@ ${routesSummary || '- /'}
           }
 
           const currentPath =
-            typeof window !== 'undefined' ? window.location.pathname || '/' : '/';
+            typeof window !== 'undefined' ? getAdminLogicalPath() : '/';
           const currentSearch =
             typeof window !== 'undefined' ? window.location.search || '' : '';
           let qs = '';
@@ -399,7 +400,7 @@ ${routesSummary || '- /'}
             const isAborted =
               actionCtx?.signal?.aborted || err?.message === 'NAVIGATION_ABORTED';
             const diagBrowserPath =
-              typeof window !== 'undefined' ? window.location.pathname || '/' : '/';
+              typeof window !== 'undefined' ? getAdminLogicalPath() : '/';
             const diagViewportPath = viewportContextRef.current?.rawViewport?.pathname || '/';
             const diagCurrentEpoch = viewportContextRef.current?.epochId ?? 0;
             return {
@@ -635,6 +636,7 @@ ${routesSummary || '- /'}
     rejectHitlTool,
     refreshHitlTicket,
   } = useSafeChat({
+    getCurrentPathname: getAdminLogicalPath,
     sessionId: effectiveSessionId,
     tenantId: currentTenant?.id,
     api: '/api/ai-agent/chat',

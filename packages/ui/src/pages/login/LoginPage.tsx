@@ -268,7 +268,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
       setNoTenantOpen(true);
       params.delete('noTenant');
       const nextSearch = params.toString();
-      window.history.replaceState({}, '', `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}`);
+      window.history.replaceState({}, '', `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`);
     }
   }, []);
 

@@ -9,7 +9,7 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit",
     "test:m300": "node test/m3-00-slots-extension.spec.mjs",
-    "test": "node test/m2-02-shell.spec.mjs && node test/m2-03-slots.spec.mjs && node test/m2-04-containers.spec.mjs && node test/m2-05-table-sync.spec.mjs"
+    "test": "node test/m2-02-shell.spec.mjs && node test/m2-03-slots.spec.mjs && node test/m2-04-containers.spec.mjs && node test/m2-05-table-sync.spec.mjs && node --test test/base-path.spec.mjs"
   },
   "dependencies": {
     "@radix-ui/react-avatar": "^1.2.6",
