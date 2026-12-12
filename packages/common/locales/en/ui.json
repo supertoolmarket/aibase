@@ -2447,7 +2447,7 @@
     "singleTenantAccountMgmtTitle": "Account Management",
     "singleTenantAccountMgmtDesc": "Manage login identifiers (phone/email), reset passwords, soft-delete (recoverable), and purge accounts",
     "editIdentifiers": "Identifiers",
-    "editIdentifiersTitle": "Edit Phone / Email",
+    "editIdentifiersTitle": "Edit Login Identifiers",
     "accountIdentifiersSaved": "Account login identifiers updated",
     "accountIdentifiersSaveFailed": "Failed to update account identifiers",
     "totalAccounts": "{{count}} accounts"

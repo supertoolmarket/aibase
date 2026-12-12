@@ -110,6 +110,7 @@ export function PlatformAccountsPage() {
   const [busy, setBusy] = useState(false);
   const [resetTarget, setResetTarget] = useState<ManagedAccountRow | null>(null);
   const [identTarget, setIdentTarget] = useState<ManagedAccountRow | null>(null);
+  const [identUsername, setIdentUsername] = useState('');
   const [identPhone, setIdentPhone] = useState('');
   const [identEmail, setIdentEmail] = useState('');
   const [identError, setIdentError] = useState<string | null>(null);
@@ -117,6 +118,7 @@ export function PlatformAccountsPage() {
 
   const openIdentEdit = (row: ManagedAccountRow) => {
     setIdentError(null);
+    setIdentUsername(row.username || (row.identityType === 'username' ? row.primaryIdentifier || '' : ''));
     setIdentPhone(row.phone || (row.identityType === 'phone' ? row.primaryIdentifier || '' : ''));
     setIdentEmail(row.email || (row.identityType === 'email' ? row.primaryIdentifier || '' : ''));
     setIdentTarget(row);
@@ -129,8 +131,9 @@ export function PlatformAccountsPage() {
     setIdentSaving(true);
     try {
       await apiPatch(`/platform-settings/accounts/${identTarget.id}/identifiers`, {
-        ...(identPhone.trim() ? { phone: identPhone.trim() } : {}),
-        ...(identEmail.trim() ? { email: identEmail.trim() } : {}),
+        username: identUsername.trim(),
+        phone: identPhone.trim(),
+        email: identEmail.trim(),
       });
       toast.success(t('ui:platform.accountIdentifiersSaved', '账号登录标识已更新'));
       setIdentTarget(null);
@@ -738,10 +741,20 @@ export function PlatformAccountsPage() {
       >
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>{t('ui:platform.editIdentifiersTitle', '修改账号手机号 / 邮箱')}</DialogTitle>
+            <DialogTitle>{t('ui:platform.editIdentifiersTitle', '修改账号登录标识')}</DialogTitle>
           </DialogHeader>
           <ModalAlert message={identError} onClose={() => setIdentError(null)} />
           <form onSubmit={saveAccountIdentifiers} className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="acct-username">{t('ui:membersMgmt.fieldUsername', '用户名')}</Label>
+              <Input
+                id="acct-username"
+                value={identUsername}
+                onChange={(e) => setIdentUsername(e.target.value)}
+                placeholder="zhangsan"
+                disabled={identSaving}
+              />
+            </div>
             <div className="space-y-1.5">
               <Label htmlFor="acct-phone">{t('ui:membersMgmt.fieldPhone', '手机号')}</Label>
               <Input

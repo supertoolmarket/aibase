@@ -869,13 +869,14 @@ export class PlatformSettingsController implements OnModuleInit {
   async updateAccountIdentifiers(
     @CurrentUser() user: RequestContext,
     @Param('id') id: string,
-    @Body() body: { phone?: string | null; email?: string | null },
+    @Body() body: { username?: string | null; phone?: string | null; email?: string | null },
   ) {
     const acc = await this.assertAccountManageable(id, user, { requireNotSelf: false, protectLastSuperAdmin: false });
     if (acc.deletedAt) {
       throw new BusinessException('NOT_FOUND', `账号不存在或已删除: ${id}`, 404);
     }
     const updated = await upsertAccountIdentifiers(this.db, id, {
+      username: body?.username,
       phone: body?.phone,
       email: body?.email,
     });

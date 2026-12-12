@@ -2446,7 +2446,7 @@
     "singleTenantAccountMgmtTitle": "账号管理",
     "singleTenantAccountMgmtDesc": "管理账号登录标识（手机号/邮箱）、重置密码、软删除（可恢复）与彻底注销",
     "editIdentifiers": "改标识",
-    "editIdentifiersTitle": "修改账号手机号 / 邮箱",
+    "editIdentifiersTitle": "修改账号登录标识",
     "accountIdentifiersSaved": "账号登录标识已更新",
     "accountIdentifiersSaveFailed": "更新账号标识失败",
     "totalAccounts": "共 {{count}} 个账号"

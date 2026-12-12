@@ -2390,7 +2390,7 @@
     "singleTenantAccountMgmtTitle": "アカウント管理",
     "singleTenantAccountMgmtDesc": "ログイン識別子（電話番号/メール）の変更、パスワードリセット、論理削除（復元可）・完全削除を管理します",
     "editIdentifiers": "識別子変更",
-    "editIdentifiersTitle": "電話番号 / メールアドレス変更",
+    "editIdentifiersTitle": "ログイン識別子変更",
     "accountIdentifiersSaved": "アカウントのログイン識別子を更新しました",
     "accountIdentifiersSaveFailed": "ログイン識別子の更新に失敗しました",
     "totalAccounts": "全 {{count}} 件"

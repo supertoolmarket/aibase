@@ -11,6 +11,7 @@ import * as schema from '../database/schema.js';
 import { accounts, identities, sessions } from '../database/schema.js';
 import { generateId, ID_PREFIXES } from '../common/utils/id.js';
 import { hashPassword } from '../common/utils/password.js';
+import { assertValidUsername } from './dto/auth.dto.js';
 import type { SessionService } from './session.service.js';
 
 const UPPER_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -125,20 +126,29 @@ export async function resetAccountPasswordWithRevocation(
 }
 
 export interface UpsertAccountIdentifiersInput {
+  username?: string | null;
   phone?: string | null;
   email?: string | null;
 }
 
 /**
- * Atomically updates or clears phone and email login identifiers for an account while
- * enforcing format validation, global uniqueness, and retention of at least one identifier.
+ * Atomically updates or clears username, phone, and email login identifiers for an account
+ * while enforcing format validation, global uniqueness, and retention of at least one identifier.
  */
 export async function upsertAccountIdentifiers(
   db: NodePgDatabase<typeof schema>,
   accountId: string,
   updates: UpsertAccountIdentifiersInput,
-): Promise<{ phone: string | null; email: string | null }> {
-  const entries: Array<{ type: 'phone' | 'email'; value: string | null }> = [];
+): Promise<{ username: string | null; phone: string | null; email: string | null }> {
+  const entries: Array<{ type: 'username' | 'phone' | 'email'; value: string | null }> = [];
+  if (updates.username !== undefined) {
+    const rawUsername = updates.username === null ? '' : updates.username.trim();
+    if (rawUsername) {
+      entries.push({ type: 'username', value: assertValidUsername(rawUsername) });
+    } else {
+      entries.push({ type: 'username', value: null });
+    }
+  }
   if (updates.phone !== undefined) {
     const rawPhone = updates.phone === null ? '' : updates.phone.trim();
     if (rawPhone) {
@@ -214,7 +224,7 @@ export async function upsertAccountIdentifiers(
           .limit(1);
 
         if (conflict) {
-          const label = entry.type === 'phone' ? '手机号' : '邮箱';
+          const label = entry.type === 'username' ? '用户名' : entry.type === 'phone' ? '手机号' : '邮箱';
           throw new BusinessException('CONFLICT', `${label} '${entry.value}' 已被其他账号绑定`, 409);
         }
 
@@ -247,6 +257,7 @@ export async function upsertAccountIdentifiers(
       .where(eq(identities.accountId, accountId));
 
     return {
+      username: finalRows.find((r) => r.type === 'username')?.value ?? null,
       phone: finalRows.find((r) => r.type === 'phone')?.value ?? null,
       email: finalRows.find((r) => r.type === 'email')?.value ?? null,
     };
