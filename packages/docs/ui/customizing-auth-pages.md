@@ -10,17 +10,21 @@ Override the Tailwind v4 `@theme` CSS variables in your host stylesheet (such as
 
 Use `useLoginFlow` and `useRegisterFlow` to retain AIBase's authentication state machine (credentials, i18n error resolution, MFA, forced password reset, multi-tenant selection, invitations, and credential upgrade handling) while rendering 100% custom markup and styles.
 
+### Convention-Based Discovery (Zero `App.tsx` Changes)
+
+Create `src/auth/LoginPage.tsx` (and optionally `src/auth/RegisterPage.tsx`) with a default export (or named `LoginPage` / `RegisterPage` export). `@supertoolmarket/admin-vite-plugin` automatically discovers them and registers them into `virtual:admin-extensions` — no changes to `src/App.tsx` or `admin.config.ts` are required.
+
 ```tsx
+// src/auth/LoginPage.tsx
 import React from 'react';
 import {
-  AdminApp,
   CredentialUpgradeDialog,
   useAuthStore,
   useLoginFlow,
   type LoginPageProps,
 } from '@supertoolmarket/admin-ui';
 
-function CustomEnterpriseLogin({ onSuccess }: LoginPageProps) {
+export default function LoginPage({ onSuccess }: LoginPageProps) {
   const flow = useLoginFlow({ onSuccess });
 
   return (
@@ -73,7 +77,13 @@ function CustomEnterpriseLogin({ onSuccess }: LoginPageProps) {
     </div>
   );
 }
+```
 
+### Explicit `App.tsx` Prop Override (Optional)
+
+If you prefer explicit wiring instead of the `src/auth/` convention, pass `LoginComponent` / `RegisterComponent` directly to `<AdminApp />`:
+
+```tsx
 export default function App() {
   return <AdminApp LoginComponent={CustomEnterpriseLogin} />;
 }
@@ -81,4 +91,11 @@ export default function App() {
 
 ## Level 3: Plugin / Extension Registration
 
-Plugins or host extension configs can also provide `authPages: { LoginComponent, RegisterComponent }` inside `AdminDashboardExtensionConfig` (`AdminApp` props take precedence over extension registrations, which take precedence over the built-in pages).
+Plugins or host extension configs can also provide `authPages: { LoginComponent, RegisterComponent }` inside `AdminDashboardExtensionConfig`. Precedence order: `<AdminApp />` props > `src/auth/{LoginPage,RegisterPage}.tsx` convention > plugin `authPages` > built-in pages.
+
+## Reference Templates
+
+Ready-to-use full-page templates (supporting `zh` / `en` / `ja` language switching, MFA, forced password reset, multi-tenant selection, and a social SSO slot) are available in `examples/auth/`:
+
+- [LoginPage.tsx](examples/auth/LoginPage.tsx) — Copy to `src/auth/LoginPage.tsx` in your consumer app.
+- [RegisterPage.tsx](examples/auth/RegisterPage.tsx) — Copy to `src/auth/RegisterPage.tsx` in your consumer app.

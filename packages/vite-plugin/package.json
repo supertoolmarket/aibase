@@ -17,7 +17,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit",
-    "test": "node test/vite-plugin.spec.mjs && node --test test/base-path.spec.mjs"
+    "test": "node test/vite-plugin.spec.mjs && node --test test/base-path.spec.mjs test/convention-auth-pages.spec.mjs"
   },
   "dependencies": {
     "@supertoolmarket/admin-common": "workspace:*"
