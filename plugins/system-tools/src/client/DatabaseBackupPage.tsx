@@ -19,6 +19,7 @@ import {
   apiPost,
   apiPut,
   useAuthStore,
+  useTranslation,
   toast,
   Button,
   Input,
@@ -85,12 +86,6 @@ interface BackupRecordView {
   startedAt: string;
 }
 
-interface RestoreGuide {
-  policy: string;
-  steps: string[];
-  scopeBoundaries: string[];
-}
-
 function formatBytes(bytes: number | null): string {
   if (bytes === null || bytes === undefined) return '-';
   if (bytes < 1024) return `${bytes} B`;
@@ -100,34 +95,36 @@ function formatBytes(bytes: number | null): string {
 }
 
 function StatusBadge({ status, error }: { status: string; error?: string | null }) {
+  const { t } = useTranslation();
   if (status === 'verified') {
     return (
       <Badge className="gap-1 bg-emerald-600 text-white">
         <CheckCircle2 className="h-3 w-3" />
-        已校验
+        {t('ui:backup.statusVerified', '已校验')}
       </Badge>
     );
   }
   if (status === 'failed') {
     return (
       <Badge variant="destructive" title={error || undefined}>
-        失败
+        {t('ui:backup.statusFailed', '失败')}
       </Badge>
     );
   }
   if (status === 'disabled') {
-    return <Badge variant="outline">未启用</Badge>;
+    return <Badge variant="outline">{t('ui:backup.statusDisabled', '未启用')}</Badge>;
   }
   if (status === 'not_stored') {
-    return <Badge variant="secondary">仅远端</Badge>;
+    return <Badge variant="secondary">{t('ui:backup.statusNotStored', '仅远端')}</Badge>;
   }
   if (status === 'pruned') {
-    return <Badge variant="secondary">已清理</Badge>;
+    return <Badge variant="secondary">{t('ui:backup.statusPruned', '已清理')}</Badge>;
   }
   return <Badge variant="secondary">{status}</Badge>;
 }
 
 export function DatabaseBackupPage() {
+  const { t } = useTranslation();
   const hasPermission = useAuthStore((s) => s.hasPermission);
   const canManage = hasPermission('op:backup:manage');
 
@@ -139,7 +136,6 @@ export function DatabaseBackupPage() {
 
   const [config, setConfig] = useState<BackupConfigView | null>(null);
   const [records, setRecords] = useState<BackupRecordView[]>([]);
-  const [guide, setGuide] = useState<RestoreGuide | null>(null);
 
   const [enabled, setEnabled] = useState(true);
   const [dailyTime, setDailyTime] = useState('03:00');
@@ -154,17 +150,14 @@ export function DatabaseBackupPage() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [cfgRes, recRes, guideRes] = await Promise.all([
+      const [cfgRes, recRes] = await Promise.all([
         apiGet<BackupConfigView>('/system-tools/backup/config'),
         apiGet<BackupRecordView[]>('/system-tools/backup/records'),
-        apiGet<RestoreGuide>('/system-tools/backup/restore-guide'),
       ]);
       const cfg = (cfgRes as any)?.data ?? cfgRes;
       const recs = (recRes as any)?.data ?? recRes;
-      const gd = (guideRes as any)?.data ?? guideRes;
       setConfig(cfg);
       setRecords(Array.isArray(recs) ? recs : []);
-      setGuide(gd);
       setEnabled(Boolean(cfg.enabled));
       setDailyTime(cfg.dailyTime || '03:00');
       setRetentionDays(String(cfg.retentionDays || 14));
@@ -174,11 +167,11 @@ export function DatabaseBackupPage() {
       setUsername(cfg.username || '');
       setPassword('');
     } catch (err) {
-      setFormError((err as Error)?.message || '加载备份配置失败');
+      setFormError((err as Error)?.message || t('ui:backup.loadError', '加载备份配置失败'));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     void loadAll();
@@ -202,9 +195,9 @@ export function DatabaseBackupPage() {
       const updated = (res as any)?.data ?? res;
       setConfig(updated);
       setPassword('');
-      toast.success('备份设置已保存');
+      toast.success(t('ui:backup.saveSuccess', '备份设置已保存'));
     } catch (err) {
-      setFormError((err as Error)?.message || '保存备份设置失败');
+      setFormError((err as Error)?.message || t('ui:backup.saveError', '保存备份设置失败'));
     } finally {
       setSaving(false);
     }
@@ -224,9 +217,9 @@ export function DatabaseBackupPage() {
         },
       );
       const data = (res as any)?.data ?? res;
-      toast.success(data.message || 'WebDAV 连接成功');
+      toast.success(data.message || t('ui:backup.testSuccess', 'WebDAV 连接成功'));
     } catch (err) {
-      setFormError((err as Error)?.message || 'WebDAV 连接测试失败');
+      setFormError((err as Error)?.message || t('ui:backup.testError', 'WebDAV 连接测试失败'));
     } finally {
       setTesting(false);
     }
@@ -240,12 +233,12 @@ export function DatabaseBackupPage() {
       const data = (res as any)?.data ?? res;
       toast.success(
         data?.queued && data?.jobId
-          ? `备份任务已提交 (${data.jobId})，请稍后刷新查看结果`
-          : '数据库备份与校验完成',
+          ? t('ui:backup.runQueued', { jobId: data.jobId, defaultValue: `备份任务已提交 (${data.jobId})，请稍后刷新查看结果` })
+          : t('ui:backup.runDone', '数据库备份与校验完成'),
       );
       await loadAll();
     } catch (err) {
-      setFormError((err as Error)?.message || '执行数据库备份失败');
+      setFormError((err as Error)?.message || t('ui:backup.runError', '执行数据库备份失败'));
       await loadAll();
     } finally {
       setRunning(false);
@@ -254,22 +247,37 @@ export function DatabaseBackupPage() {
 
   const latestRecord = records[0];
 
+  const restoreSteps = [
+    t('ui:backup.restoreStep1', '1. 优先从本地持久备份目录获取最新已校验的 .dump 归档及 .manifest.json 清单（如本地已损坏，可从已开启的 WebDAV 远端目录下载）。'),
+    t('ui:backup.restoreStep2', '2. 校验文件 SHA-256 与清单/备份记录中的 sha256 一致（sha256sum <file.dump>）。'),
+    t('ui:backup.restoreStep3', '3. 创建新的隔离数据库并确保受限角色存在：CREATE DATABASE "<restore_db>";'),
+    t('ui:backup.restoreStep4', '4. 使用 pg_restore 恢复至隔离数据库：pg_restore -h <host> -p <port> -U <admin_user> -d "<restore_db>" --clean --if-exists --no-owner <file.dump>'),
+    t('ui:backup.restoreStep5', '5. 验证关键表数据、RLS 策略、受限角色权限及应用健康检查。'),
+    t('ui:backup.restoreStep6', '6. 确认无误后，经运维停机窗口切换数据库连接或由运维人工接管流量。'),
+  ];
+
+  const restoreBoundaries = [
+    t('ui:backup.restoreBoundary1', '本备份为 PostgreSQL 逻辑归档（pg_dump -F c），包含实例核心表、插件表、RLS 策略、函数与调度定义。'),
+    t('ui:backup.restoreBoundary2', '不包含：.env 环境变量与加密主密钥（JWT_SECRET、AI_PROVIDER_MASTER_KEY、BACKUP_CRED_KEY）、外部对象存储/本地上传文件、PostgreSQL 集群全局角色口令（需按部署清单提前创建角色）。'),
+    t('ui:backup.restoreBoundary3', '本地备份无法防止宿主机磁盘物理损坏，建议生产环境按需开启 WebDAV 远程副本。'),
+  ];
+
   return (
     <div className="space-y-6 p-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
             <Database className="h-6 w-6" />
-            数据库备份
+            {t('ui:backup.title', '数据库备份')}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            默认开启本地自动备份（每日北京时间 03:00、保留 14 天），可选开启 WebDAV 远程同步；与任务中心同一调度定义保持同步。
+            {t('ui:backup.subtitle', '默认开启本地自动备份（每日北京时间 03:00、保留 14 天），可选开启 WebDAV 远程同步；与任务中心同一调度定义保持同步。')}
           </p>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={() => void loadAll()} disabled={loading}>
             <RefreshCw className={`mr-2 h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-            刷新
+            {t('ui:backup.refresh', '刷新')}
           </Button>
           {canManage && (
             <Button
@@ -278,7 +286,7 @@ export function DatabaseBackupPage() {
               disabled={running || (config ? !config.localStorage.ready : false)}
             >
               {running ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Play className="mr-2 h-4 w-4" />}
-              立即备份
+              {t('ui:backup.runNow', '立即备份')}
             </Button>
           )}
         </div>
@@ -288,7 +296,7 @@ export function DatabaseBackupPage() {
         <div className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <div>
-            <span className="font-medium">本地备份当前不可用：</span>
+            <span className="font-medium">{t('ui:backup.localUnavailable', '本地备份当前不可用：')}</span>
             {config.localStorage.reason}
           </div>
         </div>
@@ -305,21 +313,23 @@ export function DatabaseBackupPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <HardDrive className="h-4 w-4" />
-            本地自动备份（默认）
+            {t('ui:backup.localCardTitle', '本地自动备份（默认）')}
           </CardTitle>
           <CardDescription>
-            本地归档位置：<code className="rounded bg-muted px-1.5 py-0.5">{config?.localStorage.instanceDir || '-'}</code>
-            {config?.localStorage.freeBytes != null && ` · 可用空间 ${formatBytes(config.localStorage.freeBytes)}`}
+            {t('ui:backup.localPathLabel', '本地归档位置：')}
+            <code className="rounded bg-muted px-1.5 py-0.5">{config?.localStorage.instanceDir || '-'}</code>
+            {config?.localStorage.freeBytes != null &&
+              ` · ${t('ui:backup.freeSpace', { size: formatBytes(config.localStorage.freeBytes), defaultValue: `可用空间 ${formatBytes(config.localStorage.freeBytes)}` })}`}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             <div className="flex items-center gap-3">
               <Switch checked={enabled} onCheckedChange={setEnabled} disabled={!canManage} id="bkp-enabled" />
-              <Label htmlFor="bkp-enabled">自动备份（每日定时执行）</Label>
+              <Label htmlFor="bkp-enabled">{t('ui:backup.autoBackupLabel', '自动备份（每日定时执行）')}</Label>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="bkp-time">每日时刻（北京时间）</Label>
+              <Label htmlFor="bkp-time">{t('ui:backup.dailyTimeLabel', '每日时刻（北京时间）')}</Label>
               <Input
                 id="bkp-time"
                 type="time"
@@ -329,7 +339,7 @@ export function DatabaseBackupPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="bkp-days">保留天数（至少保留 1 个有效点）</Label>
+              <Label htmlFor="bkp-days">{t('ui:backup.retentionDaysLabel', '保留天数（至少保留 1 个有效点）')}</Label>
               <Input
                 id="bkp-days"
                 type="number"
@@ -345,25 +355,35 @@ export function DatabaseBackupPage() {
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
             <div className="flex flex-wrap items-center gap-4">
               <span>
-                本地存储：{config?.localStorage.ready ? '已就绪' : '不可用'}
+                {t('ui:backup.localStorageLabel', '本地存储：')}
+                {config?.localStorage.ready ? t('ui:backup.ready', '已就绪') : t('ui:backup.unavailable', '不可用')}
               </span>
               <span className="flex items-center gap-1">
                 <Clock className="h-3.5 w-3.5" />
-                下次执行：{enabled && config?.nextRunAt ? new Date(config.nextRunAt).toLocaleString() : '已停用'}
+                {t('ui:backup.nextRunLabel', '下次执行：')}
+                {enabled && config?.nextRunAt
+                  ? new Date(config.nextRunAt).toLocaleString()
+                  : t('ui:backup.disabled', '已停用')}
               </span>
               <span>
-                最近备份：
+                {t('ui:backup.latestBackupLabel', '最近备份：')}
                 {!latestRecord
-                  ? '尚无备份'
+                  ? t('ui:backup.noBackups', '尚无备份')
                   : latestRecord.localStatus === 'verified'
-                    ? `成功 (${new Date(latestRecord.startedAt).toLocaleString()})`
-                    : `失败 (${latestRecord.localError || '请查看记录'})`}
+                    ? t('ui:backup.latestSuccess', {
+                        time: new Date(latestRecord.startedAt).toLocaleString(),
+                        defaultValue: `成功 (${new Date(latestRecord.startedAt).toLocaleString()})`,
+                      })
+                    : t('ui:backup.latestFailed', {
+                        reason: latestRecord.localError || t('ui:backup.checkRecords', '请查看记录'),
+                        defaultValue: `失败 (${latestRecord.localError || '请查看记录'})`,
+                      })}
               </span>
             </div>
             {canManage && (
               <Button size="sm" onClick={() => void handleSave()} disabled={saving}>
                 {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                保存设置
+                {t('ui:backup.saveSettings', '保存设置')}
               </Button>
             )}
           </div>
@@ -375,24 +395,24 @@ export function DatabaseBackupPage() {
           <div>
             <CardTitle className="flex items-center gap-2 text-base">
               <HardDriveUpload className="h-4 w-4" />
-              远程同步（可选 WebDAV 副本）
+              {t('ui:backup.remoteCardTitle', '远程同步（可选 WebDAV 副本）')}
             </CardTitle>
             <CardDescription>
-              开启后将同一份已校验的本地归档同步至受信任的 HTTPS WebDAV；远程失败不影响本地恢复点。
+              {t('ui:backup.remoteCardDesc', '开启后将同一份已校验的本地归档同步至受信任的 HTTPS WebDAV；远程失败不影响本地恢复点。')}
             </CardDescription>
           </div>
           <Switch
             checked={remoteSyncEnabled}
             onCheckedChange={setRemoteSyncEnabled}
             disabled={!canManage}
-            aria-label="开启远程同步"
+            aria-label={t('ui:backup.remoteToggleAria', '开启远程同步')}
           />
         </CardHeader>
         {remoteSyncEnabled && (
           <CardContent className="space-y-4">
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="bkp-url">WebDAV 地址 (HTTPS)</Label>
+                <Label htmlFor="bkp-url">{t('ui:backup.webdavUrlLabel', 'WebDAV 地址 (HTTPS)')}</Label>
                 <Input
                   id="bkp-url"
                   placeholder="https://nas.example.com:5006"
@@ -402,7 +422,7 @@ export function DatabaseBackupPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="bkp-dir">远端根目录</Label>
+                <Label htmlFor="bkp-dir">{t('ui:backup.remoteDirLabel', '远端根目录')}</Label>
                 <Input
                   id="bkp-dir"
                   placeholder="/aibase-backups"
@@ -412,7 +432,7 @@ export function DatabaseBackupPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="bkp-user">WebDAV 账号</Label>
+                <Label htmlFor="bkp-user">{t('ui:backup.usernameLabel', 'WebDAV 账号')}</Label>
                 <Input
                   id="bkp-user"
                   value={username}
@@ -422,12 +442,17 @@ export function DatabaseBackupPage() {
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="bkp-pass">
-                  WebDAV 密码 {config?.hasPassword && <Badge variant="secondary">已配置</Badge>}
+                  {t('ui:backup.passwordLabel', 'WebDAV 密码')}{' '}
+                  {config?.hasPassword && <Badge variant="secondary">{t('ui:backup.passwordConfigured', '已配置')}</Badge>}
                 </Label>
                 <Input
                   id="bkp-pass"
                   type="password"
-                  placeholder={config?.hasPassword ? '留空则保留当前已加密凭据' : '请输入密码'}
+                  placeholder={
+                    config?.hasPassword
+                      ? t('ui:backup.passwordPlaceholderKeep', '留空则保留当前已加密凭据')
+                      : t('ui:backup.passwordPlaceholderEnter', '请输入密码')
+                  }
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   disabled={!canManage}
@@ -438,11 +463,11 @@ export function DatabaseBackupPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <Button variant="outline" onClick={() => void handleTest()} disabled={testing}>
                   {testing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PlugZap className="mr-2 h-4 w-4" />}
-                  测试连接
+                  {t('ui:backup.testConnection', '测试连接')}
                 </Button>
                 <Button onClick={() => void handleSave()} disabled={saving}>
                   {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                  保存设置
+                  {t('ui:backup.saveSettings', '保存设置')}
                 </Button>
               </div>
             )}
@@ -452,26 +477,26 @@ export function DatabaseBackupPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">备份记录</CardTitle>
-          <CardDescription>本地归档与远程同步分别独立记录校验和清理状态。</CardDescription>
+          <CardTitle className="text-base">{t('ui:backup.recordsTitle', '备份记录')}</CardTitle>
+          <CardDescription>{t('ui:backup.recordsDesc', '本地归档与远程同步分别独立记录校验和清理状态。')}</CardDescription>
         </CardHeader>
         <CardContent>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>时间</TableHead>
-                <TableHead>文件名 / SHA-256</TableHead>
-                <TableHead>大小</TableHead>
-                <TableHead>本地备份状态</TableHead>
-                <TableHead>远程同步状态</TableHead>
-                <TableHead>触发方式</TableHead>
+                <TableHead>{t('ui:backup.colTime', '时间')}</TableHead>
+                <TableHead>{t('ui:backup.colFile', '文件名 / SHA-256')}</TableHead>
+                <TableHead>{t('ui:backup.colSize', '大小')}</TableHead>
+                <TableHead>{t('ui:backup.colLocalStatus', '本地备份状态')}</TableHead>
+                <TableHead>{t('ui:backup.colRemoteStatus', '远程同步状态')}</TableHead>
+                <TableHead>{t('ui:backup.colTrigger', '触发方式')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {records.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={6} className="text-center text-muted-foreground">
-                    暂无备份记录
+                    {t('ui:backup.emptyRecords', '暂无备份记录')}
                   </TableCell>
                 </TableRow>
               ) : (
@@ -494,7 +519,9 @@ export function DatabaseBackupPage() {
                       <StatusBadge status={r.remoteStatus} error={r.remoteError} />
                     </TableCell>
                     <TableCell className="text-xs">
-                      {r.triggerSource === 'scheduled' ? '定时任务' : '手动触发'}
+                      {r.triggerSource === 'scheduled'
+                        ? t('ui:backup.triggerScheduled', '定时任务')
+                        : t('ui:backup.triggerManual', '手动触发')}
                       {r.jobId ? ` (${r.jobId})` : ''}
                     </TableCell>
                   </TableRow>
@@ -505,31 +532,31 @@ export function DatabaseBackupPage() {
         </CardContent>
       </Card>
 
-      {guide && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <ShieldCheck className="h-4 w-4" />
-              受控恢复指引与边界
-            </CardTitle>
-            <CardDescription>{guide.policy}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3 text-sm">
-            <ol className="list-inside space-y-1 text-muted-foreground">
-              {guide.steps.map((s, idx) => (
-                <li key={idx} className="font-mono text-xs">
-                  {s}
-                </li>
-              ))}
-            </ol>
-            <ul className="list-inside list-disc space-y-1 text-xs text-muted-foreground">
-              {guide.scopeBoundaries.map((b, idx) => (
-                <li key={idx}>{b}</li>
-              ))}
-            </ul>
-          </CardContent>
-        </Card>
-      )}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <ShieldCheck className="h-4 w-4" />
+            {t('ui:backup.restoreTitle', '受控恢复指引与边界')}
+          </CardTitle>
+          <CardDescription>
+            {t('ui:backup.restorePolicy', '为防止误覆盖生产库，后台不提供直接覆盖当前运行数据库的恢复按钮。所有恢复必须先在新建隔离数据库中完成验证。')}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3 text-sm">
+          <ol className="list-inside space-y-1 text-muted-foreground">
+            {restoreSteps.map((s, idx) => (
+              <li key={idx} className="font-mono text-xs">
+                {s}
+              </li>
+            ))}
+          </ol>
+          <ul className="list-inside list-disc space-y-1 text-xs text-muted-foreground">
+            {restoreBoundaries.map((b, idx) => (
+              <li key={idx}>{b}</li>
+            ))}
+          </ul>
+        </CardContent>
+      </Card>
     </div>
   );
 }

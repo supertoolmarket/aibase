@@ -139,7 +139,7 @@ export function AboutAibaseDialog({ open, onOpenChange }: AboutAibaseDialogProps
           {fetchError && (
             <Button variant="outline" size="sm" onClick={() => void loadServerVersion()} disabled={loading}>
               <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-              {t('ui:common.retry', '重试')}
+              {t('ui:about.retry', '重试')}
             </Button>
           )}
           <Button variant="outline" size="sm" onClick={() => void handleCopy()}>
@@ -147,7 +147,7 @@ export function AboutAibaseDialog({ open, onOpenChange }: AboutAibaseDialogProps
             {t('ui:about.copyInfo', '复制信息')}
           </Button>
           <Button size="sm" onClick={() => onOpenChange(false)}>
-            {t('ui:common.close', '关闭')}
+            {t('ui:about.close', '关闭')}
           </Button>
         </DialogFooter>
       </DialogContent>
