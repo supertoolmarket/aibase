@@ -44,10 +44,13 @@ services:
       DB_ADMIN_USER: ${POSTGRES_USER:-postgres}
       DB_ADMIN_PASSWORD: ${POSTGRES_PASSWORD:-aibase_pg_password}
       ADMIN_ENV_FILE_PATH: /data/config/.env
+      BACKUP_LOCAL_DIR: /data/backups
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3008,http://127.0.0.1:3008}
     volumes:
       - app_config:/data/config
+      - app_backups:/data/backups
 
 volumes:
   pgdata:
   app_config:
+  app_backups:

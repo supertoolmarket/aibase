@@ -6,7 +6,7 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "node -e \"const fs=require('node:fs'); const pkg=JSON.parse(fs.readFileSync('package.json','utf8')); fs.writeFileSync('src/runtime-version.generated.ts','// Auto-generated at build time from package.json\\nexport const UI_RUNTIME_PACKAGE = '+JSON.stringify(pkg.name)+';\\nexport const UI_RUNTIME_VERSION = '+JSON.stringify(pkg.version)+';\\n');\" && tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit",
     "test:m300": "node test/m3-00-slots-extension.spec.mjs",
     "test": "node test/m2-02-shell.spec.mjs && node test/m2-03-slots.spec.mjs && node test/m2-04-containers.spec.mjs && node test/m2-05-table-sync.spec.mjs && node --test test/base-path.spec.mjs"

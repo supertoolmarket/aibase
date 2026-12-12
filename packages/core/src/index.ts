@@ -1,3 +1,4 @@
+export * from './runtime-version.generated.js';
 export * from './database/database.module.js';
 export * from './database/db-pool-config.js';
 export * from './database/m13-db-guard.js';

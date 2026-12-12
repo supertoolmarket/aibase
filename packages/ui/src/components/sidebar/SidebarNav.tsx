@@ -5,11 +5,13 @@ import {
   Check,
   ChevronRight,
   ChevronsUpDown,
+  Info,
   LogOut,
   RefreshCw,
   Search,
   ShieldCheck,
 } from 'lucide-react';
+import { AboutAibaseDialog } from './AboutAibaseDialog.js';
 import { spaNavigate } from '../../router/spaNavigate.js';
 import { localName } from '../../lib/local-name.js';
 import {
@@ -85,6 +87,7 @@ export function SidebarNav({
 }: SidebarNavProps) {
   const { t, i18n } = useTranslation();
   const { current: currentLang } = useLanguageSwitch();
+  const [aboutOpen, setAboutOpen] = React.useState(false);
   const { state, isMobile, setOpenMobile } = useSidebar();
   const [collapsedDirs, setCollapsedDirs] = React.useState<Record<string, boolean>>({});
   const [tenantKeyword, setTenantKeyword] = React.useState('');
@@ -337,6 +340,7 @@ export function SidebarNav({
   };
 
   return (
+    <>
     <Sidebar collapsible="icon" className="border-r border-sidebar-border/80 bg-sidebar/95">
       {/* Header: 品牌标识与租户切换器（优先读取租户自定义品牌标题与 Logo） */}
       <SidebarHeader className="px-2.5 pt-2.5 pb-2 border-b-0">
@@ -534,6 +538,14 @@ export function SidebarNav({
               <span>{t('ui:menu.security', '安全中心')}</span>
             </DropdownMenuItem>
             <DropdownMenuItem
+              onClick={() => setAboutOpen(true)}
+              data-testid="sidebar-about-aibase"
+              className="rounded-lg text-xs cursor-pointer py-1.5"
+            >
+              <Info className="size-3.5 mr-2" />
+              <span>{t('ui:menu.aboutAibase', '关于 AIBase')}</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem
               variant="destructive"
               onClick={onLogout}
               data-testid="header-logout-button"
@@ -546,5 +558,7 @@ export function SidebarNav({
         </DropdownMenu>
       </SidebarFooter>
     </Sidebar>
+    <AboutAibaseDialog open={aboutOpen} onOpenChange={setAboutOpen} />
+    </>
   );
 }

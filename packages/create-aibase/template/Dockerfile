@@ -13,16 +13,24 @@ RUN pnpm install && pnpm run build
 
 FROM node:24-bookworm-slim AS runner
 
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl gnupg \
+  && install -d /usr/share/postgresql-common/pgdg \
+  && curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+  && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" > /etc/apt/sources.list.d/pgdg.list \
+  && apt-get update && apt-get install -y --no-install-recommends postgresql-client-17 \
+  && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 COPY --from=builder /app /app
 
-RUN mkdir -p /data/config
+RUN mkdir -p /data/config /data/backups && chmod 700 /data/backups
 
 ENV NODE_ENV=production \
     PORT=3008 \
     SERVER_PORT=3008 \
     SERVER_HOST=0.0.0.0 \
-    ADMIN_ENV_FILE_PATH=/data/config/.env
+    ADMIN_ENV_FILE_PATH=/data/config/.env \
+    BACKUP_LOCAL_DIR=/data/backups
 
 EXPOSE 3008
 

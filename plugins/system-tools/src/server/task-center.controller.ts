@@ -23,6 +23,7 @@ import {
   type RequestContext,
 } from '@supertoolmarket/admin-core';
 import { PgSchedulerNestService } from '@supertoolmarket/pg-scheduler-nestjs';
+import { BackupService } from './backup.service.js';
 import { UpdateTaskDefinitionDto } from './dto/task-center.dto.js';
 
 @UseGuards(JwtAuthGuard, InstanceOperatorGuard, PermissionGuard)
@@ -30,6 +31,7 @@ import { UpdateTaskDefinitionDto } from './dto/task-center.dto.js';
 export class TaskCenterController {
   constructor(
     private readonly scheduler: PgSchedulerNestService,
+    @Optional() private readonly backupService?: BackupService,
     @Optional() @Inject(AUDIT_SINK_SPI) private readonly auditSink?: AuditSinkSPI,
   ) {}
 
@@ -103,6 +105,10 @@ export class TaskCenterController {
       throw new BusinessException('NOT_FOUND', `任务定义不存在: ${code}`, 404);
     }
 
+    if (code === 'system-tools:instance-db-backup' && this.backupService) {
+      await this.backupService.syncFromTaskCenter(updated.enabled, updated.cronOrRepeat).catch(() => undefined);
+    }
+
     void this.auditSink
       ?.logOperation({
         action: 'TASK_CENTER_UPDATE',
@@ -137,6 +143,10 @@ export class TaskCenterController {
     }
     if (!updated) {
       throw new BusinessException('NOT_FOUND', `任务定义不存在: ${code}`, 404);
+    }
+
+    if (code === 'system-tools:instance-db-backup' && this.backupService) {
+      await this.backupService.syncFromTaskCenter(updated.enabled, updated.cronOrRepeat).catch(() => undefined);
     }
 
     void this.auditSink

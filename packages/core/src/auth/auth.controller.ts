@@ -33,6 +33,7 @@ import {
 import { JwtAuthGuard } from './jwt-auth.guard.js';
 import { CurrentUser } from './current-user.decorator.js';
 import { Public } from './public.decorator.js';
+import { CORE_RUNTIME_PACKAGE, CORE_RUNTIME_VERSION } from '../runtime-version.generated.js';
 import type { RequestContext } from './types.js';
 import type { SessionMeta } from './session.service.js';
 
@@ -406,5 +407,15 @@ export class AuthController {
       await this.#rateLimiter?.recordFailureAsync?.(mfaKey, ip, user.accountId);
       throw err;
     }
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('runtime-version')
+  getRuntimeVersion(@Res({ passthrough: true }) res: Response) {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    return {
+      package: CORE_RUNTIME_PACKAGE,
+      version: CORE_RUNTIME_VERSION,
+    };
   }
 }

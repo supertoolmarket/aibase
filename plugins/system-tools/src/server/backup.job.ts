@@ -7,8 +7,8 @@ import { BackupService } from './backup.service.js';
 @PlatformJob({
   code: 'system-tools:instance-db-backup',
   cronOrRepeat: 'TZ=Asia/Shanghai 0 3 * * *',
-  enabled: false,
-  remark: '实例数据库定时备份（默认停用；需先配置 WebDAV 凭据后再启用，默认北京时间每日 03:00）',
+  enabled: true,
+  remark: '实例数据库定时备份（默认每日北京时间 03:00 本地持久归档，可选 WebDAV 远程同步）',
   category: 'system-tools',
   priority: 2,
 })

@@ -50,6 +50,8 @@ export class BackupController {
         status: 'SUCCESS',
         details: {
           enabled: result.enabled,
+          dailyTime: result.dailyTime,
+          remoteSyncEnabled: result.remoteSyncEnabled,
           webdavUrl: result.webdavUrl,
           remoteDir: result.remoteDir,
           username: result.username,
@@ -82,7 +84,6 @@ export class BackupController {
   @RequirePermissions('op:backup:manage')
   @Post('run')
   async runNow(@Req() req: { user?: RequestContext; ip?: string }) {
-    await this.backupService.assertConfiguredForManualRun();
     try {
       if (this.scheduler) {
         const { jobId } = await this.scheduler.runNow('system-tools:instance-db-backup');

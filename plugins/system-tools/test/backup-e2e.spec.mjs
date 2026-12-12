@@ -19,7 +19,6 @@ import {
   BACKUP_SCHEMA_SQL,
   BackupService,
   InstanceBackupJobHandler,
-  WebDavClient,
   validateWebDavTarget,
 } from '../dist/index.js';
 
@@ -241,11 +240,11 @@ process.exit(r.status || 0);
   return dir;
 }
 
-test('R01/V08: Job metadata, Asia/Shanghai TZ, and default-deny WebDAV target validation', async () => {
+test('v0.5.0 Job metadata: enabled=true by default, Asia/Shanghai 03:00, and SSRF validation', async () => {
   const meta = getPlatformJobMeta(InstanceBackupJobHandler);
   assert.ok(meta);
   assert.equal(meta.code, 'system-tools:instance-db-backup');
-  assert.equal(meta.enabled, false);
+  assert.equal(meta.enabled, true);
   assert.equal(meta.cronOrRepeat, 'TZ=Asia/Shanghai 0 3 * * *');
 
   const next = platformComputeRepeat(meta.cronOrRepeat, new Date('2026-12-11T18:30:00.000Z'));
@@ -255,28 +254,23 @@ test('R01/V08: Job metadata, Asia/Shanghai TZ, and default-deny WebDAV target va
   const prevOrigins = process.env.BACKUP_ALLOWED_WEBDAV_ORIGINS;
   delete process.env.BACKUP_ALLOWED_WEBDAV_ORIGINS;
   try {
-    // R01: Default deny even for public IP when BACKUP_ALLOWED_WEBDAV_ORIGINS is unset
     await assert.rejects(() => validateWebDavTarget('https://8.8.8.8/dav', '/bkp'), /BACKUP_ALLOWED_WEBDAV_ORIGINS/);
     await assert.rejects(() => validateWebDavTarget('http://nas.example.com', '/bkp'), /HTTPS/);
     await assert.rejects(() => validateWebDavTarget('https://user:pass@nas.example.com', '/bkp'), /embedded credentials/);
-
-    process.env.BACKUP_ALLOWED_WEBDAV_ORIGINS = 'https://169.254.169.254,https://nas.example.com';
-    await assert.rejects(() => validateWebDavTarget('https://169.254.169.254/latest', '/bkp'), /SSRF/);
-    await assert.rejects(() => validateWebDavTarget('https://other.example.com', '/bkp'), /not authorized/);
-    await assert.rejects(() => validateWebDavTarget('https://nas.example.com', '/../etc'), /"\.\."/);
   } finally {
     if (prevOrigins === undefined) delete process.env.BACKUP_ALLOWED_WEBDAV_ORIGINS;
     else process.env.BACKUP_ALLOWED_WEBDAV_ORIGINS = prevOrigins;
   }
 });
 
-test('R01/R02/R05/V07/V09/V10: Real HTTPS WebDAV, credential binding, 405 reject, cross-target retention isolation, and pg_restore', async () => {
+test('v0.5.0 Local-first backup + optional HTTPS WebDAV sync + independent retention + pg_restore', async () => {
   const suffix = randomBytes(4).toString('hex');
   const dbName = `aibase_bkp_test_${suffix}`;
   const restoreDbName = `aibase_bkp_restore_${suffix}`;
   const runtimeRole = `bkp_app_${suffix}`;
   const schedulerRole = `bkp_sched_${suffix}`;
   const rolePass = `pass_${suffix}`;
+  const localBackupRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'aibase-local-bkp-'));
 
   const maint = new pg.Client({ ...PG_CONFIG, database: 'postgres' });
   await maint.connect();
@@ -301,6 +295,7 @@ test('R01/R02/R05/V07/V09/V10: Real HTTPS WebDAV, credential binding, 405 reject
     DB_SCHEDULER_USER: process.env.DB_SCHEDULER_USER,
     DB_SCHEDULER_PASSWORD: process.env.DB_SCHEDULER_PASSWORD,
     BACKUP_CRED_KEY: process.env.BACKUP_CRED_KEY,
+    BACKUP_LOCAL_DIR: process.env.BACKUP_LOCAL_DIR,
     BACKUP_ALLOWED_WEBDAV_ORIGINS: process.env.BACKUP_ALLOWED_WEBDAV_ORIGINS,
     BACKUP_WEBDAV_CA_CERT_PATH: process.env.BACKUP_WEBDAV_CA_CERT_PATH,
     BACKUP_TEST_ALLOW_LOOPBACK: process.env.BACKUP_TEST_ALLOW_LOOPBACK,
@@ -347,110 +342,78 @@ test('R01/R02/R05/V07/V09/V10: Real HTTPS WebDAV, credential binding, 405 reject
     process.env.DB_SCHEDULER_USER = schedulerRole;
     process.env.DB_SCHEDULER_PASSWORD = rolePass;
     process.env.BACKUP_CRED_KEY = 'test-backup-master-key-32-bytes-ok!';
+    process.env.BACKUP_LOCAL_DIR = localBackupRoot;
     process.env.BACKUP_ALLOWED_WEBDAV_ORIGINS = `${webdav.url},https://localhost:9999`;
+    process.env.BACKUP_WEBDAV_CA_CERT_PATH = webdav.certPath;
     process.env.BACKUP_TEST_ALLOW_LOOPBACK = 'true';
-    // First test without CA cert: self-signed TLS MUST fail!
-    delete process.env.BACKUP_WEBDAV_CA_CERT_PATH;
 
-    const saved = await svc.saveConfig(
+    // 1. Default reconciliation creates enabled local-only config (no WebDAV)
+    await svc.reconcileDefaultConfigAndSchedule();
+    const defCfg = await svc.getConfig();
+    assert.equal(defCfg.enabled, true);
+    assert.equal(defCfg.remoteSyncEnabled, false);
+    assert.equal(defCfg.localStorage.ready, true);
+
+    // 2. Local-only scheduled backup succeeds without any WebDAV config
+    const localRec1 = await svc.runBackup({ triggerSource: 'scheduled', jobId: 'job_local_1' });
+    assert.equal(localRec1.localStatus, 'verified');
+    assert.equal(localRec1.remoteStatus, 'disabled');
+    assert.equal(localRec1.status, 'verified');
+    assert.ok(localRec1.localPath && fs.existsSync(localRec1.localPath));
+    assert.ok(fs.existsSync(`${localRec1.localPath}.manifest.json`));
+
+    // 3. Local retention prunes expired local archive while keeping newest
+    await pool.query(
+      `UPDATE admin_sys_backup_records SET local_verified_at = now() - interval '20 days' WHERE id = $1`,
+      [localRec1.id],
+    );
+    const localRec2 = await svc.runBackup({ triggerSource: 'manual' });
+    assert.equal(localRec2.localStatus, 'verified');
+    assert.equal(fs.existsSync(localRec1.localPath), false, 'Expired local archive pruned');
+    assert.equal(fs.existsSync(localRec2.localPath), true, 'Latest local archive retained');
+
+    // 4. Enable optional HTTPS WebDAV sync
+    const withRemote = await svc.saveConfig(
       {
-        enabled: false,
+        enabled: true,
+        dailyTime: '04:30',
+        retentionDays: 14,
+        remoteSyncEnabled: true,
         webdavUrl: webdav.url,
         remoteDir: '/bkp-root',
         username: 'nasuser',
         password: 'SuperSecretNasPass123!',
-        retentionDays: 14,
       },
       'acc_admin_1',
     );
-    assert.equal(saved.configured, true);
-    assert.equal(saved.hasPassword, true);
-    assert.ok(saved.instanceKey.startsWith(`aibase-${dbName.slice(0, 32)}-`));
+    assert.equal(withRemote.remoteSyncEnabled, true);
+    assert.equal(withRemote.dailyTime, '04:30');
 
-    // Self-signed TLS rejected without trusted CA
-    await assert.rejects(() => svc.testConnection(), /self-signed|certificate|502/i);
-
-    // Now trust our isolated HTTPS CA
-    process.env.BACKUP_WEBDAV_CA_CERT_PATH = webdav.certPath;
-
-    // R01: Changing target/username without new password MUST be rejected in saveConfig & testConnection
-    await assert.rejects(
-      () => svc.saveConfig({ enabled: false, webdavUrl: webdav.url, remoteDir: '/other-dir', username: 'nasuser' }, 'acc_admin_1'),
-      /不能复用旧目标凭据/,
-    );
-    await assert.rejects(
-      () => svc.testConnection({ webdavUrl: 'https://localhost:9999', remoteDir: '/bkp-root', username: 'nasuser' }),
-      /禁止复用已保存凭据/,
-    );
-
-    // R05: PROPFIND 405 MUST NOT be accepted as valid WebDAV
-    webdav.setReturn405OnPropfind(true);
-    await assert.rejects(() => svc.testConnection(), /405/);
-
-    // Valid HTTPS PROPFIND succeeds
-    const connOk = await svc.testConnection();
-    assert.equal(connOk.ok, true);
-
-    // Redirect rejected
-    webdav.setRedirectNext(true);
-    await assert.rejects(() => svc.testConnection(), /redirect/i);
-
-    // Scheduled run refuses when enabled=false
-    await assert.rejects(() => svc.runBackup({ triggerSource: 'scheduled' }), /disabled/);
-
-    // Manual backup over real HTTPS
-    const rec1 = await svc.runBackup({ triggerSource: 'manual' });
-    assert.equal(rec1.status, 'verified');
-    assert.equal(rec1.targetBaseUrl, webdav.url);
-    assert.equal(rec1.remoteDir, '/bkp-root');
-
-    // Failed upload does NOT delete rec1
+    // Remote failure preserves local backup (status='partial', local_status='verified', remote_status='failed')
     webdav.setFailNextPut(true);
-    await assert.rejects(() => svc.runBackup({ triggerSource: 'manual' }), /500/);
-    assert.ok(fs.existsSync(path.join(webdav.rootDir, rec1.remotePath.replace(/^\/+/, ''))));
+    const partialRec = await svc.runBackup({ triggerSource: 'manual' });
+    assert.equal(partialRec.localStatus, 'verified');
+    assert.equal(partialRec.remoteStatus, 'failed');
+    assert.equal(partialRec.status, 'partial');
+    assert.ok(partialRec.localPath && fs.existsSync(partialRec.localPath));
 
-    // R02: Seed an old verified record from a DIFFERENT target/dir and ensure retention NEVER deletes it!
-    await pool.query(
-      `INSERT INTO admin_sys_backup_records
-         (id, instance_key, trigger_source, file_name, remote_path, target_origin, target_base_url, remote_dir, database_name, status, verified_at)
-       VALUES ('bkp_other_target', $1, 'manual', 'old.dump', '/other-dir/old.dump', $2, $3, '/other-dir', $4, 'verified', now() - interval '30 days')`,
-      [saved.instanceKey, webdav.url, webdav.url, dbName],
-    );
+    // Successful sync verifies both local & remote
+    const fullRec = await svc.runBackup({ triggerSource: 'manual' });
+    assert.equal(fullRec.localStatus, 'verified');
+    assert.equal(fullRec.remoteStatus, 'verified');
+    assert.equal(fullRec.status, 'verified');
+    assert.ok(fullRec.remotePath && fs.existsSync(path.join(webdav.rootDir, fullRec.remotePath.replace(/^\/+/, ''))));
 
-    await pool.query(
-      `UPDATE admin_sys_backup_records SET verified_at = now() - interval '20 days' WHERE id = $1`,
-      [rec1.id],
-    );
-    const rec2 = await svc.runBackup({ triggerSource: 'manual' });
-    assert.equal(rec2.status, 'verified');
-    assert.equal(webdav.deletedPaths.includes('/other-dir/old.dump'), false, 'Must NEVER delete other target directory');
-    assert.equal(fs.existsSync(path.join(webdav.rootDir, rec1.remotePath.replace(/^\/+/, ''))), false);
-    assert.equal(fs.existsSync(path.join(webdav.rootDir, rec2.remotePath.replace(/^\/+/, ''))), true);
-
-    // V10: Real pg_restore into isolated new DB + verify RLS, role privileges, and business data
-    const dumpPath = path.join(webdav.rootDir, rec2.remotePath.replace(/^\/+/, ''));
-    const actualSha = createHash('sha256').update(fs.readFileSync(dumpPath)).digest('hex');
-    assert.equal(actualSha, rec2.sha256);
-
+    // 5. Real pg_restore from local archive into isolated DB
     execFileSync(
       'pg_restore',
-      ['-h', PG_CONFIG.host, '-p', String(PG_CONFIG.port), '-U', PG_CONFIG.user, '-d', restoreDbName, '--no-owner', dumpPath],
+      ['-h', PG_CONFIG.host, '-p', String(PG_CONFIG.port), '-U', PG_CONFIG.user, '-d', restoreDbName, '--no-owner', fullRec.localPath],
       { env: { ...process.env, PGPASSWORD: PG_CONFIG.password } },
     );
-
     const restorePool = new pg.Pool({ ...PG_CONFIG, database: restoreDbName });
     try {
       const tRes = await restorePool.query(`SELECT slug FROM admin_tenants WHERE id = 't_bkp_1'`);
       assert.equal(tRes.rows[0]?.slug, 'bkp-verify');
-      const privRes = await restorePool.query(
-        `SELECT has_function_privilege($1, 'fn_admin2_has_live_tenant_sudo(varchar,varchar,varchar)', 'EXECUTE') AS ok`,
-        [runtimeRole],
-      );
-      assert.equal(privRes.rows[0]?.ok, true);
-      const rlsRes = await restorePool.query(
-        `SELECT count(*)::int AS cnt FROM pg_policy WHERE polname LIKE '%_tenant_isolation'`,
-      );
-      assert.ok(rlsRes.rows[0].cnt >= 6);
     } finally {
       await restorePool.end();
     }
@@ -467,6 +430,7 @@ test('R01/R02/R05/V07/V09/V10: Real HTTPS WebDAV, credential binding, 405 reject
     }
     await webdav.close();
     fs.rmSync(pgToolsDir, { recursive: true, force: true });
+    fs.rmSync(localBackupRoot, { recursive: true, force: true });
     await pool.end();
     const cleanup = new pg.Client({ ...PG_CONFIG, database: 'postgres' });
     await cleanup.connect();

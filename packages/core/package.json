@@ -19,7 +19,7 @@
     "aibase-preflight": "./dist/scripts/upgrade-preflight.js"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && node -e \"const fs=require('node:fs'); fs.mkdirSync('dist/database',{recursive:true}); fs.copyFileSync('database/schema.sql','dist/database/schema.sql'); fs.cpSync('database/migrations','dist/database/migrations',{recursive:true});\"",
+    "build": "node -e \"const fs=require('node:fs'); const pkg=JSON.parse(fs.readFileSync('package.json','utf8')); fs.writeFileSync('src/runtime-version.generated.ts','// Auto-generated at build time from package.json\\nexport const CORE_RUNTIME_PACKAGE = '+JSON.stringify(pkg.name)+';\\nexport const CORE_RUNTIME_VERSION = '+JSON.stringify(pkg.version)+';\\n');\" && tsc -p tsconfig.json && node -e \"const fs=require('node:fs'); fs.mkdirSync('dist/database',{recursive:true}); fs.copyFileSync('database/schema.sql','dist/database/schema.sql'); fs.cpSync('database/migrations','dist/database/migrations',{recursive:true});\"",
     "typecheck": "tsc --noEmit",
     "test": "node test/security.spec.mjs && node test/m2-01-rbac.spec.mjs && node test/m2-04-system.spec.mjs",
     "test:m2-01": "node test/m2-01-rbac.spec.mjs",
