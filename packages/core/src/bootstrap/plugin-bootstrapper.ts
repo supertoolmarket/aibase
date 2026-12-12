@@ -280,9 +280,41 @@ export class PluginBootstrapper {
     return resolveFrontendExtension(exp, targetName);
   }
 
+  private static isTypeScriptRuntime(): boolean {
+    const entry = process.argv[1] || '';
+    if (/\.(?:ts|tsx|mts|cts)$/i.test(entry)) return true;
+    const execArgs = process.execArgv.join(' ');
+    return /\b(?:tsx|ts-node)\b/i.test(execArgs);
+  }
+
+  private static resolveCompiledJsCandidate(absPath: string, baseDir?: string, relDecl?: string): string | null {
+    const candidates = [
+      absPath.replace(/\.(?:tsx?|mts|cts)$/i, '.js'),
+      absPath.replace(/\.(?:tsx?|mts|cts)$/i, '.mjs'),
+    ];
+    if (baseDir && relDecl && !baseDir.endsWith(`${path.sep}dist-server`)) {
+      const distTarget = path.resolve(baseDir, 'dist-server', relDecl);
+      candidates.push(
+        distTarget.replace(/\.(?:tsx?|mts|cts)$/i, '.js'),
+        distTarget.replace(/\.(?:tsx?|mts|cts)$/i, '.mjs'),
+      );
+    }
+    for (const c of candidates) {
+      if (fs.existsSync(c)) return c;
+    }
+    return null;
+  }
+
   private static resolvePluginImportTarget(decl: string, configDir: string): string {
     if (decl.startsWith('./') || decl.startsWith('../') || path.isAbsolute(decl)) {
-      return pathToFileURL(path.resolve(configDir, decl)).href;
+      const absTarget = path.resolve(configDir, decl);
+      if (/\.(?:tsx?|mts|cts)$/i.test(absTarget) && (!this.isTypeScriptRuntime() || !fs.existsSync(absTarget))) {
+        const compiled = this.resolveCompiledJsCandidate(absTarget, configDir, decl);
+        if (compiled) {
+          return pathToFileURL(compiled).href;
+        }
+      }
+      return pathToFileURL(absTarget).href;
     }
 
     const searchDirs = Array.from(new Set([configDir, process.cwd()]));
@@ -304,9 +336,16 @@ export class PluginBootstrapper {
   ): Promise<{ backendPlugins: AdminBackendPlugin[]; frontendPlugins: AdminFrontendPlugin[] }> {
     let rawConfig: any = configOrPath;
     let configDir = process.cwd();
+    const tsRuntime = this.isTypeScriptRuntime();
 
     if (typeof configOrPath === 'string') {
-      const resolvedConfigPath = path.resolve(process.cwd(), configOrPath);
+      let resolvedConfigPath = path.resolve(process.cwd(), configOrPath);
+      if (!tsRuntime && /\.(?:tsx?|mts|cts)$/i.test(resolvedConfigPath)) {
+        const compiled = this.resolveCompiledJsCandidate(resolvedConfigPath, process.cwd(), configOrPath);
+        if (compiled) {
+          resolvedConfigPath = compiled;
+        }
+      }
       configDir = path.dirname(resolvedConfigPath);
       try {
         const mod = await import(pathToFileURL(resolvedConfigPath).href);
@@ -315,11 +354,19 @@ export class PluginBootstrapper {
         throw new ConfigurationError(`无法加载配置文件: ${configOrPath} (${(err as Error).message})`);
       }
     } else if (!rawConfig) {
-      const candidates = [
-        path.resolve(process.cwd(), 'admin.config.ts'),
-        path.resolve(process.cwd(), 'admin.config.js'),
-        path.resolve(process.cwd(), 'admin.config.mjs'),
-      ];
+      const candidates = tsRuntime
+        ? [
+            path.resolve(process.cwd(), 'admin.config.ts'),
+            path.resolve(process.cwd(), 'admin.config.js'),
+            path.resolve(process.cwd(), 'admin.config.mjs'),
+          ]
+        : [
+            path.resolve(process.cwd(), 'dist-server/admin.config.js'),
+            path.resolve(process.cwd(), 'dist-server/admin.config.mjs'),
+            path.resolve(process.cwd(), 'admin.config.js'),
+            path.resolve(process.cwd(), 'admin.config.mjs'),
+            path.resolve(process.cwd(), 'admin.config.ts'),
+          ];
       let foundPath: string | null = null;
       for (const c of candidates) {
         if (fs.existsSync(c)) {

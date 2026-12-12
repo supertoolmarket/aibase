@@ -13,5 +13,5 @@
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true
   },
-  "include": ["server/main.ts", "server/bootstrapper.ts", "server/seed.ts", "scripts/env.mjs"]
+  "include": ["server/main.ts", "server/bootstrapper.ts", "server/seed.ts", "scripts/env.mjs", "admin.config.ts"]
 }
