@@ -1,6 +1,6 @@
 {
   "name": "@supertoolmarket/admin-plugin-storage",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "AIBase object storage management plugin",
   "type": "module",
   "main": "dist/index.js",
