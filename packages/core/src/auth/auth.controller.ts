@@ -306,6 +306,19 @@ export class AuthController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Post('identities/update')
+  async updateSelfIdentifiers(
+    @CurrentUser() user: RequestContext,
+    @Body() dto: { currentPassword: string; phone?: string | null; email?: string | null },
+  ) {
+    const current = getCurrentSecurityContext();
+    if (!current || !current.accountId || current.accountId !== user?.accountId) {
+      throw new BusinessException('UNAUTHORIZED', '未授权或伪造的主体请求');
+    }
+    return this.#auth.updateSelfIdentifiers(user.accountId, dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Post('verify-credential-upgrade')
   async verifyCredentialUpgrade(
     @CurrentUser() user: RequestContext,

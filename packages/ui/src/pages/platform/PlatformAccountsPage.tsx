@@ -16,8 +16,10 @@ import {
   RefreshCw,
   X,
   AlertTriangle,
+  KeyRound,
 } from 'lucide-react';
 import { apiGet, apiDelete, apiPost } from '../../http/client.js';
+import { ResetPasswordResultDialog } from '../../components/common/ResetPasswordResultDialog.js';
 import { Button } from '../../components/ui/button.js';
 import { Badge } from '../../components/ui/badge.js';
 import { Input } from '../../components/ui/input.js';
@@ -90,6 +92,7 @@ export function PlatformAccountsPage() {
   const [confirmAction, setConfirmAction] = useState<ConfirmState | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [resetTarget, setResetTarget] = useState<ManagedAccountRow | null>(null);
 
   const openSoftDelete = (r: ManagedAccountRow) => {
     setDialogError(null);
@@ -495,6 +498,17 @@ export function PlatformAccountsPage() {
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="flex items-center justify-end gap-1.5">
+                            {!r.deletedAt && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-7 px-2 text-xs"
+                                onClick={() => setResetTarget(r)}
+                              >
+                                <KeyRound className="size-3 mr-1" />
+                                {t('ui:membersMgmt.actionResetPassword', '重置密码')}
+                              </Button>
+                            )}
                             {r.deletedAt ? (
                               <Button
                                 variant="outline"
@@ -600,6 +614,20 @@ export function PlatformAccountsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ResetPasswordResultDialog
+        open={Boolean(resetTarget)}
+        onOpenChange={(open) => {
+          if (!open) setResetTarget(null);
+        }}
+        targetLabel={resetTarget?.displayName || resetTarget?.primaryIdentifier || resetTarget?.id || ''}
+        onConfirm={() =>
+          apiPost<{ temporaryPassword: string }>(
+            `/platform-settings/accounts/${resetTarget!.id}/reset-password`,
+            {},
+          )
+        }
+      />
     </div>
   );
 }

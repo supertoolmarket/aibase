@@ -21,6 +21,7 @@ import { readAllowRegister, readLoginMethods, readPlatformSettings, findSystemTe
 import { decryptSecret } from './crypto.js';
 import { verifyTotp } from './totp.js';
 import { verifyPassword, hashPassword } from '../common/utils/password.js';
+import { upsertAccountIdentifiers } from './account-credential.util.js';
 import { generateId, ID_PREFIXES } from '../common/utils/id.js';
 import type { RequestContext, TenantBrief, PublicAccount, RoleBrief } from './types.js';
 
@@ -642,6 +643,44 @@ export class AuthService {
     result.permissions = permsList;
 
     return result;
+  }
+
+  async updateSelfIdentifiers(
+    accountId: string,
+    dto: { currentPassword: string; phone?: string | null; email?: string | null },
+  ) {
+    const current = getCurrentSecurityContext();
+    if (!current || !current.accountId || current.accountId !== accountId) {
+      throw new BusinessException('UNAUTHORIZED', '未授权或伪造的主体请求');
+    }
+    if (!dto?.currentPassword) {
+      throw new BusinessException('BAD_REQUEST', '请输入当前登录密码以验证身份', 400);
+    }
+    const [acc] = await this.#db
+      .select({ id: schema.accounts.id, passwordHash: schema.accounts.passwordHash })
+      .from(schema.accounts)
+      .where(and(eq(schema.accounts.id, accountId), isNull(schema.accounts.deletedAt)))
+      .limit(1);
+    if (!acc || !acc.passwordHash) {
+      throw new BusinessException('NOT_FOUND', '账号不存在或未设置密码', 404);
+    }
+    const ok = await verifyPassword(dto.currentPassword, acc.passwordHash);
+    if (!ok) {
+      throw new BusinessException('UNAUTHORIZED', '当前密码校验失败', 401);
+    }
+    const updated = await upsertAccountIdentifiers(this.#db, accountId, {
+      phone: dto.phone,
+      email: dto.email,
+    });
+    await this.#auditSink.logOperation({
+      action: 'UPDATE',
+      targetType: 'account',
+      targetId: accountId,
+      details: { event: 'self_identifiers_updated' },
+      status: 'SUCCESS',
+      ctx: { actorAccount: accountId, tenantId: current.tenantId ?? undefined },
+    });
+    return { accountId, ...updated };
   }
 
   async changePassword(accountId: string, newPassword: string) {

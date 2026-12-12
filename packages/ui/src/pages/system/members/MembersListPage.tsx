@@ -8,10 +8,11 @@ import { Badge } from '../../../components/ui/badge.js';
 import { CreateMemberDialog } from './CreateMemberDialog.js';
 import { EditMemberDialog } from './EditMemberDialog.js';
 import { MemberDetailSheet } from './MemberDetailSheet.js';
-import { apiGet, apiPut, apiDelete } from '../../../http/client.js';
+import { apiGet, apiPost, apiPut, apiDelete } from '../../../http/client.js';
 import { useFieldPermission } from '../../../hooks/use-field-permission.js';
 import { useAuthStore } from '../../../stores/auth.store.js';
-import { UserPlus, Shield, Eye, Pencil, Ban, CheckCircle, Trash2 } from 'lucide-react';
+import { ResetPasswordResultDialog } from '../../../components/common/ResetPasswordResultDialog.js';
+import { UserPlus, Shield, Eye, Pencil, Ban, CheckCircle, Trash2, KeyRound } from 'lucide-react';
 
 export interface MemberRecord {
   id: string;
@@ -49,6 +50,7 @@ export function MembersListPage() {
   const [detailOpen, setDetailOpen] = useState(false);
   const [currentMember, setCurrentMember] = useState<MemberRecord | null>(null);
   const [availableRoles, setAvailableRoles] = useState<any[]>([]);
+  const [resetTarget, setResetTarget] = useState<MemberRecord | null>(null);
 
   const nameMode = useFieldPermission('field:member:name');
   const identifierMode = useFieldPermission('field:member:identifier');
@@ -244,13 +246,16 @@ export function MembersListPage() {
         const isSystemTenant = Boolean(
           currentTenant && (currentTenant.slug === 'platform' || (currentTenant as any).isSystem === true),
         );
-        const isProtectedSuper = Boolean(row.isSuperAdmin || (isSystemTenant && row.isPlatformOperator));
+        const activeSuperAdminCount = data.filter((m) => m.isSuperAdmin && m.status === 'active').length;
+        const isLastActiveSuper = Boolean(row.isSuperAdmin && row.status === 'active' && activeSuperAdminCount <= 1);
+        const isProtectedSuper = Boolean(isLastActiveSuper || (isSystemTenant && row.isPlatformOperator));
         const disableAction = isProtectedSuper || isCurrentLoginMember;
         const actionTooltip = isProtectedSuper
           ? t('ui:membersMgmt.superAdminProtectedTooltip', '系统内置超级管理员不可停用或移除')
           : isCurrentLoginMember
             ? t('ui:membersMgmt.cannotOperateSelfTooltip', '当前登录成员不可停用或移除自己')
             : undefined;
+        const disableResetPwd = isCurrentLoginMember || Boolean(row.isPlatformOperator && !isSystemTenant);
 
         return (
         <div className="flex items-center justify-end gap-1 whitespace-nowrap">
@@ -276,6 +281,17 @@ export function MembersListPage() {
           >
             <Pencil className="h-3.5 w-3.5 mr-1" />
             {t('ui:membersMgmt.actionEdit', '编辑')}
+          </Button>
+
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={disableResetPwd}
+            className="h-8 px-2 text-xs"
+            onClick={() => setResetTarget(row)}
+          >
+            <KeyRound className="h-3.5 w-3.5 mr-1" />
+            {t('ui:membersMgmt.actionResetPassword', '重置密码')}
           </Button>
 
           {/* 系统铁律：内置超级管理员与当前登录成员禁止停用或移除，操作列置灰 */}
@@ -387,6 +403,15 @@ export function MembersListPage() {
         onOpenChange={setDetailOpen}
         member={currentMember}
         onEdit={maintenanceReadOnly ? undefined : (m) => handleOpenEdit(m)}
+      />
+
+      <ResetPasswordResultDialog
+        open={Boolean(resetTarget)}
+        onOpenChange={(open) => {
+          if (!open) setResetTarget(null);
+        }}
+        targetLabel={resetTarget?.name || resetTarget?.identifier || ''}
+        onConfirm={() => apiPost<{ temporaryPassword: string }>(`/members/${resetTarget!.id}/reset-password`, {})}
       />
     </>
   );

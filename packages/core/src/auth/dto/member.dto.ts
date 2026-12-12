@@ -58,6 +58,12 @@ export class UpdateMemberDto {
   @IsOptional()
   nickname?: string;
 
+  @IsOptional()
+  phone?: string | null;
+
+  @IsOptional()
+  email?: string | null;
+
   @IsArray()
   @IsOptional()
   roleIds?: string[];

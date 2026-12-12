@@ -113,6 +113,15 @@ export class MembersController {
     return this.membersService.deleteMember(user.tenantId, id, user);
   }
 
+  @Post('members/:id/reset-password')
+  @RequirePermissions('sys:member:update')
+  async resetMemberPassword(@CurrentUser() user: RequestContext, @Param('id') id: string) {
+    if (!user?.tenantId) {
+      throw new BusinessException('FORBIDDEN', '未进入租户');
+    }
+    return this.membersService.resetMemberPassword(user.tenantId, id, user);
+  }
+
   @Get('invitations/pending')
   async listPendingInvitations() {
     return this.membersService.listPendingInvitations();

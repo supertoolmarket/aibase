@@ -1,7 +1,13 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { eq, and, sql, desc, inArray, gt } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { BusinessException, validateLoginIdentifier } from '@supertoolmarket/admin-common';
+import {
+  AUDIT_SINK_SPI,
+  type AuditSinkSPI,
+  BusinessException,
+  NoopAuditSink,
+  validateLoginIdentifier,
+} from '@supertoolmarket/admin-common';
 import pg from 'pg';
 import { KERNEL_DRIZZLE, KERNEL_PG_POOL } from '../database/kernel-tokens.js';
 import * as schema from '../database/schema.js';
@@ -18,6 +24,12 @@ import {
 import { getCurrentSecurityContext } from '../database/internal-security-context.js';
 import { PermissionService, type FieldMode } from './permission.service.js';
 import { DataScopeService } from './data-scope.service.js';
+import { SessionService } from './session.service.js';
+import { getDeploymentMode } from './deployment.config.js';
+import {
+  resetAccountPasswordWithRevocation,
+  upsertAccountIdentifiers,
+} from './account-credential.util.js';
 import { hashPassword } from '../common/utils/password.js';
 import { PluginExtensionService, defaultPluginExtensionService } from '../database/plugin-extension.service.js';
 import type { RequestContext } from './types.js';
@@ -30,6 +42,8 @@ export class MembersService {
   readonly #permissionService: PermissionService;
   readonly #pluginExtensionService: PluginExtensionService;
   readonly #dataScopeService?: DataScopeService;
+  readonly #sessions?: SessionService;
+  readonly #auditSink: AuditSinkSPI;
 
   constructor(
     @Inject(KERNEL_DRIZZLE) db: NodePgDatabase<typeof schema>,
@@ -37,12 +51,16 @@ export class MembersService {
     permissionService: PermissionService,
     @Optional() pluginExtensionService?: PluginExtensionService,
     @Optional() dataScopeService?: DataScopeService,
+    @Optional() sessions?: SessionService,
+    @Optional() @Inject(AUDIT_SINK_SPI) auditSink?: AuditSinkSPI,
   ) {
     this.#db = db;
     this.#pool = pool;
     this.#permissionService = permissionService;
     this.#pluginExtensionService = pluginExtensionService ?? defaultPluginExtensionService;
     this.#dataScopeService = dataScopeService;
+    this.#sessions = sessions;
+    this.#auditSink = auditSink || new NoopAuditSink();
   }
 
   async #resolveOperatorContext(tenantId: string, operator?: RequestContext, requiredPerm?: string) {
@@ -983,7 +1001,20 @@ export class MembersService {
         );
       }
 
+      const targetAccountId = memberLock.rows[0].account_id as string;
       await client.query('COMMIT');
+
+      if (dto.phone !== undefined || dto.email !== undefined) {
+        const identifierMode = fieldModes['field:member:identifier'];
+        if (identifierMode === 'hidden' || identifierMode === 'readonly') {
+          throw new BusinessException('FORBIDDEN', '当前角色对成员账号标识字段仅限只读或隐藏，禁止修改', 403);
+        }
+        await this.#assertSingleTenantOrNonSharedForIdentifierEdit(tenantId, targetAccountId);
+        await upsertAccountIdentifiers(this.#db, targetAccountId, {
+          phone: dto.phone,
+          email: dto.email,
+        });
+      }
     } catch (err) {
       try { await client.query('ROLLBACK'); } catch {}
       throw err;
@@ -1000,6 +1031,28 @@ export class MembersService {
     };
   }
 
+  async #assertSingleTenantOrNonSharedForIdentifierEdit(tenantId: string, accountId: string): Promise<void> {
+    if (getDeploymentMode() === 'singleTenant') {
+      return;
+    }
+    const [acc] = await this.#db
+      .select({ isPlatformOperator: accounts.isPlatformOperator })
+      .from(accounts)
+      .where(eq(accounts.id, accountId))
+      .limit(1);
+    if (acc?.isPlatformOperator) {
+      throw new BusinessException('FORBIDDEN', '平台运营账号的登录标识仅限本人或平台运营修改', 403);
+    }
+    const memberRows = await this.#db
+      .select({ tenantId: memberships.tenantId })
+      .from(memberships)
+      .where(eq(memberships.accountId, accountId));
+    const otherTenants = memberRows.filter((r) => r.tenantId !== tenantId);
+    if (otherTenants.length > 0) {
+      throw new BusinessException('FORBIDDEN', '该账号在多个租户共享，请由本人或平台运营修改', 403);
+    }
+  }
+
   async updateMemberStatus(
     tenantId: string,
     memberId: string,
@@ -1013,9 +1066,11 @@ export class MembersService {
       throw new BusinessException('FORBIDDEN', '当前角色对成员状态字段仅限只读或隐藏，禁止修改', 403);
     }
 
-    const isTargetSuper = await this.#checkIsSuperAdminMember(tenantId, memberId);
-    if (isTargetSuper) {
-      throw new BusinessException('FORBIDDEN', '系统内置超级管理员不可停用或移除', 403);
+    if (status === 'disabled') {
+      const isProtected = await this.#isProtectedSuperAdminMember(tenantId, memberId);
+      if (isProtected) {
+        throw new BusinessException('FORBIDDEN', '系统内置超级管理员不可停用或移除', 403);
+      }
     }
 
     const selfMemberId = op.operatorMemberId ?? operator?.membershipId;
@@ -1043,8 +1098,8 @@ export class MembersService {
   async deleteMember(tenantId: string, memberId: string, operator: RequestContext) {
     const op = await this.#resolveOperatorContext(tenantId, operator, 'sys:member:delete');
 
-    const isTargetSuper = await this.#checkIsSuperAdminMember(tenantId, memberId);
-    if (isTargetSuper) {
+    const isProtected = await this.#isProtectedSuperAdminMember(tenantId, memberId);
+    if (isProtected) {
       throw new BusinessException('FORBIDDEN', '系统内置超级管理员不可停用或移除', 403);
     }
 
@@ -1065,9 +1120,61 @@ export class MembersService {
     return { success: true };
   }
 
-  async #checkIsSuperAdminMember(tenantId: string, memberId: string): Promise<boolean> {
+  async resetMemberPassword(tenantId: string, memberId: string, operator: RequestContext) {
+    const op = await this.#resolveOperatorContext(tenantId, operator, 'sys:member:update');
+    await this.#assertMemberInScopeAndGetFieldModes(tenantId, memberId, op);
+
+    const selfMemberId = op.operatorMemberId ?? operator?.membershipId;
+    if (selfMemberId && memberId === selfMemberId) {
+      throw new BusinessException('BAD_REQUEST', '不可在此重置当前正在登录的自身密码，请前往安全中心修改', 400);
+    }
+
+    const [target] = await this.#db
+      .select({
+        memberId: memberships.id,
+        accountId: memberships.accountId,
+        isPlatformOperator: accounts.isPlatformOperator,
+        isSystemTenant: tenants.isSystem,
+        tenantSlug: tenants.slug,
+      })
+      .from(memberships)
+      .innerJoin(accounts, eq(memberships.accountId, accounts.id))
+      .leftJoin(tenants, eq(memberships.tenantId, tenants.id))
+      .where(and(eq(memberships.id, memberId), eq(memberships.tenantId, tenantId)))
+      .limit(1);
+
+    if (!target) {
+      throw new BusinessException('NOT_FOUND', '成员不存在', 404);
+    }
+
+    const inSystemTenant = Boolean(target.isSystemTenant) || target.tenantSlug === 'platform';
+    if (target.isPlatformOperator && !(inSystemTenant && operator.isPlatformOperator)) {
+      throw new BusinessException('FORBIDDEN', '无权重置平台运营账号密码', 403);
+    }
+
+    const result = await resetAccountPasswordWithRevocation({
+      db: this.#db,
+      accountId: target.accountId,
+      actorAccountId: operator.accountId,
+      tenantId,
+      sessions: this.#sessions,
+      auditSink: this.#auditSink,
+    });
+
+    return {
+      memberId: target.memberId,
+      ...result,
+    };
+  }
+
+  /**
+   * Protects platform operators inside the system tenant and the last remaining active
+   * super-admin in a tenant; secondary super-admins can be disabled or removed.
+   */
+  async #isProtectedSuperAdminMember(tenantId: string, memberId: string): Promise<boolean> {
     const assignedRoles = await this.#db
       .select({
+        status: memberships.status,
         isSuperAdmin: roles.isSuperAdmin,
         isPlatformOperator: accounts.isPlatformOperator,
         isSystemTenant: tenants.isSystem,
@@ -1084,11 +1191,36 @@ export class MembersService {
       .where(and(eq(memberships.id, memberId), eq(memberships.tenantId, tenantId)));
 
     if (assignedRoles.length === 0) return false;
-    return assignedRoles.some(
-      (r) =>
-        Boolean(r.isSuperAdmin) ||
-        (Boolean(r.isPlatformOperator) && (Boolean(r.isSystemTenant) || r.tenantSlug === 'platform')),
+    const isPlatformInSys = assignedRoles.some(
+      (r) => Boolean(r.isPlatformOperator) && (Boolean(r.isSystemTenant) || r.tenantSlug === 'platform'),
     );
+    if (isPlatformInSys) return true;
+
+    const hasSuperRole = assignedRoles.some((r) => Boolean(r.isSuperAdmin));
+    if (!hasSuperRole) return false;
+
+    const isTargetActive = assignedRoles[0]?.status !== 'disabled';
+    if (!isTargetActive) return false;
+
+    const activeSuperMembers = await this.#db
+      .select({ id: memberships.id })
+      .from(memberships)
+      .innerJoin(
+        roleAssignments,
+        and(eq(roleAssignments.memberId, memberships.id), eq(roleAssignments.tenantId, memberships.tenantId)),
+      )
+      .innerJoin(roles, and(eq(roleAssignments.roleId, roles.id), eq(roleAssignments.tenantId, roles.tenantId)))
+      .where(
+        and(
+          eq(memberships.tenantId, tenantId),
+          eq(memberships.status, 'active'),
+          eq(roles.isSuperAdmin, true),
+        ),
+      );
+
+    const distinctIds = new Set(activeSuperMembers.map((m) => m.id));
+    distinctIds.delete(memberId);
+    return distinctIds.size === 0;
   }
 
   async #lockOrgDepartmentsIfPresent(

@@ -6,6 +6,7 @@ import {
   Inject,
   Optional,
   Param,
+  Patch,
   Post,
   Put,
   Query,
@@ -42,6 +43,10 @@ import { PermissionGuard } from './permission.guard.js';
 import { PlatformOperatorGuard } from './platform-operator.guard.js';
 import { InstanceOperatorGuard } from './instance-operator.guard.js';
 import { SessionService } from './session.service.js';
+import {
+  resetAccountPasswordWithRevocation,
+  upsertAccountIdentifiers,
+} from './account-credential.util.js';
 import {
   ADVANCED_SECURITY_MIN_OPERATORS,
   defaultLoginMethods,
@@ -819,6 +824,55 @@ export class PlatformSettingsController implements OnModuleInit {
       ctx: { actorAccount: user.accountId, tenantId: user.tenantId ?? undefined },
     });
     return { id, purged: true };
+  }
+
+  @UseGuards(JwtAuthGuard, PlatformOperatorGuard)
+  @Post('accounts/:id/reset-password')
+  async resetAccountPassword(
+    @CurrentUser() user: RequestContext,
+    @Param('id') id: string,
+  ) {
+    if (id === user.accountId) {
+      throw new BusinessException('BAD_REQUEST', '不可在此重置当前正在登录的自身密码，请前往安全中心修改', 400);
+    }
+    return resetAccountPasswordWithRevocation({
+      db: this.db,
+      accountId: id,
+      actorAccountId: user.accountId,
+      tenantId: user.tenantId ?? undefined,
+      sessions: this.sessions,
+      auditSink: this.auditSink,
+    });
+  }
+
+  @UseGuards(JwtAuthGuard, PlatformOperatorGuard)
+  @Patch('accounts/:id/identifiers')
+  async updateAccountIdentifiers(
+    @CurrentUser() user: RequestContext,
+    @Param('id') id: string,
+    @Body() body: { phone?: string | null; email?: string | null },
+  ) {
+    const [acc] = await this.db
+      .select({ id: accounts.id })
+      .from(accounts)
+      .where(and(eq(accounts.id, id), isNull(accounts.deletedAt)))
+      .limit(1);
+    if (!acc) {
+      throw new BusinessException('NOT_FOUND', `账号不存在: ${id}`, 404);
+    }
+    const updated = await upsertAccountIdentifiers(this.db, id, {
+      phone: body?.phone,
+      email: body?.email,
+    });
+    await this.auditSink.logOperation({
+      action: 'UPDATE',
+      targetType: 'account',
+      targetId: id,
+      details: { event: 'account_identifiers_updated' },
+      status: 'SUCCESS',
+      ctx: { actorAccount: user.accountId, tenantId: user.tenantId ?? undefined },
+    });
+    return { id, ...updated };
   }
 
   private async assertAccountDeletable(accountId: string, actorAccountId: string) {
