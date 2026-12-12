@@ -87,6 +87,7 @@ export function SidebarNav({
 }: SidebarNavProps) {
   const { t, i18n } = useTranslation();
   const { current: currentLang } = useLanguageSwitch();
+  const [userMenuOpen, setUserMenuOpen] = React.useState(false);
   const [aboutOpen, setAboutOpen] = React.useState(false);
   const { state, isMobile, setOpenMobile } = useSidebar();
   const [collapsedDirs, setCollapsedDirs] = React.useState<Record<string, boolean>>({});
@@ -473,7 +474,7 @@ export function SidebarNav({
 
       {/* Footer: 个人档案与多语言/退出菜单（对齐 Admin 1.0） */}
       <SidebarFooter className="p-2 border-t border-sidebar-border/60">
-        <DropdownMenu>
+        <DropdownMenu open={userMenuOpen} onOpenChange={setUserMenuOpen}>
           <DropdownMenuTrigger asChild>
             <button
               type="button"
@@ -538,7 +539,10 @@ export function SidebarNav({
               <span>{t('ui:menu.security', '安全中心')}</span>
             </DropdownMenuItem>
             <DropdownMenuItem
-              onClick={() => setAboutOpen(true)}
+              onSelect={() => {
+                setUserMenuOpen(false);
+                window.setTimeout(() => setAboutOpen(true), 0);
+              }}
               data-testid="sidebar-about-aibase"
               className="rounded-lg text-xs cursor-pointer py-1.5"
             >

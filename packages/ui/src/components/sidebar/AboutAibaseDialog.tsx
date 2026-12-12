@@ -53,7 +53,14 @@ export function AboutAibaseDialog({ open, onOpenChange }: AboutAibaseDialogProps
   useEffect(() => {
     if (open) {
       void loadServerVersion();
+    } else if (typeof document !== 'undefined' && document.body.style.pointerEvents === 'none') {
+      document.body.style.pointerEvents = '';
     }
+    return () => {
+      if (typeof document !== 'undefined' && document.body.style.pointerEvents === 'none') {
+        document.body.style.pointerEvents = '';
+      }
+    };
   }, [open, loadServerVersion]);
 
   const isMatched = Boolean(serverVersion && serverVersion === frontendVersion);
