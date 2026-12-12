@@ -691,7 +691,7 @@ export class PlatformSettingsController implements OnModuleInit {
     const isSingleTenantScope = getDeploymentMode() === 'singleTenant' && !user?.isPlatformOperator;
     const filtered = (includeDeleted === 'true' ? rows : rows.filter((r) => r.deletedAt === null)).filter((r) => {
       if (!isSingleTenantScope) return true;
-      if (r.isPlatformOperator) return false;
+      if (r.isPlatformOperator || r.id === 'acct_system_worker') return false;
       const acctTenants = tenantsByAccount.get(r.id) ?? [];
       const hasSystemOnlyMembership = acctTenants.length > 0 && acctTenants.every((t) => t.isSystem);
       return !hasSystemOnlyMembership;

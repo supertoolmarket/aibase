@@ -18,9 +18,18 @@ import {
   AlertTriangle,
   KeyRound,
   Pencil,
+  MoreHorizontal,
 } from 'lucide-react';
 import { apiGet, apiDelete, apiPatch, apiPost } from '../../http/client.js';
+import { useAuthStore } from '../../stores/auth.store.js';
 import { Label } from '../../components/ui/label.js';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '../../components/ui/dropdown-menu.js';
 import { ResetPasswordResultDialog } from '../../components/common/ResetPasswordResultDialog.js';
 import { Button } from '../../components/ui/button.js';
 import { Badge } from '../../components/ui/badge.js';
@@ -85,6 +94,8 @@ export function formatDate(isoStr?: string | null) {
 
 export function PlatformAccountsPage() {
   const { t } = useTranslation();
+  const isSingleTenant = useAuthStore((s) => s.deploymentMode) === 'singleTenant';
+  const currentAccountId = useAuthStore((s) => s.account?.id);
   const [allAccounts, setAllAccounts] = useState<ManagedAccountRow[]>([]);
   const [accountsLoading, setAccountsLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -243,8 +254,8 @@ export function PlatformAccountsPage() {
 
   return (
     <div className="flex flex-1 flex-col gap-5 p-4 md:p-6 overflow-auto max-w-7xl mx-auto w-full" data-testid="platform-accounts-page">
-      {/* 4 维统计卡片 */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      {/* 统计卡片：单租户展示 3 项，多租户展示 4 项 */}
+      <div className={`grid grid-cols-1 ${isSingleTenant ? 'sm:grid-cols-3' : 'sm:grid-cols-4'} gap-3`}>
         <Card
           className={`cursor-pointer transition-all border ${
             statusFilter === 'all' && !operatorOnly ? 'ring-2 ring-primary/40 shadow-xs' : 'opacity-85 hover:opacity-100'
@@ -309,24 +320,26 @@ export function PlatformAccountsPage() {
           </CardContent>
         </Card>
 
-        <Card
-          className={`cursor-pointer transition-all border ${
-            operatorOnly ? 'ring-2 ring-indigo-500/50 shadow-xs' : 'opacity-85 hover:opacity-100'
-          }`}
-          onClick={() => setOperatorOnly((prev) => !prev)}
-        >
-          <CardContent className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-muted-foreground">{t('ui:platform.operatorBadge', '平台运营')}</p>
-              <p className="text-2xl font-bold font-mono text-indigo-600 dark:text-indigo-400 tracking-tight mt-1">
-                {stats.operators}
-              </p>
-            </div>
-            <div className="size-9 rounded-lg bg-indigo-500/10 flex items-center justify-center text-indigo-600">
-              <Shield className="size-5" />
-            </div>
-          </CardContent>
-        </Card>
+        {!isSingleTenant && (
+          <Card
+            className={`cursor-pointer transition-all border ${
+              operatorOnly ? 'ring-2 ring-indigo-500/50 shadow-xs' : 'opacity-85 hover:opacity-100'
+            }`}
+            onClick={() => setOperatorOnly((prev) => !prev)}
+          >
+            <CardContent className="p-4 flex items-center justify-between">
+              <div>
+                <p className="text-xs text-muted-foreground">{t('ui:platform.operatorBadge', '平台运营')}</p>
+                <p className="text-2xl font-bold font-mono text-indigo-600 dark:text-indigo-400 tracking-tight mt-1">
+                  {stats.operators}
+                </p>
+              </div>
+              <div className="size-9 rounded-lg bg-indigo-500/10 flex items-center justify-center text-indigo-600">
+                <Shield className="size-5" />
+              </div>
+            </CardContent>
+          </Card>
+        )}
       </div>
 
       {/* 主表格卡片 */}
@@ -336,10 +349,14 @@ export function PlatformAccountsPage() {
             <div>
               <CardTitle className="text-base font-semibold flex items-center gap-2">
                 <Users className="size-4 text-primary" />
-                {t('ui:platform.accountMgmtTitle', '全局账号治理')}
+                {isSingleTenant
+                  ? t('ui:platform.singleTenantAccountMgmtTitle', '账号管理')
+                  : t('ui:platform.accountMgmtTitle', '全局账号治理')}
               </CardTitle>
               <CardDescription className="text-xs text-muted-foreground mt-0.5">
-                {t('ui:platform.accountMgmtDesc', '跨租户检索平台自然人账号，支持软删除（即时吊销会话）、恢复与彻底物理清除')}
+                {isSingleTenant
+                  ? t('ui:platform.singleTenantAccountMgmtDesc', '管理账号登录标识（手机号/邮箱）、重置密码、软删除（可恢复）与彻底注销')
+                  : t('ui:platform.accountMgmtDesc', '跨租户检索平台自然人账号，支持软删除（即时吊销会话）、恢复与彻底物理清除')}
               </CardDescription>
             </div>
             <Button
@@ -387,17 +404,19 @@ export function PlatformAccountsPage() {
                 <option value="deleted">{t('ui:platform.statusDeleted', '已软删')}</option>
               </select>
 
-              <Button
-                variant={operatorOnly ? 'secondary' : 'outline'}
-                size="sm"
-                className={`h-9 text-xs gap-1.5 ${
-                  operatorOnly ? 'border-indigo-500/40 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-medium' : ''
-                }`}
-                onClick={() => setOperatorOnly(!operatorOnly)}
-              >
-                <Shield className="size-3.5" />
-                {t('ui:platform.onlyOperators', '仅看平台运营')}
-              </Button>
+              {!isSingleTenant && (
+                <Button
+                  variant={operatorOnly ? 'secondary' : 'outline'}
+                  size="sm"
+                  className={`h-9 text-xs gap-1.5 ${
+                    operatorOnly ? 'border-indigo-500/40 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-medium' : ''
+                  }`}
+                  onClick={() => setOperatorOnly(!operatorOnly)}
+                >
+                  <Shield className="size-3.5" />
+                  {t('ui:platform.onlyOperators', '仅看平台运营')}
+                </Button>
+              )}
             </div>
             <div className="text-xs text-muted-foreground self-center">
               共 {filteredAccounts.length} 个账号
@@ -421,7 +440,7 @@ export function PlatformAccountsPage() {
                   <TableRow>
                     <TableHead>{t('ui:platform.accountCol.account', '账号')}</TableHead>
                     <TableHead>{t('ui:platform.accountCol.identifier', '主登录标识')}</TableHead>
-                    <TableHead>{t('ui:platform.accountCol.tenants', '归属租户')}</TableHead>
+                    {!isSingleTenant && <TableHead>{t('ui:platform.accountCol.tenants', '归属租户')}</TableHead>}
                     <TableHead>{t('ui:platform.accountCol.mfa', '两步验证')}</TableHead>
                     <TableHead>{t('ui:platform.accountCol.status', '状态')}</TableHead>
                     <TableHead>{t('ui:platform.accountCol.createdAt', '创建时间')}</TableHead>
@@ -478,28 +497,30 @@ export function PlatformAccountsPage() {
                             </div>
                           )}
                         </TableCell>
-                        <TableCell>
-                          {!r.tenants?.length ? (
-                            <span className="text-xs text-muted-foreground">{t('ui:platform.noTenants', '无')}</span>
-                          ) : (
-                            <div className="flex flex-wrap gap-1">
-                              {r.tenants.map((tItem) => (
-                                <Badge
-                                  key={tItem.id}
-                                  variant="outline"
-                                  className={`text-xs px-1.5 py-0 h-5 ${
-                                    tItem.isSystem
-                                      ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30'
-                                      : 'bg-muted/50'
-                                  }`}
-                                >
-                                  <Building2 className="size-3 mr-1 opacity-60" />
-                                  {tItem.name}
-                                </Badge>
-                              ))}
-                            </div>
-                          )}
-                        </TableCell>
+                        {!isSingleTenant && (
+                          <TableCell>
+                            {!r.tenants?.length ? (
+                              <span className="text-xs text-muted-foreground">{t('ui:platform.noTenants', '无')}</span>
+                            ) : (
+                              <div className="flex flex-wrap gap-1">
+                                {r.tenants.map((tItem) => (
+                                  <Badge
+                                    key={tItem.id}
+                                    variant="outline"
+                                    className={`text-xs px-1.5 py-0 h-5 ${
+                                      tItem.isSystem
+                                        ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30'
+                                        : 'bg-muted/50'
+                                    }`}
+                                  >
+                                    <Building2 className="size-3 mr-1 opacity-60" />
+                                    {tItem.name}
+                                  </Badge>
+                                ))}
+                              </div>
+                            )}
+                          </TableCell>
+                        )}
                         <TableCell>
                           {r.mfaEnabled ? (
                             <Badge
@@ -530,62 +551,73 @@ export function PlatformAccountsPage() {
                             </Badge>
                           )}
                         </TableCell>
-                        <TableCell className="text-xs text-muted-foreground font-mono">
+                        <TableCell className="text-xs text-muted-foreground font-mono whitespace-nowrap">
                           {formatDate(r.createdAt)}
                         </TableCell>
                         <TableCell className="text-right">
-                          <div className="flex items-center justify-end gap-1.5">
-                            {!r.deletedAt && (
+                          <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+                            {!r.deletedAt ? (
                               <>
                                 <Button
-                                  variant="outline"
+                                  variant="ghost"
                                   size="sm"
-                                  className="h-7 px-2 text-xs"
+                                  className="h-8 px-2 text-xs text-primary hover:text-primary"
                                   onClick={() => openIdentEdit(r)}
                                 >
-                                  <Pencil className="size-3 mr-1" />
-                                  {t('ui:platform.editIdentifiers', '改手机号/邮箱')}
+                                  <Pencil className="size-3.5 mr-1" />
+                                  {t('ui:platform.editIdentifiers', '改标识')}
                                 </Button>
                                 <Button
-                                  variant="outline"
+                                  variant="ghost"
                                   size="sm"
-                                  className="h-7 px-2 text-xs"
+                                  disabled={r.id === currentAccountId}
+                                  className="h-8 px-2 text-xs"
                                   onClick={() => setResetTarget(r)}
                                 >
-                                  <KeyRound className="size-3 mr-1" />
+                                  <KeyRound className="size-3.5 mr-1" />
                                   {t('ui:membersMgmt.actionResetPassword', '重置密码')}
                                 </Button>
                               </>
-                            )}
-                            {r.deletedAt ? (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                className="h-7 px-2 text-xs"
-                                onClick={() => void restoreAccount(r.id)}
-                              >
-                                <RotateCcw className="size-3 mr-1" />
-                                {t('ui:platform.accountRestore', '恢复')}
-                              </Button>
                             ) : (
                               <Button
-                                variant="outline"
+                                variant="ghost"
                                 size="sm"
-                                className="h-7 px-2 text-xs"
-                                onClick={() => openSoftDelete(r)}
+                                className="h-8 px-2 text-xs text-emerald-600 hover:text-emerald-700"
+                                onClick={() => void restoreAccount(r.id)}
                               >
-                                {t('ui:platform.accountDelete', '软删')}
+                                <RotateCcw className="size-3.5 mr-1" />
+                                {t('ui:platform.accountRestore', '恢复')}
                               </Button>
                             )}
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-7 px-2 text-xs text-destructive hover:bg-destructive/10"
-                              onClick={() => openPurge(r)}
-                            >
-                              <Trash2 className="size-3 mr-1" />
-                              {t('ui:platform.accountPurge', '彻底清除')}
-                            </Button>
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  disabled={r.id === currentAccountId}
+                                  className="h-8 w-8 p-0"
+                                >
+                                  <MoreHorizontal className="size-4" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                {!r.deletedAt && (
+                                  <>
+                                    <DropdownMenuItem onClick={() => openSoftDelete(r)}>
+                                      {t('ui:platform.accountDelete', '软删')}
+                                    </DropdownMenuItem>
+                                    <DropdownMenuSeparator />
+                                  </>
+                                )}
+                                <DropdownMenuItem
+                                  className="text-destructive focus:text-destructive"
+                                  onClick={() => openPurge(r)}
+                                >
+                                  <Trash2 className="size-3.5 mr-1.5" />
+                                  {t('ui:platform.accountPurge', '彻底清除')}
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
                           </div>
                         </TableCell>
                       </TableRow>
