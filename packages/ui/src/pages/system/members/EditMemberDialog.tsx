@@ -101,7 +101,6 @@ export function EditMemberDialog({
       }
 
       await apiPut(`/members/${memberId}`, {
-        ...(nameMode === 'editable' ? { name: formData.name } : {}),
         nickname: formData.nickname || undefined,
         roleIds: formData.roleIds,
         extensions: formData.extensions,
@@ -152,24 +151,22 @@ export function EditMemberDialog({
               </div>
             )}
 
-            {/* 成员姓名 */}
+            {/* 显示名称（统一以账号管理为准，此处只读展示） */}
             {nameMode !== 'hidden' && (
               <div className="space-y-1.5">
                 <Label htmlFor="edit-name">
-                  {t('ui:membersMgmt.fieldNameRequired', '成员姓名 *')}
-                  {nameMode === 'readonly' && (
-                    <span className="ml-2 text-[11px] font-normal text-muted-foreground">{t('ui:membersMgmt.readonlyTag', '（只读）')}</span>
-                  )}
+                  {t('ui:membersMgmt.fieldAccountDisplayName', '显示名称（以账号为准）')}
                 </Label>
                 <Input
                   id="edit-name"
                   value={formData.name}
-                  onChange={(e) => setFormData((prev) => ({ ...prev, name: e.target.value }))}
-                  placeholder={t('ui:membersMgmt.placeholderName', '如：张三')}
-                  disabled={submitting || nameMode === 'readonly'}
-                  readOnly={nameMode === 'readonly'}
-                  required={nameMode === 'editable'}
+                  disabled
+                  readOnly
+                  className="bg-muted text-muted-foreground"
                 />
+                <p className="text-[11px] text-muted-foreground">
+                  {t('ui:membersMgmt.displayNameFromAccountHint', '统一以账号管理中的显示名称为准，如需改名请前往账号管理。')}
+                </p>
               </div>
             )}
 

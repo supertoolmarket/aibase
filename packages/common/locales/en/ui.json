@@ -2894,7 +2894,9 @@
     "resetPasswordDoneDesc": "A one-time temporary password has been generated. Copy and share it securely now; it cannot be viewed again after closing.",
     "resetPasswordOnceWarning": "This temporary password is shown only once and is never stored in audit logs.",
     "confirmResetPassword": "Reset & Sign Out Sessions",
-    "resetPasswordFailed": "Failed to reset password"
+    "resetPasswordFailed": "Failed to reset password",
+    "fieldAccountDisplayName": "Display Name (From Account)",
+    "displayNameFromAccountHint": "Synced from Account Management. Edit display name in Account Management."
   },
   "rolesMgmt": {
     "pageTitle": "Roles & Permissions",

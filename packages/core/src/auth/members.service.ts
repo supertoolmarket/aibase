@@ -248,7 +248,15 @@ export class MembersService {
         accountId: m.accountId,
         tenantId: m.tenantId,
         name: hideName ? null : (m.accountDisplayName || m.name || ''),
-        i18n_name: hideName ? null : (m.i18n_name ?? null),
+        i18n_name: hideName
+          ? null
+          : m.accountDisplayName &&
+              m.i18n_name &&
+              typeof m.i18n_name === 'object' &&
+              (m.i18n_name as Record<string, string>).zh_cn &&
+              m.accountDisplayName !== (m.i18n_name as Record<string, string>).zh_cn
+            ? null
+            : (m.i18n_name ?? null),
         username: hideUsername ? null : resolvedUsername,
         email: hideIdentifier ? null : resolvedEmail,
         phone: hideIdentifier ? null : resolvedPhone,

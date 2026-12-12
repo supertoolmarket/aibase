@@ -2893,7 +2893,9 @@
     "resetPasswordDoneDesc": "已生成一次性临时密码，请立即复制并安全转交本人。关闭弹窗后将无法再次查看。",
     "resetPasswordOnceWarning": "此临时密码仅展示一次，且不会记录在审计日志中。",
     "confirmResetPassword": "确认重置并踢下线",
-    "resetPasswordFailed": "重置密码失败"
+    "resetPasswordFailed": "重置密码失败",
+    "fieldAccountDisplayName": "显示名称（以账号为准）",
+    "displayNameFromAccountHint": "统一以账号管理中的显示名称为准，如需改名请前往账号管理。"
   },
   "rolesMgmt": {
     "pageTitle": "角色与权限",
