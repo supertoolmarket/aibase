@@ -5,8 +5,8 @@ import { RefreshCw, Building2, DatabaseZap, RotateCw } from 'lucide-react';
 import { Toaster } from 'sonner';
 import { spaNavigate } from './router/spaNavigate.js';
 import { getAdminLogicalPath, isSafeAdminRoute } from './router/basePath.js';
-import { LoginPage } from './pages/login/LoginPage.js';
-import { RegisterPage } from './pages/register/RegisterPage.js';
+import { LoginPage, type LoginPageProps } from './pages/login/LoginPage.js';
+import { RegisterPage, type RegisterPageProps } from './pages/register/RegisterPage.js';
 import { SetupPage } from './pages/setup/SetupPage.js';
 import { TenantSudoDialog } from './pages/security/TenantSudoDialog.js';
 import { CredentialUpgradeDialog } from './pages/login/CredentialUpgradeDialog.js';
@@ -35,6 +35,10 @@ export interface AdminAppProps {
   customProviders?: AdminCustomProvider[];
   registry?: ExtensionRegistry;
   customExtensions?: AdminDashboardExtensionConfig[];
+  /** Optional custom login page component replacing the built-in LoginPage. */
+  LoginComponent?: React.ComponentType<LoginPageProps>;
+  /** Optional custom registration page component replacing the built-in RegisterPage. */
+  RegisterComponent?: React.ComponentType<RegisterPageProps>;
 }
 
 const EMPTY_PROVIDERS: AdminCustomProvider[] = [];
@@ -44,6 +48,8 @@ export function AdminApp({
   customProviders = EMPTY_PROVIDERS,
   registry,
   customExtensions = EMPTY_EXTENSIONS,
+  LoginComponent,
+  RegisterComponent,
 }: AdminAppProps) {
   const { t } = useTranslation();
   const account = useAuthStore((s) => s.account);
@@ -152,6 +158,26 @@ export function AdminApp({
   const setShowSelectTenantDialog = useAuthStore((s) => s.setShowSelectTenantDialog);
 
   const [notification, setNotification] = useState<string | null>(null);
+  const ResolvedLoginComponent = useMemo(() => {
+    if (LoginComponent) return LoginComponent;
+    for (let i = customExtensions.length - 1; i >= 0; i -= 1) {
+      if (customExtensions[i]?.authPages?.LoginComponent) {
+        return customExtensions[i].authPages!.LoginComponent as React.ComponentType<LoginPageProps>;
+      }
+    }
+    return LoginPage;
+  }, [LoginComponent, customExtensions]);
+
+  const ResolvedRegisterComponent = useMemo(() => {
+    if (RegisterComponent) return RegisterComponent;
+    for (let i = customExtensions.length - 1; i >= 0; i -= 1) {
+      if (customExtensions[i]?.authPages?.RegisterComponent) {
+        return customExtensions[i].authPages!.RegisterComponent as React.ComponentType<RegisterPageProps>;
+      }
+    }
+    return RegisterPage;
+  }, [RegisterComponent, customExtensions]);
+
   const [setupStatus, setSetupStatus] = useState<{
     checked: boolean;
     completed: boolean;
@@ -490,9 +516,9 @@ export function AdminApp({
     const norm = currentPath.toLowerCase();
     content =
       norm === '/register' || norm.startsWith('/register?') ? (
-        <RegisterPage onSuccess={handleLoginSuccess} />
+        <ResolvedRegisterComponent onSuccess={handleLoginSuccess} />
       ) : (
-        <LoginPage onSuccess={handleLoginSuccess} />
+        <ResolvedLoginComponent onSuccess={handleLoginSuccess} />
       );
   } else {
     content = (

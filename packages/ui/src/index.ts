@@ -54,7 +54,12 @@ export * from './router/routes.js';
 
 // Views & Pages
 export * from './pages/login/LoginPage.js';
+export * from './pages/login/useLoginFlow.js';
+export * from './pages/login/AuthPortalShell.js';
 export * from './pages/login/CredentialUpgradeDialog.js';
+export * from './pages/register/RegisterPage.js';
+export * from './pages/register/useRegisterFlow.js';
+export * from './router/spaNavigate.js';
 export * from './pages/system/members/CreateMemberDialog.js';
 export * from './pages/system/members/EditMemberDialog.js';
 export * from './pages/system/members/MemberDetailSheet.js';

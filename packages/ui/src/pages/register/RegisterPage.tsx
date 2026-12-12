@@ -1,7 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertCircle, ArrowRight, Eye, EyeOff, Lock } from 'lucide-react';
-import { toast } from 'sonner';
 import { Button } from '../../components/ui/button.js';
 import { Input } from '../../components/ui/input.js';
 import { Label } from '../../components/ui/label.js';
@@ -13,84 +12,19 @@ import {
   AUTH_PASSWORD_INPUT_CLASS,
   AUTH_SUBMIT_BTN_CLASS,
 } from '../login/AuthPortalShell.js';
-import { useAuthStore } from '../../stores/auth.store.js';
-import { spaNavigate } from '../../router/spaNavigate.js';
+import { useRegisterFlow, validateRegisterPassword } from './useRegisterFlow.js';
+
+export { validateRegisterPassword };
 
 export interface RegisterPageProps {
   onSuccess?: () => void | Promise<void>;
 }
 
-export function validateRegisterPassword(password: string): string | null {
-  if (!password || password.length < 8) {
-    return '密码长度至少为 8 位';
-  }
-  if (!/^(?=.*[A-Za-z])(?=.*\d).+$/.test(password)) {
-    return '密码需同时包含字母和数字';
-  }
-  return null;
-}
-
 export const RegisterPage: React.FC<RegisterPageProps> = ({ onSuccess }) => {
   const { t } = useTranslation();
-  const allowRegister = useAuthStore((s) => s.allowRegister);
-  const refreshPlatformSettings = useAuthStore((s) => s.refreshPlatformSettings);
-  const register = useAuthStore((s) => s.register);
-  const selectTenant = useAuthStore((s) => s.selectTenant);
-  const logout = useAuthStore((s) => s.logout);
+  const flow = useRegisterFlow({ onSuccess });
 
-  useEffect(() => {
-    void refreshPlatformSettings();
-  }, [refreshPlatformSettings]);
-
-  const [identifier, setIdentifier] = useState('');
-  const [displayName, setDisplayName] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg(null);
-
-    if (!password || password.length < 8) {
-      setErrorMsg(t('ui:register.toast.passwordTooShort', '密码长度至少为 8 位'));
-      return;
-    }
-    if (!/^(?=.*[A-Za-z])(?=.*\d).+$/.test(password)) {
-      setErrorMsg(t('ui:register.toast.passwordComplexity', '密码需同时包含字母和数字'));
-      return;
-    }
-    if (password !== confirmPassword) {
-      setErrorMsg(t('ui:register.toast.passwordMismatch', '两次输入的密码不一致'));
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const tenants = await register(identifier.trim(), password, displayName.trim() || undefined);
-      toast.success(t('ui:register.toast.success', '注册成功'));
-      if (tenants.length === 1) {
-        await selectTenant(tenants[0].tenantId);
-        if (onSuccess) {
-          await onSuccess();
-        } else {
-          spaNavigate('/');
-        }
-      } else {
-        await logout();
-        spaNavigate('/login?noTenant=1');
-      }
-    } catch (err: any) {
-      setErrorMsg(err?.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  if (!allowRegister) {
+  if (!flow.allowRegister) {
     return (
       <AuthPortalShell
         dataTestId="register-page"
@@ -107,7 +41,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onSuccess }) => {
           <Button
             type="button"
             className={AUTH_SUBMIT_BTN_CLASS}
-            onClick={() => spaNavigate('/login')}
+            onClick={flow.goToLogin}
             data-testid="register-to-login-btn"
           >
             <span>{t('ui:register.backToLogin', '返回登录')}</span>
@@ -128,7 +62,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onSuccess }) => {
           {t('ui:register.hasAccount', '已有账号？')}
           <button
             type="button"
-            onClick={() => spaNavigate('/login')}
+            onClick={flow.goToLogin}
             className="ml-1.5 font-medium text-zinc-950 dark:text-white underline underline-offset-4 hover:opacity-75 cursor-pointer"
             data-testid="register-to-login-btn"
           >
@@ -137,14 +71,14 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onSuccess }) => {
         </>
       }
     >
-      {errorMsg && (
+      {flow.errorMsg && (
         <Alert variant="destructive" className="mb-4 py-2.5" data-testid="register-error-alert">
           <AlertCircle className="h-4 w-4" />
-          <AlertDescription className="text-xs ml-2 font-medium leading-relaxed">{errorMsg}</AlertDescription>
+          <AlertDescription className="text-xs ml-2 font-medium leading-relaxed">{flow.errorMsg}</AlertDescription>
         </Alert>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-3.5">
+      <form onSubmit={flow.submitRegister} className="space-y-3.5">
         <div className="space-y-1.5">
           <Label htmlFor="reg-identifier" className={AUTH_LABEL_CLASS}>
             {t('ui:register.identifier', '手机号 / 邮箱')}
@@ -153,9 +87,9 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onSuccess }) => {
             id="reg-identifier"
             placeholder={t('ui:register.identifierPlaceholder', '请输入手机号或邮箱')}
             autoComplete="username"
-            value={identifier}
-            onChange={(e) => setIdentifier(e.target.value)}
-            disabled={loading}
+            value={flow.identifier}
+            onChange={(e) => flow.setIdentifier(e.target.value)}
+            disabled={flow.loading}
             className={AUTH_INPUT_CLASS}
             required
           />
@@ -169,9 +103,9 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onSuccess }) => {
             id="reg-displayName"
             placeholder={t('ui:register.nicknamePlaceholder', '如：张三')}
             autoComplete="name"
-            value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
-            disabled={loading}
+            value={flow.displayName}
+            onChange={(e) => flow.setDisplayName(e.target.value)}
+            disabled={flow.loading}
             className={AUTH_INPUT_CLASS}
           />
         </div>
@@ -183,23 +117,23 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onSuccess }) => {
           <div className="relative">
             <Input
               id="reg-password"
-              type={showPassword ? 'text' : 'password'}
+              type={flow.showPassword ? 'text' : 'password'}
               placeholder={t('ui:register.passwordPlaceholder', '至少 8 位，需包含字母与数字')}
               autoComplete="new-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              disabled={loading}
+              value={flow.password}
+              onChange={(e) => flow.setPassword(e.target.value)}
+              disabled={flow.loading}
               className={AUTH_PASSWORD_INPUT_CLASS}
               required
             />
             <button
               type="button"
               tabIndex={-1}
-              onClick={() => setShowPassword((v) => !v)}
-              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              onClick={() => flow.setShowPassword((v) => !v)}
+              aria-label={flow.showPassword ? 'Hide password' : 'Show password'}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
             >
-              {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+              {flow.showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
             </button>
           </div>
         </div>
@@ -211,32 +145,33 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onSuccess }) => {
           <div className="relative">
             <Input
               id="reg-confirm"
-              type={showConfirmPassword ? 'text' : 'password'}
+              type={flow.showConfirmPassword ? 'text' : 'password'}
               placeholder={t('ui:register.confirmPasswordPlaceholder', '请再次输入密码')}
               autoComplete="new-password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              disabled={loading}
+              value={flow.confirmPassword}
+              onChange={(e) => flow.setConfirmPassword(e.target.value)}
+              disabled={flow.loading}
               className={AUTH_PASSWORD_INPUT_CLASS}
               required
             />
             <button
               type="button"
               tabIndex={-1}
-              onClick={() => setShowConfirmPassword((v) => !v)}
-              aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+              onClick={() => flow.setShowConfirmPassword((v) => !v)}
+              aria-label={flow.showConfirmPassword ? 'Hide password' : 'Show password'}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
             >
-              {showConfirmPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+              {flow.showConfirmPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
             </button>
           </div>
         </div>
 
-        <Button type="submit" className={AUTH_SUBMIT_BTN_CLASS} disabled={loading} data-testid="register-submit-btn">
-          <span>{loading ? t('ui:register.btnRegistering', '注册中…') : t('ui:register.btnRegister', '注册')}</span>
-          {!loading && <ArrowRight className="ml-1.5 size-4 transition-transform group-hover:translate-x-0.5" />}
+        <Button type="submit" className={AUTH_SUBMIT_BTN_CLASS} disabled={flow.loading} data-testid="register-submit-btn">
+          <span>{flow.loading ? t('ui:register.btnRegistering', '注册中…') : t('ui:register.btnRegister', '注册')}</span>
+          {!flow.loading && <ArrowRight className="ml-1.5 size-4 transition-transform group-hover:translate-x-0.5" />}
         </Button>
       </form>
     </AuthPortalShell>
   );
 };
+export default RegisterPage;

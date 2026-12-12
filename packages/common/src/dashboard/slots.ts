@@ -31,6 +31,12 @@ export interface AdminDashboardExtensionConfig {
 
   capabilities?: ExtensionCapabilityDeclaration[];
 
+  /** Optional full-page authentication overrides supplied by host or plugin extensions. */
+  authPages?: {
+    LoginComponent?: DashboardComponent<{ onSuccess?: () => void }>;
+    RegisterComponent?: DashboardComponent<{ onSuccess?: () => void | Promise<void> }>;
+  };
+
   navItems?: Array<{
     code: string;
     label: string;
