@@ -2,6 +2,7 @@ export * from './database/database.module.js';
 export * from './database/db-pool-config.js';
 export * from './database/m13-db-guard.js';
 export * from './database/plugin-schema-installer.js';
+export * from './database/core-schema-upgrader.js';
 export {
   PluginExtensionStoreImpl,
   SecurityViolationException,

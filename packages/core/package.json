@@ -25,7 +25,8 @@
     "test:m405": "node --test test/m4-05-menu-datascope-field.spec.mjs",
     "test:m406": "node --test test/m4-06-setup-register.spec.mjs",
     "db:verify": "node scripts/verify-admin2-schema.mjs",
-    "db:apply": "node scripts/apply-admin2-schema.mjs"
+    "db:apply": "node scripts/apply-admin2-schema.mjs",
+    "db:preflight": "node scripts/upgrade-preflight.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",

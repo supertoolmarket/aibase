@@ -9,6 +9,7 @@ import { AuthModule } from '../auth/auth.module.js';
 import { RealtimeModule } from '../realtime/realtime.module.js';
 import { PlatformSchedulerModule } from '../scheduler/scheduler.module.js';
 import { PluginSchemaInstaller } from '../database/plugin-schema-installer.js';
+import { CoreSchemaUpgrader } from '../database/core-schema-upgrader.js';
 import { PluginExtensionService } from '../database/plugin-extension.service.js';
 import { PermissionRegistry } from '../auth/permission-registry.js';
 import { JobReconciliationService } from '../scheduler/job-reconciliation.service.js';
@@ -409,6 +410,13 @@ export class PluginBootstrapper {
   ): Promise<void> {
     this.validateFullstackConsistency(backendPlugins, frontendPlugins);
     const sortedPlugins = this.sortPlugins(backendPlugins);
+
+    const coreUpgrade = await CoreSchemaUpgrader.upgradeIfNeeded(pool, options);
+    if (coreUpgrade.appliedMigrations.length > 0) {
+      console.log(
+        `[CoreSchemaUpgrader] Upgraded core schema v${coreUpgrade.previousVersion} -> v${coreUpgrade.currentVersion} (applied: ${coreUpgrade.appliedMigrations.join(', ')})`,
+      );
+    }
 
     await JobReconciliationService.installAuthoritativeSchema(pool, options);
 

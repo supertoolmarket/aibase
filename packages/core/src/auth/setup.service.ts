@@ -20,6 +20,7 @@ import {
   PluginSchemaInstaller,
   type PluginSchemaDefinition,
 } from '../database/plugin-schema-installer.js';
+import { CoreSchemaUpgrader } from '../database/core-schema-upgrader.js';
 import { generateId, ID_PREFIXES } from '../common/utils/id.js';
 import { hashPassword } from '../common/utils/password.js';
 import { ComplianceService, parseTierFromEnv } from './compliance.service.js';
@@ -362,6 +363,10 @@ export class SetupService {
       this.logger.log('✅ 执行内核 schema.sql 成功');
 
       await this.applyRestrictedRoleCredentials(pool, roleCredentials);
+      await CoreSchemaUpgrader.recordBaselineForFreshInstall(pool, {
+        runtimeRole: roleCredentials.appUser,
+        schedulerRole: roleCredentials.schedulerUser,
+      });
 
       if (Array.isArray(this.pluginSchemas) && this.pluginSchemas.length > 0) {
         const adminOwnerUser =

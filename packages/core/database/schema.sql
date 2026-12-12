@@ -1451,3 +1451,21 @@ REVOKE ALL ON FUNCTION fn_admin2_find_session_by_id(VARCHAR, VARCHAR) FROM PUBLI
 REVOKE ALL ON FUNCTION fn_admin2_touch_session(VARCHAR, VARCHAR) FROM PUBLIC, admin2_app_user;
 REVOKE ALL ON FUNCTION fn_admin2_revoke_session(VARCHAR, VARCHAR, VARCHAR) FROM PUBLIC, admin2_app_user;
 REVOKE ALL ON FUNCTION fn_admin2_find_account_id_by_username(VARCHAR) FROM PUBLIC, admin2_app_user;
+
+CREATE TABLE IF NOT EXISTS "admin_core_schema_migrations" (
+  "id" varchar(128) PRIMARY KEY,
+  "schema_version" integer NOT NULL,
+  "checksum" varchar(64) NOT NULL,
+  "description" text,
+  "applied_at" timestamptz DEFAULT now() NOT NULL
+);
+
+COMMENT ON TABLE "admin_core_schema_migrations" IS 'Tracks applied AIBase core database schema migrations and baseline versions';
+COMMENT ON COLUMN "admin_core_schema_migrations"."id" IS 'Stable migration identifier';
+COMMENT ON COLUMN "admin_core_schema_migrations"."schema_version" IS 'Monotonic core schema version number';
+COMMENT ON COLUMN "admin_core_schema_migrations"."checksum" IS 'SHA-256 checksum of the raw migration SQL';
+COMMENT ON COLUMN "admin_core_schema_migrations"."description" IS 'Human-readable migration summary';
+COMMENT ON COLUMN "admin_core_schema_migrations"."applied_at" IS 'Timestamp when the migration was recorded';
+
+REVOKE ALL ON "admin_core_schema_migrations" FROM PUBLIC;
+REVOKE ALL ON "admin_core_schema_migrations" FROM admin2_app_user;

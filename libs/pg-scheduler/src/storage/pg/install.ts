@@ -67,6 +67,11 @@ export async function createSchemaIfNeeded(
     await client.query(schemaSql(prefix));
     const { rows } = await client.query(`SELECT version FROM ${versionTable} ORDER BY version DESC LIMIT 1`);
     const installed = rows.length > 0 ? Number(rows[0].version) : null;
+    if (installed !== null && installed > SCHEMA_VERSION) {
+      throw new Error(
+        `[pg-scheduler] 调度表版本 (v${installed}) 高于当前程序支持版本 (v${SCHEMA_VERSION})，拒绝降级`,
+      );
+    }
     if (installed !== SCHEMA_VERSION) {
       await client.query(`DELETE FROM ${versionTable}`);
       await client.query(`INSERT INTO ${versionTable} (version) VALUES ($1)`, [SCHEMA_VERSION]);
