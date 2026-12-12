@@ -17,8 +17,10 @@ import {
   X,
   AlertTriangle,
   KeyRound,
+  Pencil,
 } from 'lucide-react';
-import { apiGet, apiDelete, apiPost } from '../../http/client.js';
+import { apiGet, apiDelete, apiPatch, apiPost } from '../../http/client.js';
+import { Label } from '../../components/ui/label.js';
 import { ResetPasswordResultDialog } from '../../components/common/ResetPasswordResultDialog.js';
 import { Button } from '../../components/ui/button.js';
 import { Badge } from '../../components/ui/badge.js';
@@ -93,6 +95,38 @@ export function PlatformAccountsPage() {
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [resetTarget, setResetTarget] = useState<ManagedAccountRow | null>(null);
+  const [identTarget, setIdentTarget] = useState<ManagedAccountRow | null>(null);
+  const [identPhone, setIdentPhone] = useState('');
+  const [identEmail, setIdentEmail] = useState('');
+  const [identError, setIdentError] = useState<string | null>(null);
+  const [identSaving, setIdentSaving] = useState(false);
+
+  const openIdentEdit = (row: ManagedAccountRow) => {
+    setIdentError(null);
+    setIdentPhone(row.identityType === 'phone' ? (row.primaryIdentifier || '') : '');
+    setIdentEmail(row.identityType === 'email' ? (row.primaryIdentifier || '') : '');
+    setIdentTarget(row);
+  };
+
+  async function saveAccountIdentifiers(e: React.FormEvent) {
+    e.preventDefault();
+    if (!identTarget) return;
+    setIdentError(null);
+    setIdentSaving(true);
+    try {
+      await apiPatch(`/platform-settings/accounts/${identTarget.id}/identifiers`, {
+        ...(identPhone.trim() ? { phone: identPhone.trim() } : {}),
+        ...(identEmail.trim() ? { email: identEmail.trim() } : {}),
+      });
+      toast.success(t('ui:platform.accountIdentifiersSaved', '账号登录标识已更新'));
+      setIdentTarget(null);
+      await loadAllAccounts();
+    } catch (err: any) {
+      setIdentError(err?.message || t('ui:platform.accountIdentifiersSaveFailed', '更新账号标识失败'));
+    } finally {
+      setIdentSaving(false);
+    }
+  }
 
   const openSoftDelete = (r: ManagedAccountRow) => {
     setDialogError(null);
@@ -499,15 +533,26 @@ export function PlatformAccountsPage() {
                         <TableCell className="text-right">
                           <div className="flex items-center justify-end gap-1.5">
                             {!r.deletedAt && (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                className="h-7 px-2 text-xs"
-                                onClick={() => setResetTarget(r)}
-                              >
-                                <KeyRound className="size-3 mr-1" />
-                                {t('ui:membersMgmt.actionResetPassword', '重置密码')}
-                              </Button>
+                              <>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-7 px-2 text-xs"
+                                  onClick={() => openIdentEdit(r)}
+                                >
+                                  <Pencil className="size-3 mr-1" />
+                                  {t('ui:platform.editIdentifiers', '改手机号/邮箱')}
+                                </Button>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-7 px-2 text-xs"
+                                  onClick={() => setResetTarget(r)}
+                                >
+                                  <KeyRound className="size-3 mr-1" />
+                                  {t('ui:membersMgmt.actionResetPassword', '重置密码')}
+                                </Button>
+                              </>
                             )}
                             {r.deletedAt ? (
                               <Button
@@ -628,6 +673,54 @@ export function PlatformAccountsPage() {
           )
         }
       />
+
+      <Dialog
+        open={Boolean(identTarget)}
+        onOpenChange={(o) => {
+          if (!identSaving && !o) {
+            setIdentTarget(null);
+            setIdentError(null);
+          }
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t('ui:platform.editIdentifiersTitle', '修改账号手机号 / 邮箱')}</DialogTitle>
+          </DialogHeader>
+          <ModalAlert message={identError} onClose={() => setIdentError(null)} />
+          <form onSubmit={saveAccountIdentifiers} className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="acct-phone">{t('ui:membersMgmt.fieldPhone', '手机号')}</Label>
+              <Input
+                id="acct-phone"
+                value={identPhone}
+                onChange={(e) => setIdentPhone(e.target.value)}
+                placeholder="13800000001"
+                disabled={identSaving}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="acct-email">{t('ui:membersMgmt.fieldEmail', '邮箱')}</Label>
+              <Input
+                id="acct-email"
+                type="email"
+                value={identEmail}
+                onChange={(e) => setIdentEmail(e.target.value)}
+                placeholder="user@company.com"
+                disabled={identSaving}
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setIdentTarget(null)} disabled={identSaving}>
+                {t('common:cancel', '取消')}
+              </Button>
+              <Button type="submit" disabled={identSaving}>
+                {t('common:save', '保存')}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
