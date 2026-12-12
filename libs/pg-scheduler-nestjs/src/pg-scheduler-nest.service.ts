@@ -311,6 +311,7 @@ export class PgSchedulerNestService implements OnModuleInit, OnApplicationBootst
       await store.ensureDefault({
         code: meta.code,
         cronOrRepeat: meta.cronOrRepeat,
+        enabled: meta.enabled,
         remark: meta.remark ?? null,
         category: meta.category ?? this.defaultCategory,
         appModule: this.appModule,

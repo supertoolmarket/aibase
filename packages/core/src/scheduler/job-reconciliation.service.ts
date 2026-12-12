@@ -127,6 +127,7 @@ export class JobReconciliationService implements OnApplicationBootstrap, OnAppli
               await taskDefStore.ensureDefault({
                 code: jobCode,
                 cronOrRepeat: meta.cronOrRepeat,
+                enabled: meta.enabled,
                 remark: meta.remark ?? null,
                 category: meta.category ?? 'platform-maintenance',
                 appModule: plugin.name,

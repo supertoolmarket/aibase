@@ -18,6 +18,8 @@ export interface PlatformJobMeta {
   category?: string;
   /** 取件优先级（越小越先，默认 2）。 */
   priority?: number;
+  /** 首次 seed 时的默认启停状态（默认 true；设为 false 可让任务初次默认停用）。 */
+  enabled?: boolean;
 }
 
 /** 声明一个平台周期任务：标注在 `implements IJobHandler` 的服务类上。 */

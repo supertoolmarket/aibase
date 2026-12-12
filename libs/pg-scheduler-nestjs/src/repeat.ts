@@ -30,8 +30,17 @@ function getCronParser(): any {
  */
 export function platformComputeRepeat(repeat: string, base: Date): NextRepeat | null {
   if (!repeat || !repeat.trim()) return null;
-  if (repeat.startsWith('R')) {
-    return computeNextRepeat(repeat, base);
+  const trimmed = repeat.trim();
+  if (trimmed.startsWith('R')) {
+    return computeNextRepeat(trimmed, base);
+  }
+  // Support optional leading TZ=<iana> or CRON_TZ=<iana> prefix for deterministic timezone scheduling
+  let tz: string | undefined;
+  let cronExpr = trimmed;
+  const tzMatch = /^(?:CRON_)?TZ=([^\s]+)\s+(.+)$/.exec(trimmed);
+  if (tzMatch) {
+    tz = tzMatch[1];
+    cronExpr = tzMatch[2].trim();
   }
   // cron
   const cp = getCronParser();
@@ -39,7 +48,7 @@ export function platformComputeRepeat(repeat: string, base: Date): NextRepeat | 
   try {
     const parseFn = cp.parse ?? cp.parseExpression;
     if (!parseFn) return null;
-    const interval = parseFn(repeat, { currentDate: base });
+    const interval = parseFn(cronExpr, tz ? { currentDate: base, tz } : { currentDate: base });
     const time = interval.next().toDate() as Date;
     return { time, nextRepeat: repeat };
   } catch {

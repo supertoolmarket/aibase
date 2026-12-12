@@ -1,9 +1,11 @@
 import type { AdminDashboardExtensionConfig, AdminFrontendPlugin } from '@supertoolmarket/admin-common';
 import { TaskCenterPage } from './TaskCenterPage.js';
 import { ModuleGraphPage } from './ModuleGraphPage.js';
+import { DatabaseBackupPage } from './DatabaseBackupPage.js';
 
 export * from './TaskCenterPage.js';
 export * from './ModuleGraphPage.js';
+export * from './DatabaseBackupPage.js';
 
 export const systemToolsDashboardExtension: AdminDashboardExtensionConfig = {
   navItems: [
@@ -29,6 +31,17 @@ export const systemToolsDashboardExtension: AdminDashboardExtensionConfig = {
       requiresPermission: ['menu:module-graph'],
       instanceOperatorOnly: true,
     },
+    {
+      code: 'platform:backup',
+      label: '数据库备份',
+      i18nKey: 'ui:menu.database-backup',
+      path: '/platform/backup',
+      icon: 'Database',
+      parentCode: 'sys-config',
+      order: 260,
+      requiresPermission: ['op:backup:view'],
+      instanceOperatorOnly: true,
+    },
   ],
   routes: [
     {
@@ -41,6 +54,12 @@ export const systemToolsDashboardExtension: AdminDashboardExtensionConfig = {
       path: '/system/module-graph',
       component: ModuleGraphPage,
       requiresPermission: ['menu:module-graph'],
+      instanceOperatorOnly: true,
+    },
+    {
+      path: '/platform/backup',
+      component: DatabaseBackupPage,
+      requiresPermission: ['op:backup:view'],
       instanceOperatorOnly: true,
     },
   ],

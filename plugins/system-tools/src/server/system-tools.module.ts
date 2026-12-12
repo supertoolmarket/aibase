@@ -3,6 +3,9 @@ import { ModuleGraphModule } from '@supertoolmarket/nest-module-graph';
 import { JwtAuthGuard, InstanceOperatorGuard } from '@supertoolmarket/admin-core';
 import { TaskCenterController } from './task-center.controller.js';
 import { ModuleGraphPermissionGuard } from './module-graph-permission.guard.js';
+import { BackupController } from './backup.controller.js';
+import { BackupService } from './backup.service.js';
+import { InstanceBackupJobHandler } from './backup.job.js';
 
 const ENGINE_MODULE_NAMES = new Set([
   'BpmnEngineModule',
@@ -54,8 +57,8 @@ const CORE_MODULE_NAMES = new Set([
       },
     }),
   ],
-  controllers: [TaskCenterController],
-  providers: [ModuleGraphPermissionGuard],
-  exports: [],
+  controllers: [TaskCenterController, BackupController],
+  providers: [ModuleGraphPermissionGuard, BackupService, InstanceBackupJobHandler],
+  exports: [BackupService],
 })
 export class SystemToolsModule {}

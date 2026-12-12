@@ -50,6 +50,7 @@ export * from './auth/compliance.service.js';
 export * from './auth/compliance.controller.js';
 export * from './auth/dto/compliance.dto.js';
 export * from './auth/mfa.service.js';
+export { encryptBackupSecret, decryptBackupSecret } from './auth/crypto.js';
 export * from './auth/login-throttle.service.js';
 export * from './auth/deployment.config.js';
 export * from './auth/platform-settings.util.js';
