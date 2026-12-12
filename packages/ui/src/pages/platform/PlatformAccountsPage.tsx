@@ -167,6 +167,19 @@ export function PlatformAccountsPage() {
     void loadAllAccounts();
   }, [loadAllAccounts]);
 
+  useEffect(() => {
+    if (!confirmAction && !resetTarget && !identTarget && typeof document !== 'undefined') {
+      if (document.body.style.pointerEvents === 'none') {
+        document.body.style.pointerEvents = '';
+      }
+    }
+    return () => {
+      if (typeof document !== 'undefined' && document.body.style.pointerEvents === 'none') {
+        document.body.style.pointerEvents = '';
+      }
+    };
+  }, [confirmAction, resetTarget, identTarget]);
+
   async function execSoftDelete() {
     const row = confirmAction!.row;
     setBusy(true);
@@ -589,7 +602,7 @@ export function PlatformAccountsPage() {
                                 {t('ui:platform.accountRestore', '恢复')}
                               </Button>
                             )}
-                            <DropdownMenu>
+                            <DropdownMenu modal={false}>
                               <DropdownMenuTrigger asChild>
                                 <Button
                                   variant="ghost"
@@ -603,7 +616,7 @@ export function PlatformAccountsPage() {
                               <DropdownMenuContent align="end">
                                 {!r.deletedAt && (
                                   <>
-                                    <DropdownMenuItem onClick={() => openSoftDelete(r)}>
+                                    <DropdownMenuItem onSelect={() => window.setTimeout(() => openSoftDelete(r), 0)}>
                                       {t('ui:platform.accountDelete', '软删')}
                                     </DropdownMenuItem>
                                     <DropdownMenuSeparator />
@@ -611,7 +624,7 @@ export function PlatformAccountsPage() {
                                 )}
                                 <DropdownMenuItem
                                   className="text-destructive focus:text-destructive"
-                                  onClick={() => openPurge(r)}
+                                  onSelect={() => window.setTimeout(() => openPurge(r), 0)}
                                 >
                                   <Trash2 className="size-3.5 mr-1.5" />
                                   {t('ui:platform.accountPurge', '彻底清除')}
