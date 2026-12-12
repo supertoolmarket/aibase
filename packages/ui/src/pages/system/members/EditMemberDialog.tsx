@@ -14,6 +14,7 @@ import { ModalAlert } from '../../../components/common/ModalAlert.js';
 import { apiGet, apiPut } from '../../../http/client.js';
 import { useExtensionFormFields } from '../../../framework/extensions/ExtensionContext.js';
 import { useFieldPermission } from '../../../hooks/use-field-permission.js';
+import { useAuthStore } from '../../../stores/auth.store.js';
 import { Loader2, UserCog } from 'lucide-react';
 
 export interface EditMemberDialogProps {
@@ -38,12 +39,16 @@ export function EditMemberDialog({
 
   const [formData, setFormData] = useState({
     identifier: '',
+    username: '',
+    phone: '',
+    email: '',
     name: '',
     nickname: '',
     roleIds: [] as string[],
     extensions: {} as Record<string, any>,
   });
 
+  const isSingleTenant = useAuthStore((s) => s.deploymentMode) === 'singleTenant';
   const extensionFields = useExtensionFormFields('member');
   const identifierMode = useFieldPermission('field:member:identifier');
   const nameMode = useFieldPermission('field:member:name');
@@ -56,8 +61,12 @@ export function EditMemberDialog({
     apiGet<any>(`/members/${memberId}`)
       .then((member) => {
         if (member) {
+          const idents: Array<{ type: string; value: string }> = Array.isArray(member.identities) ? member.identities : [];
           setFormData({
-            identifier: member.identifier || member.identities?.[0]?.value || '',
+            identifier: member.identifier || idents[0]?.value || '',
+            username: member.username || idents.find((i) => i.type === 'username')?.value || '',
+            phone: member.phone || idents.find((i) => i.type === 'phone')?.value || '',
+            email: member.email || idents.find((i) => i.type === 'email')?.value || '',
             name: member.name || '',
             nickname: member.nickname || '',
             roleIds: (member.roles || []).map((r: any) => r.id),
@@ -102,6 +111,12 @@ export function EditMemberDialog({
 
       await apiPut(`/members/${memberId}`, {
         ...(nameMode === 'editable' ? { name: formData.name } : {}),
+        ...(isSingleTenant && identifierMode === 'editable'
+          ? {
+              phone: formData.phone.trim(),
+              email: formData.email.trim(),
+            }
+          : {}),
         nickname: formData.nickname || undefined,
         roleIds: formData.roleIds,
         extensions: formData.extensions,
@@ -138,18 +153,59 @@ export function EditMemberDialog({
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4 py-2">
-            {/* 手机号/登录标识（受字段三态控制，默认只读；请在账号管理中修改全局凭据） */}
+            {/* 登录标识：单租户下放给租户管理员修改手机号/邮箱；多租户保持只读由平台账号管理统一维护 */}
             {identifierMode !== 'hidden' && (
-              <div className="space-y-1.5">
-                <Label htmlFor="edit-identifier">{t('ui:membersMgmt.fieldIdentifier', '手机号 / 账号标识')}</Label>
-                <Input
-                  id="edit-identifier"
-                  value={formData.identifier}
-                  disabled
-                  className="bg-muted text-muted-foreground font-mono text-xs"
-                />
-                <p className="text-[11px] text-muted-foreground">{t('ui:membersMgmt.identifierHint', '账号登录标识为全局唯一凭据，禁止在此修改。')}</p>
-              </div>
+              isSingleTenant ? (
+                <div className="space-y-3">
+                  {formData.username && (
+                    <div className="space-y-1.5">
+                      <Label htmlFor="edit-username">{t('ui:membersMgmt.fieldUsername', '用户名')}</Label>
+                      <Input
+                        id="edit-username"
+                        value={formData.username}
+                        disabled
+                        className="bg-muted text-muted-foreground font-mono text-xs"
+                      />
+                    </div>
+                  )}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="edit-phone">{t('ui:membersMgmt.fieldPhone', '手机号')}</Label>
+                      <Input
+                        id="edit-phone"
+                        value={formData.phone}
+                        onChange={(e) => setFormData((prev) => ({ ...prev, phone: e.target.value }))}
+                        placeholder={t('ui:membersMgmt.placeholderPhone', '如：13800000001')}
+                        disabled={submitting || identifierMode === 'readonly'}
+                        readOnly={identifierMode === 'readonly'}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="edit-email">{t('ui:membersMgmt.fieldEmail', '邮箱')}</Label>
+                      <Input
+                        id="edit-email"
+                        type="email"
+                        value={formData.email}
+                        onChange={(e) => setFormData((prev) => ({ ...prev, email: e.target.value }))}
+                        placeholder={t('ui:membersMgmt.placeholderEmail', '如：user@company.com')}
+                        disabled={submitting || identifierMode === 'readonly'}
+                        readOnly={identifierMode === 'readonly'}
+                      />
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-identifier">{t('ui:membersMgmt.fieldIdentifier', '手机号 / 账号标识')}</Label>
+                  <Input
+                    id="edit-identifier"
+                    value={formData.identifier}
+                    disabled
+                    className="bg-muted text-muted-foreground font-mono text-xs"
+                  />
+                  <p className="text-[11px] text-muted-foreground">{t('ui:membersMgmt.identifierHint', '账号登录标识为全局唯一凭据，禁止在此修改。')}</p>
+                </div>
+              )
             )}
 
             {/* 成员姓名 */}
