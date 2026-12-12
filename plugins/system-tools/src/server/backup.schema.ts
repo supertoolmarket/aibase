@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS "admin_sys_backup_configs" (
   "enabled" boolean DEFAULT true NOT NULL,
   "schedule_cron" varchar(128) DEFAULT 'TZ=Asia/Shanghai 0 3 * * *' NOT NULL,
   "remote_sync_enabled" boolean DEFAULT false NOT NULL,
+  "reconciled_v050" boolean DEFAULT false NOT NULL,
   "webdav_url" text,
   "remote_dir" text DEFAULT '/aibase-backups',
   "username" varchar(256),
@@ -21,6 +22,7 @@ ALTER TABLE "admin_sys_backup_configs" ALTER COLUMN "username" DROP NOT NULL;
 ALTER TABLE "admin_sys_backup_configs" ALTER COLUMN "password_enc" DROP NOT NULL;
 ALTER TABLE "admin_sys_backup_configs" ADD COLUMN IF NOT EXISTS "schedule_cron" varchar(128) DEFAULT 'TZ=Asia/Shanghai 0 3 * * *' NOT NULL;
 ALTER TABLE "admin_sys_backup_configs" ADD COLUMN IF NOT EXISTS "remote_sync_enabled" boolean DEFAULT false NOT NULL;
+ALTER TABLE "admin_sys_backup_configs" ADD COLUMN IF NOT EXISTS "reconciled_v050" boolean DEFAULT false NOT NULL;
 
 COMMENT ON TABLE "admin_sys_backup_configs" IS 'Instance-level local and optional WebDAV database backup configuration';
 COMMENT ON COLUMN "admin_sys_backup_configs"."id" IS 'Singleton configuration identifier (default)';

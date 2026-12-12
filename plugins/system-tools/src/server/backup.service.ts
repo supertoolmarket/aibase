@@ -210,9 +210,10 @@ export class BackupService implements OnModuleInit, OnModuleDestroy {
       enabled: boolean;
       schedule_cron: string;
       remote_sync_enabled: boolean;
+      reconciled_v050: boolean;
       webdav_url: string | null;
     }>(
-      `SELECT id, instance_key, enabled, schedule_cron, remote_sync_enabled, webdav_url
+      `SELECT id, instance_key, enabled, schedule_cron, remote_sync_enabled, reconciled_v050, webdav_url
          FROM "admin_sys_backup_configs"
         WHERE id = $1`,
       [CONFIG_ID],
@@ -223,54 +224,76 @@ export class BackupService implements OnModuleInit, OnModuleDestroy {
 
     if (!row) {
       const instanceKey = this.resolveInstanceKey(null);
-      const initialEnabled = taskDef ? taskDef.enabled : true;
+      // Distinguish legacy v0.4.0 untouched default (disabled at 03:00 with no runs/edits) from explicit user disablement
+      const isUntouchedLegacyDefault = Boolean(
+        taskDef &&
+          !taskDef.enabled &&
+          taskDef.cronOrRepeat === DEFAULT_SCHEDULE_CRON &&
+          !taskDef.lastRunAt &&
+          Math.abs(new Date(taskDef.updatedAt).getTime() - new Date(taskDef.createdAt).getTime()) < 1000,
+      );
+      const initialEnabled = !taskDef || isUntouchedLegacyDefault ? true : Boolean(taskDef.enabled);
       const initialCron = taskDef?.cronOrRepeat || DEFAULT_SCHEDULE_CRON;
       await pool.query(
         `INSERT INTO "admin_sys_backup_configs"
-           (id, instance_key, enabled, schedule_cron, remote_sync_enabled, retention_days, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, false, 14, now(), now())
+           (id, instance_key, enabled, schedule_cron, remote_sync_enabled, reconciled_v050, retention_days, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, false, true, 14, now(), now())
          ON CONFLICT (id) DO NOTHING`,
         [CONFIG_ID, instanceKey, initialEnabled, initialCron],
       );
-      if (this.scheduler && taskDef && (!taskDef.enabled || taskDef.cronOrRepeat !== initialCron)) {
+      if (this.scheduler && taskDef && (taskDef.enabled !== initialEnabled || taskDef.cronOrRepeat !== initialCron)) {
         await this.scheduler.updateDefinition(BACKUP_TASK_CODE, {
           enabled: initialEnabled,
           cronOrRepeat: initialCron,
-        }).catch(() => undefined);
+        });
       }
       return;
     }
 
-    // Reconcile existing config with TaskCenter definition (single source of truth)
-    let targetEnabled = Boolean(row.enabled);
-    let targetRemoteSync = Boolean(row.remote_sync_enabled);
-    const targetCron = row.schedule_cron || taskDef?.cronOrRepeat || DEFAULT_SCHEDULE_CRON;
+    // One-time v0.4.0 -> v0.5.0 compatibility migration (runs at most once when reconciled_v050 = false)
+    if (!row.reconciled_v050) {
+      let targetEnabled = Boolean(row.enabled);
+      let targetRemoteSync = Boolean(row.remote_sync_enabled);
+      const targetCron = taskDef?.cronOrRepeat || row.schedule_cron || DEFAULT_SCHEDULE_CRON;
 
-    if (row.webdav_url && row.enabled && !row.remote_sync_enabled) {
-      // Legacy v0.4.0 active config: preserve remote sync only if TaskCenter wasn't explicitly disabled
-      if (taskDef && !taskDef.enabled) {
-        targetEnabled = false;
-        targetRemoteSync = false;
-      } else {
-        targetRemoteSync = true;
+      if (row.webdav_url && row.enabled && !row.remote_sync_enabled) {
+        if (taskDef && !taskDef.enabled) {
+          // Dual-switch conflict in v0.4.0: safely disable both until operator confirms
+          targetEnabled = false;
+          targetRemoteSync = false;
+        } else {
+          targetRemoteSync = true;
+        }
       }
+
       await pool.query(
         `UPDATE "admin_sys_backup_configs"
             SET enabled = $2,
-                remote_sync_enabled = $3,
+                schedule_cron = $3,
+                remote_sync_enabled = $4,
+                reconciled_v050 = true,
                 updated_at = now()
           WHERE id = $1`,
-        [CONFIG_ID, targetEnabled, targetRemoteSync],
+        [CONFIG_ID, targetEnabled, targetCron, targetRemoteSync],
       );
-    }
 
-    if (this.scheduler && taskDef) {
-      if (taskDef.enabled !== targetEnabled || taskDef.cronOrRepeat !== targetCron) {
+      if (this.scheduler && taskDef && (taskDef.enabled !== targetEnabled || taskDef.cronOrRepeat !== targetCron)) {
         await this.scheduler.updateDefinition(BACKUP_TASK_CODE, {
           enabled: targetEnabled,
           cronOrRepeat: targetCron,
-        }).catch(() => undefined);
+        });
       }
+      return;
+    }
+
+    // Subsequent restarts: never infer remote_sync_enabled or overwrite user's schedule_cron
+    const targetEnabled = Boolean(row.enabled);
+    const targetCron = row.schedule_cron || DEFAULT_SCHEDULE_CRON;
+    if (this.scheduler && taskDef && (taskDef.enabled !== targetEnabled || taskDef.cronOrRepeat !== targetCron)) {
+      await this.scheduler.updateDefinition(BACKUP_TASK_CODE, {
+        enabled: targetEnabled,
+        cronOrRepeat: targetCron,
+      });
     }
   }
 
@@ -459,14 +482,16 @@ export class BackupService implements OnModuleInit, OnModuleDestroy {
     const pool = this.getPool('app');
     const existingRes = await pool.query<{
       instance_key: string;
+      enabled: boolean;
       schedule_cron: string;
       remote_sync_enabled: boolean;
       webdav_url: string | null;
       remote_dir: string | null;
       username: string | null;
       password_enc: string | null;
+      retention_days: number;
     }>(
-      `SELECT instance_key, schedule_cron, remote_sync_enabled, webdav_url, remote_dir, username, password_enc
+      `SELECT instance_key, enabled, schedule_cron, remote_sync_enabled, webdav_url, remote_dir, username, password_enc, retention_days
          FROM "admin_sys_backup_configs"
         WHERE id = $1`,
       [CONFIG_ID],
@@ -523,19 +548,54 @@ export class BackupService implements OnModuleInit, OnModuleDestroy {
         nextRemoteDir = target.remoteDir;
         nextUsername = rawUser;
         nextPasswordEnc = plainPass ? encryptBackupSecret(plainPass) : existing!.password_enc;
+
+        // R04: Verify WebDAV connectivity before enabling remote sync or changing remote endpoint/credentials
+        const remoteChanged =
+          !existing?.remote_sync_enabled ||
+          existing.webdav_url !== nextWebdavUrl ||
+          (existing.remote_dir || '/aibase-backups') !== nextRemoteDir ||
+          existing.username !== nextUsername ||
+          Boolean(plainPass);
+        if (remoteSyncEnabled && remoteChanged) {
+          const effectivePass = plainPass || decryptBackupSecret(nextPasswordEnc!);
+          const probeClient = new WebDavClient(target, nextUsername, effectivePass, { ca: loadOptionalTlsCa() });
+          try {
+            await probeClient.testConnection(`${nextRemoteDir}/${this.resolveInstanceKey(existing?.instance_key)}`);
+          } catch (err) {
+            throw new BusinessException(
+              'BAD_GATEWAY',
+              `WebDAV 连通性验证失败，无法启用远程同步: ${sanitizeErrorMessage(err)}`,
+              502,
+            );
+          }
+        }
       }
     }
 
     const instanceKey = this.resolveInstanceKey(existing?.instance_key);
+    const prevSnapshot = existing
+      ? {
+          enabled: existing.enabled,
+          schedule_cron: existing.schedule_cron,
+          remote_sync_enabled: existing.remote_sync_enabled,
+          webdav_url: existing.webdav_url,
+          remote_dir: existing.remote_dir,
+          username: existing.username,
+          password_enc: existing.password_enc,
+          retention_days: existing.retention_days,
+        }
+      : null;
+
     await pool.query(
       `INSERT INTO "admin_sys_backup_configs"
-         (id, instance_key, enabled, schedule_cron, remote_sync_enabled, webdav_url, remote_dir, username, password_enc, retention_days, updated_by, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now(), now())
+         (id, instance_key, enabled, schedule_cron, remote_sync_enabled, reconciled_v050, webdav_url, remote_dir, username, password_enc, retention_days, updated_by, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, true, $6, $7, $8, $9, $10, $11, now(), now())
        ON CONFLICT (id) DO UPDATE SET
          instance_key = EXCLUDED.instance_key,
          enabled = EXCLUDED.enabled,
          schedule_cron = EXCLUDED.schedule_cron,
          remote_sync_enabled = EXCLUDED.remote_sync_enabled,
+         reconciled_v050 = true,
          webdav_url = EXCLUDED.webdav_url,
          remote_dir = EXCLUDED.remote_dir,
          username = EXCLUDED.username,
@@ -559,12 +619,43 @@ export class BackupService implements OnModuleInit, OnModuleDestroy {
     );
 
     if (this.scheduler) {
-      await this.scheduler
-        .updateDefinition(BACKUP_TASK_CODE, {
+      try {
+        await this.scheduler.updateDefinition(BACKUP_TASK_CODE, {
           enabled: Boolean(dto.enabled),
           cronOrRepeat: scheduleCron,
-        })
-        .catch(() => undefined);
+        });
+      } catch (err) {
+        // Compensate backup config so two sides never diverge
+        if (prevSnapshot) {
+          await pool
+            .query(
+              `UPDATE "admin_sys_backup_configs"
+                  SET enabled = $2, schedule_cron = $3, remote_sync_enabled = $4,
+                      webdav_url = $5, remote_dir = $6, username = $7, password_enc = $8,
+                      retention_days = $9, updated_at = now()
+                WHERE id = $1`,
+              [
+                CONFIG_ID,
+                prevSnapshot.enabled,
+                prevSnapshot.schedule_cron,
+                prevSnapshot.remote_sync_enabled,
+                prevSnapshot.webdav_url,
+                prevSnapshot.remote_dir,
+                prevSnapshot.username,
+                prevSnapshot.password_enc,
+                prevSnapshot.retention_days,
+              ],
+            )
+            .catch(() => undefined);
+        } else {
+          await pool.query(`DELETE FROM "admin_sys_backup_configs" WHERE id = $1`, [CONFIG_ID]).catch(() => undefined);
+        }
+        throw new BusinessException(
+          'INTERNAL_SERVER_ERROR',
+          `同步任务中心调度定义失败，已回滚备份设置: ${sanitizeErrorMessage(err)}`,
+          500,
+        );
+      }
     }
 
     return this.getConfig();
@@ -1018,15 +1109,20 @@ export class BackupService implements OnModuleInit, OnModuleDestroy {
       }
       try {
         if (existsSync(expectedPath)) {
-          const realTarget = realpathSync(expectedPath);
-          if (!realTarget.startsWith(realInstDir + path.sep)) {
-            this.logger.warn(`Skipping symlink-escaped local path ${row.id}: ${realTarget}`);
+          const st = lstatSync(expectedPath);
+          if (st.isSymbolicLink() || !st.isFile()) {
+            this.logger.warn(`Refusing to delete symlink or non-regular file ${row.id}: ${expectedPath}`);
             continue;
           }
-          unlinkSync(realTarget);
+          unlinkSync(expectedPath);
         }
         const manifestFile = `${expectedPath}.manifest.json`;
         if (existsSync(manifestFile)) {
+          const mst = lstatSync(manifestFile);
+          if (mst.isSymbolicLink() || !mst.isFile()) {
+            this.logger.warn(`Refusing to delete symlink or non-regular manifest ${row.id}: ${manifestFile}`);
+            continue;
+          }
           unlinkSync(manifestFile);
         }
         await pool.query(

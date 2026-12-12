@@ -93,7 +93,7 @@ export class TaskCenterController {
     @Body() dto: UpdateTaskDefinitionDto,
     @Req() req: { user?: RequestContext; ip?: string },
   ) {
-    await this.getTaskDefAndValidate(code);
+    const { def: prevDef } = await this.getTaskDefAndValidate(code);
 
     let updated;
     try {
@@ -106,7 +106,18 @@ export class TaskCenterController {
     }
 
     if (code === 'system-tools:instance-db-backup' && this.backupService) {
-      await this.backupService.syncFromTaskCenter(updated.enabled, updated.cronOrRepeat).catch(() => undefined);
+      try {
+        await this.backupService.syncFromTaskCenter(updated.enabled, updated.cronOrRepeat);
+      } catch (err) {
+        await this.scheduler
+          .updateDefinition(code, { enabled: prevDef.enabled, cronOrRepeat: prevDef.cronOrRepeat })
+          .catch(() => undefined);
+        throw new BusinessException(
+          'INTERNAL_SERVER_ERROR',
+          `同步备份配置失败，已回滚任务定义: ${(err as Error).message}`,
+          500,
+        );
+      }
     }
 
     void this.auditSink
@@ -134,7 +145,7 @@ export class TaskCenterController {
     @Param('code') code: string,
     @Req() req: { user?: RequestContext; ip?: string },
   ) {
-    await this.getTaskDefAndValidate(code);
+    const { def: prevDef } = await this.getTaskDefAndValidate(code);
     let updated;
     try {
       updated = await this.scheduler.resetDefinition(code);
@@ -146,7 +157,18 @@ export class TaskCenterController {
     }
 
     if (code === 'system-tools:instance-db-backup' && this.backupService) {
-      await this.backupService.syncFromTaskCenter(updated.enabled, updated.cronOrRepeat).catch(() => undefined);
+      try {
+        await this.backupService.syncFromTaskCenter(updated.enabled, updated.cronOrRepeat);
+      } catch (err) {
+        await this.scheduler
+          .updateDefinition(code, { enabled: prevDef.enabled, cronOrRepeat: prevDef.cronOrRepeat })
+          .catch(() => undefined);
+        throw new BusinessException(
+          'INTERNAL_SERVER_ERROR',
+          `同步备份配置失败，已回滚任务定义: ${(err as Error).message}`,
+          500,
+        );
+      }
     }
 
     void this.auditSink
