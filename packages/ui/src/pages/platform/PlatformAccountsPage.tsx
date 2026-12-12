@@ -669,11 +669,13 @@ export function PlatformAccountsPage() {
                   </Alert>
                 )}
                 <p className="text-sm text-muted-foreground">
-                  {t('ui:platform.accountPurgeConfirm', '物理清除操作不可逆，确定永久删除账号')}
-                  <span className="font-mono font-semibold text-foreground ml-1">
-                    {confirmAction.row.displayName || confirmAction.row.primaryIdentifier || confirmAction.row.id}
-                  </span>
-                  ？
+                  {t('ui:platform.accountPurgeConfirm', {
+                    name:
+                      confirmAction.row.displayName ||
+                      confirmAction.row.primaryIdentifier ||
+                      confirmAction.row.id,
+                    defaultValue: `确定即刻删除账号「{{name}}」？此操作永久删除账号及其在所有租户的成员身份，不可恢复！`,
+                  })}
                 </p>
               </>
             )}
