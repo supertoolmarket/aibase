@@ -8,6 +8,7 @@ import { RoleEditDialog } from './RoleEditDialog.js';
 import { RolePermissionSheet } from './RolePermissionSheet.js';
 import { apiGet, apiDelete } from '../../../http/client.js';
 import { useAuthStore } from '../../../stores/auth.store.js';
+import { useLocalName } from '../../../lib/local-name.js';
 import { Shield, ShieldAlert, KeyRound, Edit, Trash2, Plus } from 'lucide-react';
 
 export interface RoleRecord {
@@ -33,6 +34,7 @@ const DATA_SCOPE_LABEL_CONFIG: Record<string, { key: string; fallback: string }>
 
 export function RolesListPage() {
   const { t } = useTranslation();
+  const ln = useLocalName();
   const maintenanceReadOnly = useAuthStore(s => Boolean(s.currentTenant && s.isPlatformOperator && !s.member && !s.sudoActive));
   const [data, setData] = useState<RoleRecord[]>([]);
   const [loading, setLoading] = useState(false);
@@ -88,7 +90,7 @@ export function RolesListPage() {
       header: t('ui:rolesMgmt.colName', '角色名称'),
       cell: ({ row }) => (
         <div className="flex items-center gap-2 font-medium">
-          <span>{row.name}</span>
+          <span>{ln(row)}</span>
           {row.isSuperAdmin && (
             <Badge variant="outline" className="text-[10px] px-1 border-primary/30 text-primary bg-primary/10">
               <Shield className="h-3 w-3 mr-0.5" /> {t('ui:rolesMgmt.superAdminBadge', '超级管理员')}

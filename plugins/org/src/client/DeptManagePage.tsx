@@ -20,6 +20,7 @@ import {
   cn,
   MemberSelect,
   OrgDeptTree,
+  useLocalName,
   useTranslation,
 } from '@supertoolmarket/admin-ui';
 import {
@@ -124,6 +125,7 @@ export function getErrMsg(err: any, fallback: string): string {
 
 export function DeptManagePage() {
   const { t } = useTranslation('ui');
+  const ln = useLocalName();
   const [treeData, setTreeData] = useState<DepartmentNode[]>([]);
   const [flatDepts, setFlatDepts] = useState<DepartmentNode[]>([]);
   const [selectedDept, setSelectedDept] = useState<DepartmentNode | null>(null);
@@ -756,7 +758,7 @@ export function DeptManagePage() {
                     <Badge variant="outline" className="text-xs font-mono shrink-0 bg-muted/40 font-semibold">
                       {selectedDept.code}
                     </Badge>
-                    <h3 className="text-base font-semibold truncate">{selectedDept.name}</h3>
+                    <h3 className="text-base font-semibold truncate">{ln(selectedDept)}</h3>
                     {!selectedDept.isActive && (
                       <Badge variant="secondary" className="text-xs bg-muted text-muted-foreground shrink-0">
                         {t('ui:org.dept.statusDisabled', '已停用')}

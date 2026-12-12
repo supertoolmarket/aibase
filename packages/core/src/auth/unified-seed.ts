@@ -642,6 +642,94 @@ async function seedTenantDepartments(
   return deptMap;
 }
 
+async function seedTenantUserGroups(
+  db: NodePgDatabase<typeof schema>,
+  tenantId: string,
+  memberIds: Record<string, string>,
+): Promise<void> {
+  const reg = await db.execute<{ ug: string | null; ugm: string | null }>(sql`
+    SELECT
+      to_regclass('admin_user_groups')::text AS ug,
+      to_regclass('admin_user_group_members')::text AS ugm
+  `);
+  if (!reg?.rows?.[0]?.ug) return;
+
+  const groups: Array<{
+    code: string;
+    name: string;
+    description: string;
+    i18nName: Record<string, string>;
+    memberKeys: Array<'admin' | 'member' | 'finance'>;
+  }> = [
+    {
+      code: 'exec_committee',
+      name: '经营决策组',
+      description: 'Core leadership and cross-department decision group',
+      i18nName: { zh_cn: '经营决策组', en_us: 'Executive Committee', ja_jp: '経営会議' },
+      memberKeys: ['admin'],
+    },
+    {
+      code: 'rd_core',
+      name: '核心研发组',
+      description: 'Product architecture and engineering delivery group',
+      i18nName: { zh_cn: '核心研发组', en_us: 'Core R&D Group', ja_jp: 'コア開発グループ' },
+      memberKeys: ['admin', 'member'],
+    },
+    {
+      code: 'finance_review',
+      name: '财务合规复核组',
+      description: 'Finance expense audit and compliance sign-off group',
+      i18nName: { zh_cn: '财务合规复核组', en_us: 'Finance & Compliance Review', ja_jp: '財務コンプライアンス審査' },
+      memberKeys: ['admin', 'finance'],
+    },
+  ];
+
+  for (const grp of groups) {
+    const existing = await db.execute<{ id: string }>(sql`
+      SELECT id FROM admin_user_groups
+      WHERE tenant_id = ${tenantId} AND code = ${grp.code}
+      LIMIT 1
+    `);
+    let groupId = existing?.rows?.[0]?.id;
+    if (!groupId) {
+      groupId = generateId('grp');
+      await db.execute(sql`
+        INSERT INTO admin_user_groups (
+          id, tenant_id, code, name, description, i18n_name, is_active
+        )
+        VALUES (
+          ${groupId},
+          ${tenantId},
+          ${grp.code},
+          ${grp.name},
+          ${grp.description},
+          ${JSON.stringify(grp.i18nName)}::jsonb,
+          true
+        )
+        ON CONFLICT DO NOTHING
+      `);
+      const reloaded = await db.execute<{ id: string }>(sql`
+        SELECT id FROM admin_user_groups
+        WHERE tenant_id = ${tenantId} AND code = ${grp.code}
+        LIMIT 1
+      `);
+      groupId = reloaded?.rows?.[0]?.id || groupId;
+    }
+
+    if (reg.rows[0]?.ugm && groupId) {
+      for (const mk of grp.memberKeys) {
+        const memberId = memberIds[mk];
+        if (!memberId) continue;
+        await db.execute(sql`
+          INSERT INTO admin_user_group_members (id, tenant_id, group_id, member_id)
+          VALUES (${generateId('ugm')}, ${tenantId}, ${groupId}, ${memberId})
+          ON CONFLICT DO NOTHING
+        `);
+      }
+    }
+  }
+}
+
 /**
  * Seeds a standard business tenant dataset:
  * - Roles (`admin`, `member`)
@@ -731,6 +819,8 @@ export async function seedBizTenantSampleDataset(
     },
     deptBindings,
   );
+
+  await seedTenantUserGroups(db, opts.tenantId, memberIds);
 
   const primaryAdminMemberId = memberIds.admin || '';
   return {

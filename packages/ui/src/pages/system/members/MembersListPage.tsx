@@ -11,6 +11,7 @@ import { MemberDetailSheet } from './MemberDetailSheet.js';
 import { apiGet, apiPut, apiDelete } from '../../../http/client.js';
 import { useFieldPermission } from '../../../hooks/use-field-permission.js';
 import { useAuthStore } from '../../../stores/auth.store.js';
+import { useLocalName } from '../../../lib/local-name.js';
 import { UserPlus, Shield, Eye, Pencil, Ban, CheckCircle, Trash2 } from 'lucide-react';
 
 export interface MemberRecord {
@@ -30,6 +31,7 @@ export interface MemberRecord {
 
 export function MembersListPage() {
   const { t } = useTranslation();
+  const ln = useLocalName();
   const currentAuthMember = useAuthStore((s) => s.member);
   const currentTenant = useAuthStore((s) => s.currentTenant);
   const isPlatformOperator = useAuthStore(s => s.isPlatformOperator);
@@ -143,7 +145,7 @@ export function MembersListPage() {
             width: 140,
             cell: ({ row }: { row: MemberRecord }) => (
               <div className="flex items-center gap-1.5 font-medium whitespace-nowrap">
-                <span>{row.name}</span>
+                <span>{ln(row)}</span>
                 {row.isSuperAdmin && (
                   <Badge variant="outline" className="text-[10px] px-1 border-primary/30 text-primary bg-primary/10 shrink-0">
                     <Shield className="h-3 w-3 mr-0.5" /> {t('ui:membersMgmt.superAdminBadge', '超管')}
@@ -191,7 +193,7 @@ export function MembersListPage() {
           {row.roles?.length > 0 ? (
             row.roles.map((r: any) => (
               <Badge key={r.id} variant="secondary" className="text-xs whitespace-nowrap">
-                {r.name}
+                {ln(r)}
               </Badge>
             ))
           ) : (
@@ -346,7 +348,7 @@ export function MembersListPage() {
       label: t('ui:membersMgmt.filterRole', '所属角色'),
       options: [
         { label: t('ui:membersMgmt.filterAllRoles', '全部角色'), value: '' },
-        ...availableRoles.map((r) => ({ label: r.name, value: r.id })),
+        ...availableRoles.map((r) => ({ label: ln(r), value: r.id })),
       ],
     },
   ];

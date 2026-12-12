@@ -1,9 +1,21 @@
 import React, { useState, useEffect } from 'react';
-import { Badge, apiGet, useTranslation } from '@supertoolmarket/admin-ui';
+import { Badge, apiGet, useLocalName, useTranslation } from '@supertoolmarket/admin-ui';
 
 interface BatchAffiliationData {
   primaryDeptName?: string;
-  affiliations: Array<{ deptId: string; deptName: string; isPrimary: boolean; position?: string }>;
+  primaryDeptI18nName?: Record<string, string> | null;
+  affiliations: Array<{
+    deptId: string;
+    deptName: string;
+    deptI18nName?: Record<string, string> | null;
+    isPrimary: boolean;
+    position?: string;
+  }>;
+}
+
+export function MemberDeptHeader() {
+  const { t } = useTranslation();
+  return <>{t('ui:org.affiliation.deptColumn', '所属部门')}</>;
 }
 
 interface CacheEntry {
@@ -90,6 +102,7 @@ function scheduleFetch(memberId: string): Promise<BatchAffiliationData | undefin
 
 export function MemberDeptColumn({ row }: { row: { id: string } }) {
   const { t } = useTranslation('ui');
+  const ln = useLocalName();
   const memberId = row?.id;
   const [data, setData] = useState<BatchAffiliationData | undefined>(() =>
     memberId ? getCachedAffiliation(memberId) : undefined,
@@ -137,7 +150,11 @@ export function MemberDeptColumn({ row }: { row: { id: string } }) {
   if (!data || !data.primaryDeptName) {
     const affiliations = data?.affiliations || [];
     if (affiliations.length > 0) {
-      return <span className="text-xs text-muted-foreground whitespace-nowrap">{affiliations[0].deptName}</span>;
+      return (
+        <span className="text-xs text-muted-foreground whitespace-nowrap">
+          {ln({ name: affiliations[0].deptName, i18n_name: affiliations[0].deptI18nName })}
+        </span>
+      );
     }
     return <span className="text-xs text-muted-foreground whitespace-nowrap">-</span>;
   }
@@ -146,7 +163,9 @@ export function MemberDeptColumn({ row }: { row: { id: string } }) {
 
   return (
     <div className="flex items-center gap-1.5 text-xs whitespace-nowrap">
-      <span className="font-medium text-foreground whitespace-nowrap">{data.primaryDeptName}</span>
+      <span className="font-medium text-foreground whitespace-nowrap">
+        {ln({ name: data.primaryDeptName, i18n_name: data.primaryDeptI18nName })}
+      </span>
       {extraCount > 0 && (
         <Badge variant="secondary" className="text-[10px] px-1 py-0 h-4 bg-muted text-muted-foreground shrink-0 whitespace-nowrap">
           {t('ui:org.memberDeptColumn.extraCount', '+{{count}}兼', { count: extraCount })}

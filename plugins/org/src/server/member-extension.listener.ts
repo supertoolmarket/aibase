@@ -300,12 +300,22 @@ export class MemberExtensionListener {
   async getAffiliationsBatch(
     tenantId: string,
     memberIds: string[],
-  ): Promise<Record<string, { primaryDeptId: string | null; primaryDeptName: string | null; affiliations: any[] }>> {
+  ): Promise<
+    Record<
+      string,
+      {
+        primaryDeptId: string | null;
+        primaryDeptName: string | null;
+        primaryDeptI18nName: Record<string, string> | null;
+        affiliations: any[];
+      }
+    >
+  > {
     if (!memberIds || memberIds.length === 0) return {};
 
     return this.withClient(tenantId, async (client) => {
       const res = await client.query(
-        `SELECT md.member_id, md.dept_id, md.is_primary, md.position, d.name as dept_name
+        `SELECT md.member_id, md.dept_id, md.is_primary, md.position, d.name as dept_name, d.i18n_name as dept_i18n_name
          FROM admin_member_departments md
          JOIN admin_departments d ON d.tenant_id = md.tenant_id AND d.id = md.dept_id
          WHERE md.tenant_id = $1 AND md.member_id = ANY($2::text[])
@@ -313,21 +323,35 @@ export class MemberExtensionListener {
         [tenantId, memberIds],
       );
 
-      const result: Record<string, { primaryDeptId: string | null; primaryDeptName: string | null; affiliations: any[] }> = {};
+      const result: Record<
+        string,
+        {
+          primaryDeptId: string | null;
+          primaryDeptName: string | null;
+          primaryDeptI18nName: Record<string, string> | null;
+          affiliations: any[];
+        }
+      > = {};
       for (const mId of memberIds) {
-        result[mId] = { primaryDeptId: null, primaryDeptName: null, affiliations: [] };
+        result[mId] = { primaryDeptId: null, primaryDeptName: null, primaryDeptI18nName: null, affiliations: [] };
       }
 
       for (const row of res.rows) {
         const item = result[row.member_id];
         if (!item) continue;
+        const parsedI18n =
+          typeof row.dept_i18n_name === 'string'
+            ? JSON.parse(row.dept_i18n_name)
+            : row.dept_i18n_name || null;
         if (row.is_primary) {
           item.primaryDeptId = row.dept_id;
           item.primaryDeptName = row.dept_name;
+          item.primaryDeptI18nName = parsedI18n;
         }
         item.affiliations.push({
           deptId: row.dept_id,
           deptName: row.dept_name,
+          deptI18nName: parsedI18n,
           isPrimary: Boolean(row.is_primary),
           position: row.position,
         });

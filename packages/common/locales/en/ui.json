@@ -3030,7 +3030,8 @@
       "positionPlaceholder": "Position title",
       "retryProbeTitle": "Retry",
       "selectPositionOption": "Select position",
-      "setPrimaryTitle": "Set as primary department"
+      "setPrimaryTitle": "Set as primary department",
+      "deptColumn": "Department"
     },
     "dept": {
       "addMemberPositionLabel": "Position / Title (Optional)",

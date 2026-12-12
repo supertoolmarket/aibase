@@ -1,10 +1,13 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { ChevronRight, ChevronDown, Building2, Network, FolderTree } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
+import { useLocalName } from '../../lib/local-name.js';
 
 export interface OrgDeptTreeItem {
   id: string;
   name: string;
+  i18n_name?: Record<string, string> | null;
+  i18nName?: Record<string, string> | null;
   code?: string | null;
   isActive?: boolean;
   children?: OrgDeptTreeItem[];
@@ -39,6 +42,7 @@ export function OrgDeptTree<T extends OrgDeptTreeItem = OrgDeptTreeItem>({
   showCode = true,
   className,
 }: OrgDeptTreeProps<T>) {
+  const ln = useLocalName();
   const [internalExpandedIds, setInternalExpandedIds] = useState<Set<string>>(() =>
     collectAllParentIds(nodes),
   );
@@ -103,7 +107,7 @@ export function OrgDeptTree<T extends OrgDeptTreeItem = OrgDeptTreeItem>({
           <button
             type="button"
             onClick={() => onSelect(node)}
-            title={node.code ? `${node.name} (${node.code})` : node.name}
+            title={node.code ? `${ln(node)} (${node.code})` : ln(node)}
             className={cn(
               'group flex flex-1 min-w-0 items-center justify-between gap-2 py-1.5 px-2 rounded-md transition-all cursor-pointer text-left',
               isSelected
@@ -126,7 +130,7 @@ export function OrgDeptTree<T extends OrgDeptTreeItem = OrgDeptTreeItem>({
                   className={cn('h-3.5 w-3.5 shrink-0', isSelected ? 'text-primary' : 'text-muted-foreground')}
                 />
               )}
-              <span className="truncate">{node.name}</span>
+              <span className="truncate">{ln(node)}</span>
             </span>
 
             {showCode && node.code && (

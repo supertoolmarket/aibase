@@ -3029,7 +3029,8 @@
       "positionPlaceholder": "役職名",
       "retryProbeTitle": "再試行",
       "selectPositionOption": "役職を選択",
-      "setPrimaryTitle": "直属の主所属部門に設定"
+      "setPrimaryTitle": "直属の主所属部門に設定",
+      "deptColumn": "所属部署"
     },
     "dept": {
       "addMemberPositionLabel": "役職 / 職位（任意）",

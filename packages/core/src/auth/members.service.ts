@@ -184,13 +184,17 @@ export class MembersService {
         roleId: roles.id,
         code: roles.code,
         name: roles.name,
+        i18n_name: roles.i18n_name,
         isSuperAdmin: roles.isSuperAdmin,
       })
       .from(roleAssignments)
       .innerJoin(roles, and(eq(roleAssignments.roleId, roles.id), eq(roleAssignments.tenantId, roles.tenantId)))
       .where(eq(roleAssignments.tenantId, tenantId));
 
-    const roleMap = new Map<string, Array<{ id: string; code: string; name: string; isSuperAdmin: boolean }>>();
+    const roleMap = new Map<
+      string,
+      Array<{ id: string; code: string; name: string; i18n_name?: Record<string, string> | null; isSuperAdmin: boolean }>
+    >();
     for (const a of allAssignments) {
       if (!roleMap.has(a.memberId)) {
         roleMap.set(a.memberId, []);
@@ -199,6 +203,7 @@ export class MembersService {
         id: a.roleId,
         code: a.code,
         name: a.name,
+        i18n_name: a.i18n_name ?? null,
         isSuperAdmin: a.isSuperAdmin,
       });
     }

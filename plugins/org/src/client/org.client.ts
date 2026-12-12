@@ -7,7 +7,7 @@ import {
 import { DeptManagePage } from './DeptManagePage.js';
 import { UserGroupManagePage } from './UserGroupManagePage.js';
 import { MemberAffiliationField } from './components/MemberAffiliationField.js';
-import { MemberDeptColumn } from './components/MemberDeptColumn.js';
+import { MemberDeptColumn, MemberDeptHeader } from './components/MemberDeptColumn.js';
 import { MemberAffiliationDetailBlock } from './components/MemberAffiliationDetailBlock.js';
 import { createOrgIdentityPickerCapability } from './org-identity-picker.js';
 
@@ -74,7 +74,7 @@ export const orgDashboardExtension: AdminDashboardExtensionConfig = {
       columns: [
         {
           id: 'org_dept',
-          header: '所属部门',
+          header: MemberDeptHeader as any,
           width: 140,
           component: MemberDeptColumn as any,
         },

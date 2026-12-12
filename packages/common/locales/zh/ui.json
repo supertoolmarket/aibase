@@ -3029,7 +3029,8 @@
       "positionPlaceholder": "职位名称",
       "retryProbeTitle": "重试探活",
       "selectPositionOption": "选择职务",
-      "setPrimaryTitle": "设为直属主部门"
+      "setPrimaryTitle": "设为直属主部门",
+      "deptColumn": "所属部门"
     },
     "dept": {
       "addMemberPositionLabel": "担任职位 / 职级（可选）",

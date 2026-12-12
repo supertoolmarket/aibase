@@ -19,6 +19,7 @@ import {
   apiPut,
   apiDelete,
   cn,
+  useLocalName,
   useTranslation,
 } from '@supertoolmarket/admin-ui';
 import {
@@ -51,6 +52,7 @@ interface GroupMemberItem {
 
 export function UserGroupManagePage() {
   const { t } = useTranslation('ui');
+  const ln = useLocalName();
   const [groups, setGroups] = useState<UserGroupItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
@@ -297,7 +299,7 @@ export function UserGroupManagePage() {
         header: t('ui:org.group.colName', '用户组名称'),
         width: 180,
         cell: ({ row }) => (
-          <span className="font-medium text-foreground text-sm">{row.name}</span>
+          <span className="font-medium text-foreground text-sm">{ln(row)}</span>
         ),
       },
       {
