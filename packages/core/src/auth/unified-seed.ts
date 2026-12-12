@@ -647,10 +647,10 @@ async function seedTenantUserGroups(
   tenantId: string,
   memberIds: Record<string, string>,
 ): Promise<void> {
-  const reg = await db.execute<{ ug: string | null; ugm: string | null }>(sql`
+  const reg = await db.execute<{ ug: string | null; mg: string | null }>(sql`
     SELECT
       to_regclass('admin_user_groups')::text AS ug,
-      to_regclass('admin_user_group_members')::text AS ugm
+      to_regclass('admin_member_groups')::text AS mg
   `);
   if (!reg?.rows?.[0]?.ug) return;
 
@@ -716,13 +716,13 @@ async function seedTenantUserGroups(
       groupId = reloaded?.rows?.[0]?.id || groupId;
     }
 
-    if (reg.rows[0]?.ugm && groupId) {
+    if (reg.rows[0]?.mg && groupId) {
       for (const mk of grp.memberKeys) {
         const memberId = memberIds[mk];
         if (!memberId) continue;
         await db.execute(sql`
-          INSERT INTO admin_user_group_members (id, tenant_id, group_id, member_id)
-          VALUES (${generateId('ugm')}, ${tenantId}, ${groupId}, ${memberId})
+          INSERT INTO admin_member_groups (tenant_id, group_id, member_id)
+          VALUES (${tenantId}, ${groupId}, ${memberId})
           ON CONFLICT DO NOTHING
         `);
       }
