@@ -37,7 +37,7 @@ import {
 import { generateId, ID_PREFIXES } from '../common/utils/id.js';
 import { hashPassword } from '../common/utils/password.js';
 import { CurrentUser } from './current-user.decorator.js';
-import { setDeploymentModeCache } from './deployment.config.js';
+import { getDeploymentMode, setDeploymentModeCache } from './deployment.config.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
 import { PermissionGuard } from './permission.guard.js';
 import { PlatformOperatorGuard } from './platform-operator.guard.js';
@@ -627,9 +627,12 @@ export class PlatformSettingsController implements OnModuleInit {
     return { ok: true, accountId, isOperator };
   }
 
-  @UseGuards(JwtAuthGuard, PlatformOperatorGuard)
+  @UseGuards(JwtAuthGuard, InstanceOperatorGuard)
   @Get('accounts')
-  async listAccounts(@Query('includeDeleted') includeDeleted?: string) {
+  async listAccounts(
+    @CurrentUser() user: RequestContext,
+    @Query('includeDeleted') includeDeleted?: string,
+  ) {
     const rows = await this.db
       .select({
         id: accounts.id,
@@ -662,11 +665,17 @@ export class PlatformSettingsController implements OnModuleInit {
 
     const identByAccount = new Map<string, { value: string; type: string }>();
     const identById = new Map<string, { value: string; type: string }>();
+    const identDetailsByAccount = new Map<string, { phone: string | null; email: string | null; username: string | null }>();
     for (const i of allIdentities) {
       identById.set(i.id, { value: i.value, type: i.type });
       if (!identByAccount.has(i.accountId) || i.isPrimary) {
         identByAccount.set(i.accountId, { value: i.value, type: i.type });
       }
+      const det = identDetailsByAccount.get(i.accountId) ?? { phone: null, email: null, username: null };
+      if (i.type === 'phone' && !det.phone) det.phone = i.value;
+      if (i.type === 'email' && !det.email) det.email = i.value;
+      if (i.type === 'username' && !det.username) det.username = i.value;
+      identDetailsByAccount.set(i.accountId, det);
     }
 
     const tenantsByAccount = new Map<
@@ -679,26 +688,37 @@ export class PlatformSettingsController implements OnModuleInit {
       tenantsByAccount.set(m.accountId, list);
     }
 
-    const filtered = includeDeleted === 'true' ? rows : rows.filter((r) => r.deletedAt === null);
+    const isSingleTenantScope = getDeploymentMode() === 'singleTenant' && !user?.isPlatformOperator;
+    const filtered = (includeDeleted === 'true' ? rows : rows.filter((r) => r.deletedAt === null)).filter((r) => {
+      if (!isSingleTenantScope) return true;
+      if (r.isPlatformOperator) return false;
+      const acctTenants = tenantsByAccount.get(r.id) ?? [];
+      const hasSystemOnlyMembership = acctTenants.length > 0 && acctTenants.every((t) => t.isSystem);
+      return !hasSystemOnlyMembership;
+    });
 
     return filtered.map((r) => {
       const ident =
         (r.primaryIdentityId ? identById.get(r.primaryIdentityId) : null) ??
         identByAccount.get(r.id);
+      const det = identDetailsByAccount.get(r.id) ?? { phone: null, email: null, username: null };
       return {
         ...r,
         primaryIdentifier: ident?.value ?? null,
         identityType: ident?.type ?? null,
+        phone: det.phone,
+        email: det.email,
+        username: det.username,
         isPlatformOperator: Boolean(r.isPlatformOperator),
         tenants: tenantsByAccount.get(r.id) ?? [],
       };
     });
   }
 
-  @UseGuards(JwtAuthGuard, PlatformOperatorGuard)
+  @UseGuards(JwtAuthGuard, InstanceOperatorGuard)
   @Delete('accounts/:id')
   async softDeleteAccount(@CurrentUser() user: RequestContext, @Param('id') id: string) {
-    await this.assertAccountDeletable(id, user.accountId);
+    await this.assertAccountManageable(id, user, { requireNotSelf: true, protectLastSuperAdmin: true });
     const now = new Date().toISOString();
     await this.db
       .update(accounts)
@@ -720,9 +740,10 @@ export class PlatformSettingsController implements OnModuleInit {
     return { id, deleted: true };
   }
 
-  @UseGuards(JwtAuthGuard, PlatformOperatorGuard)
+  @UseGuards(JwtAuthGuard, InstanceOperatorGuard)
   @Post('accounts/:id/restore')
   async restoreAccount(@CurrentUser() user: RequestContext, @Param('id') id: string) {
+    await this.assertAccountManageable(id, user, { requireNotSelf: false, protectLastSuperAdmin: false });
     const [acc] = await this.db.select().from(accounts).where(eq(accounts.id, id)).limit(1);
     if (!acc) throw new BusinessException('NOT_FOUND', `账号不存在: ${id}`, 404);
     if (!acc.deletedAt) {
@@ -744,14 +765,14 @@ export class PlatformSettingsController implements OnModuleInit {
     return { id, restored: true };
   }
 
-  @UseGuards(JwtAuthGuard, PlatformOperatorGuard)
+  @UseGuards(JwtAuthGuard, InstanceOperatorGuard)
   @Delete('accounts/:id/purge')
   async purgeAccount(
     @CurrentUser() user: RequestContext,
     @Param('id') id: string,
     @Query('confirm') confirm?: string,
   ) {
-    const acc = await this.assertAccountDeletable(id, user.accountId);
+    const acc = await this.assertAccountManageable(id, user, { requireNotSelf: true, protectLastSuperAdmin: true });
 
     if (confirm !== 'true') {
       const activeMembers = await this.db
@@ -826,15 +847,13 @@ export class PlatformSettingsController implements OnModuleInit {
     return { id, purged: true };
   }
 
-  @UseGuards(JwtAuthGuard, PlatformOperatorGuard)
+  @UseGuards(JwtAuthGuard, InstanceOperatorGuard)
   @Post('accounts/:id/reset-password')
   async resetAccountPassword(
     @CurrentUser() user: RequestContext,
     @Param('id') id: string,
   ) {
-    if (id === user.accountId) {
-      throw new BusinessException('BAD_REQUEST', '不可在此重置当前正在登录的自身密码，请前往安全中心修改', 400);
-    }
+    await this.assertAccountManageable(id, user, { requireNotSelf: true, protectLastSuperAdmin: false });
     return resetAccountPasswordWithRevocation({
       db: this.db,
       accountId: id,
@@ -845,20 +864,16 @@ export class PlatformSettingsController implements OnModuleInit {
     });
   }
 
-  @UseGuards(JwtAuthGuard, PlatformOperatorGuard)
+  @UseGuards(JwtAuthGuard, InstanceOperatorGuard)
   @Patch('accounts/:id/identifiers')
   async updateAccountIdentifiers(
     @CurrentUser() user: RequestContext,
     @Param('id') id: string,
     @Body() body: { phone?: string | null; email?: string | null },
   ) {
-    const [acc] = await this.db
-      .select({ id: accounts.id })
-      .from(accounts)
-      .where(and(eq(accounts.id, id), isNull(accounts.deletedAt)))
-      .limit(1);
-    if (!acc) {
-      throw new BusinessException('NOT_FOUND', `账号不存在: ${id}`, 404);
+    const acc = await this.assertAccountManageable(id, user, { requireNotSelf: false, protectLastSuperAdmin: false });
+    if (acc.deletedAt) {
+      throw new BusinessException('NOT_FOUND', `账号不存在或已删除: ${id}`, 404);
     }
     const updated = await upsertAccountIdentifiers(this.db, id, {
       phone: body?.phone,
@@ -875,22 +890,66 @@ export class PlatformSettingsController implements OnModuleInit {
     return { id, ...updated };
   }
 
-  private async assertAccountDeletable(accountId: string, actorAccountId: string) {
+  private async assertAccountManageable(
+    accountId: string,
+    user: RequestContext,
+    opts: { requireNotSelf: boolean; protectLastSuperAdmin: boolean },
+  ) {
     const [acc] = await this.db
       .select()
       .from(accounts)
       .where(eq(accounts.id, accountId))
       .limit(1);
     if (!acc) throw new BusinessException('NOT_FOUND', `账号不存在: ${accountId}`, 404);
-    if (accountId === actorAccountId) {
-      throw new BusinessException('BAD_REQUEST', '不能删除自己的账号', 400);
+    if (opts.requireNotSelf && accountId === user.accountId) {
+      throw new BusinessException('BAD_REQUEST', '不能删除或重置自己的账号', 400);
     }
     if (acc.isPlatformOperator) {
-      throw new BusinessException(
-        'BAD_REQUEST',
-        '该账号是平台运营，请先在平台运营管理中移除其身份',
-        400,
-      );
+      if (opts.protectLastSuperAdmin) {
+        throw new BusinessException(
+          'BAD_REQUEST',
+          '该账号是平台运营，请先在平台运营管理中移除其身份',
+          400,
+        );
+      }
+      if (!user.isPlatformOperator) {
+        throw new BusinessException('FORBIDDEN', '无权操作平台运营账号', 403);
+      }
+    }
+
+    const isSingleTenantScope = getDeploymentMode() === 'singleTenant' && !user.isPlatformOperator;
+    if (isSingleTenantScope) {
+      const acctTenants = await this.db
+        .select({ tenantId: tenants.id, isSystem: tenants.isSystem })
+        .from(memberships)
+        .innerJoin(tenants, eq(tenants.id, memberships.tenantId))
+        .where(eq(memberships.accountId, accountId));
+      const hasSystemOnly = acctTenants.length > 0 && acctTenants.every((t) => t.isSystem);
+      if (hasSystemOnly) {
+        throw new BusinessException('FORBIDDEN', '无权操作系统平台账号', 403);
+      }
+      if (opts.protectLastSuperAdmin && user.tenantId) {
+        const activeSuperAccounts = await this.db
+          .select({ accountId: memberships.accountId })
+          .from(memberships)
+          .innerJoin(
+            roleAssignments,
+            and(eq(roleAssignments.memberId, memberships.id), eq(roleAssignments.tenantId, memberships.tenantId)),
+          )
+          .innerJoin(roles, and(eq(roleAssignments.roleId, roles.id), eq(roleAssignments.tenantId, roles.tenantId)))
+          .where(
+            and(
+              eq(memberships.tenantId, user.tenantId),
+              eq(memberships.status, 'active'),
+              eq(roles.isSuperAdmin, true),
+            ),
+          );
+        const remainingSupers = new Set(activeSuperAccounts.map((r) => r.accountId));
+        remainingSupers.delete(accountId);
+        if (activeSuperAccounts.some((r) => r.accountId === accountId) && remainingSupers.size === 0) {
+          throw new BusinessException('BAD_REQUEST', '系统至少需要保留 1 名活跃超级管理员', 400);
+        }
+      }
     }
     return acc;
   }

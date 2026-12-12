@@ -111,6 +111,17 @@ export const DEFAULT_CORE_NAV_ITEMS: NavMenuItem[] = [
         requiresPermission: ['op:session:view', 'sys:tenant:manage'],
       },
       {
+        code: 'system_accounts',
+        label: '账号管理',
+        path: '/system/accounts',
+        icon: 'UserCog',
+        i18nKey: 'ui:menu.platform-accounts',
+        parentCode: 'sys-security',
+        order: 25,
+        instanceOperatorOnly: true,
+        singleTenantOnly: true,
+      },
+      {
         code: 'system_settings',
         label: '租户设置',
         path: '/system/settings',

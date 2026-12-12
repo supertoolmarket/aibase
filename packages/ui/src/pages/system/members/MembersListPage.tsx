@@ -8,11 +8,10 @@ import { Badge } from '../../../components/ui/badge.js';
 import { CreateMemberDialog } from './CreateMemberDialog.js';
 import { EditMemberDialog } from './EditMemberDialog.js';
 import { MemberDetailSheet } from './MemberDetailSheet.js';
-import { apiGet, apiPost, apiPut, apiDelete } from '../../../http/client.js';
+import { apiGet, apiPut, apiDelete } from '../../../http/client.js';
 import { useFieldPermission } from '../../../hooks/use-field-permission.js';
 import { useAuthStore } from '../../../stores/auth.store.js';
-import { ResetPasswordResultDialog } from '../../../components/common/ResetPasswordResultDialog.js';
-import { UserPlus, Shield, Eye, Pencil, Ban, CheckCircle, Trash2, KeyRound } from 'lucide-react';
+import { UserPlus, Shield, Eye, Pencil, Ban, CheckCircle, Trash2 } from 'lucide-react';
 
 export interface MemberRecord {
   id: string;
@@ -35,7 +34,6 @@ export function MembersListPage() {
   const currentTenant = useAuthStore((s) => s.currentTenant);
   const isPlatformOperator = useAuthStore(s => s.isPlatformOperator);
   const sudoActive = useAuthStore(s => s.sudoActive);
-  const isSingleTenant = useAuthStore((s) => s.deploymentMode) === 'singleTenant';
   const maintenanceReadOnly = Boolean(currentTenant && isPlatformOperator && !currentAuthMember && !sudoActive);
   const [data, setData] = useState<MemberRecord[]>([]);
   const [total, setTotal] = useState(0);
@@ -51,7 +49,6 @@ export function MembersListPage() {
   const [detailOpen, setDetailOpen] = useState(false);
   const [currentMember, setCurrentMember] = useState<MemberRecord | null>(null);
   const [availableRoles, setAvailableRoles] = useState<any[]>([]);
-  const [resetTarget, setResetTarget] = useState<MemberRecord | null>(null);
 
   const nameMode = useFieldPermission('field:member:name');
   const identifierMode = useFieldPermission('field:member:identifier');
@@ -283,19 +280,6 @@ export function MembersListPage() {
             {t('ui:membersMgmt.actionEdit', '编辑')}
           </Button>
 
-          {isSingleTenant && (
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={isCurrentLoginMember}
-              className="h-8 px-2 text-xs"
-              onClick={() => setResetTarget(row)}
-            >
-              <KeyRound className="h-3.5 w-3.5 mr-1" />
-              {t('ui:membersMgmt.actionResetPassword', '重置密码')}
-            </Button>
-          )}
-
           {/* 系统铁律：内置超级管理员与当前登录成员禁止停用或移除，操作列置灰 */}
           <Button
             variant="ghost"
@@ -406,17 +390,6 @@ export function MembersListPage() {
         member={currentMember}
         onEdit={maintenanceReadOnly ? undefined : (m) => handleOpenEdit(m)}
       />
-
-      {isSingleTenant && (
-        <ResetPasswordResultDialog
-          open={Boolean(resetTarget)}
-          onOpenChange={(open) => {
-            if (!open) setResetTarget(null);
-          }}
-          targetLabel={resetTarget?.name || resetTarget?.identifier || ''}
-          onConfirm={() => apiPost<{ temporaryPassword: string }>(`/members/${resetTarget!.id}/reset-password`, {})}
-        />
-      )}
     </>
   );
 }

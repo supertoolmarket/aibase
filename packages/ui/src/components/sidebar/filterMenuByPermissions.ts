@@ -16,6 +16,7 @@ export interface NavMenuItem {
   badge?: string;
   platformOnly?: boolean;
   instanceOperatorOnly?: boolean;
+  singleTenantOnly?: boolean;
   children?: NavMenuItem[];
 }
 
@@ -213,6 +214,7 @@ export function filterMenuByPermissions(
 
     for (const node of nodeList) {
       if (node.instanceOperatorOnly && !canOperateInstance(options)) continue;
+      if (node.singleTenantOnly && options.deploymentMode !== 'singleTenant') continue;
       if (node.platformOnly && !canSeePlatform) {
         continue;
       }

@@ -76,6 +76,11 @@ export const CORE_STATIC_ROUTES: StaticRouteConfig[] = [
     component: () => <SecurityPage />,
   },
   {
+    path: '/system/accounts',
+    instanceOperatorOnly: true,
+    component: () => <PlatformAccountsPage />,
+  },
+  {
     path: '/platform/tenants',
     platformOnly: true,
     component: () => <PlatformTenantsPage />,

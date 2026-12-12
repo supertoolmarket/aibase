@@ -58,6 +58,9 @@ export interface ManagedAccountRow {
   avatar: string | null;
   primaryIdentifier: string | null;
   identityType: string | null;
+  phone?: string | null;
+  email?: string | null;
+  username?: string | null;
   status: string;
   isPlatformOperator: boolean;
   mfaEnabled: boolean;
@@ -103,8 +106,8 @@ export function PlatformAccountsPage() {
 
   const openIdentEdit = (row: ManagedAccountRow) => {
     setIdentError(null);
-    setIdentPhone(row.identityType === 'phone' ? (row.primaryIdentifier || '') : '');
-    setIdentEmail(row.identityType === 'email' ? (row.primaryIdentifier || '') : '');
+    setIdentPhone(row.phone || (row.identityType === 'phone' ? row.primaryIdentifier || '' : ''));
+    setIdentEmail(row.email || (row.identityType === 'email' ? row.primaryIdentifier || '' : ''));
     setIdentTarget(row);
   };
 
