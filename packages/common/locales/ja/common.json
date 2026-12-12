@@ -46,5 +46,7 @@
     "completed": "操作が完了しました"
   },
   "selectAll": "すべて選択",
-  "empty": "該当データがありません"
+  "empty": "該当データがありません",
+  "all": "すべて",
+  "keywordPlaceholder": "キーワードを入力して検索..."
 }

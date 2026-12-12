@@ -46,5 +46,7 @@
     "completed": "操作完成"
   },
   "selectAll": "全选",
-  "empty": "暂无匹配账号"
+  "empty": "暂无匹配账号",
+  "all": "全部",
+  "keywordPlaceholder": "输入关键词检索..."
 }

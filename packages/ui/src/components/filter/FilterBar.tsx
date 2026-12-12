@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { useTranslation } from 'react-i18next';
 import { Search, RotateCcw } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 import { Input } from '../ui/input.js';
@@ -27,12 +28,14 @@ export const FilterBar: React.FC<FilterBarProps> = ({
   onKeywordChange,
   onFilterChange,
   onReset,
-  keywordPlaceholder = '输入关键词检索...',
+  keywordPlaceholder,
   debounceMs = 300,
   fields,
   children,
   className,
 }) => {
+  const { t } = useTranslation();
+  const resolvedPlaceholder = keywordPlaceholder ?? t('common:keywordPlaceholder', '输入关键词检索...');
   const [internalKeyword, setInternalKeyword] = React.useState<string>(controlledKeyword ?? '');
   const [filterValues, setFilterValues] = React.useState<Record<string, any>>({});
   const timerRef = React.useRef<any>(null);
@@ -116,7 +119,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
           <Input
             value={internalKeyword}
             onChange={handleInputChange}
-            placeholder={keywordPlaceholder}
+            placeholder={resolvedPlaceholder}
             className="pl-9 h-9 text-sm"
           />
         </div>
@@ -131,7 +134,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
                 value={filterValues[f.id] ?? ''}
                 onChange={(e) => handleFieldChange(f.id, e.target.value)}
               >
-                <option value="">全部</option>
+                <option value="">{t('common:all', '全部')}</option>
                 {f.options?.map((opt) => (
                   <option key={String(opt.value)} value={opt.value}>
                     {opt.label}
@@ -155,7 +158,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
           className="h-9 px-3 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
         >
           <RotateCcw className="h-3.5 w-3.5" />
-          <span>重置</span>
+          <span>{t('common:reset', '重置')}</span>
         </Button>
       </div>
     </div>

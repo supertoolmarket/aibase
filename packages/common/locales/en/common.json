@@ -46,5 +46,7 @@
     "completed": "Operation completed"
   },
   "selectAll": "Select All",
-  "empty": "No matching items"
+  "empty": "No matching items",
+  "all": "All",
+  "keywordPlaceholder": "Search by keyword..."
 }
