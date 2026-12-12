@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { createReadStream, mkdtempSync, rmSync, statSync } from 'node:fs';
+import { createReadStream, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -14,7 +14,12 @@ import {
   resolveRestrictedPoolConfig,
 } from '@supertoolmarket/admin-core';
 import type { SaveBackupConfigDto, TestBackupConnectionDto } from './dto/backup.dto.js';
-import { validateWebDavTarget, WebDavClient } from './webdav-client.js';
+import {
+  normalizeRemoteDir,
+  type ValidatedWebDavTarget,
+  validateWebDavTarget,
+  WebDavClient,
+} from './webdav-client.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -42,6 +47,8 @@ export interface BackupRecordView {
   fileName: string;
   remotePath: string;
   targetOrigin: string;
+  targetBaseUrl: string;
+  remoteDir: string;
   databaseName: string;
   pgVersion: string | null;
   pgDumpVersion: string | null;
@@ -78,6 +85,12 @@ async function hasBinary(bin: string): Promise<{ available: boolean; version: st
   }
 }
 
+function loadOptionalTlsCa(): Buffer | undefined {
+  const caPath = process.env.BACKUP_WEBDAV_CA_CERT_PATH?.trim();
+  if (!caPath) return undefined;
+  return readFileSync(caPath);
+}
+
 @Injectable()
 export class BackupService implements OnModuleDestroy {
   private readonly logger = new Logger(BackupService.name);
@@ -104,11 +117,16 @@ export class BackupService implements OnModuleDestroy {
     ]);
   }
 
-  public resolveInstanceKey(): string {
+  public resolveInstanceKey(existingKey?: string | null): string {
     const explicit = process.env.BACKUP_INSTANCE_ID?.trim();
-    const raw = explicit || `aibase-${process.env.DB_NAME || 'default'}`;
-    const safe = raw.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
-    return safe || 'aibase-default';
+    if (explicit) {
+      return explicit.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64) || 'aibase-default';
+    }
+    if (existingKey && existingKey.trim()) {
+      return existingKey.trim();
+    }
+    const dbPart = (process.env.DB_NAME || 'default').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 32);
+    return `aibase-${dbPart}-${randomBytes(4).toString('hex')}`;
   }
 
   private resolveBoundDatabaseTarget() {
@@ -154,7 +172,7 @@ export class BackupService implements OnModuleDestroy {
         username: '',
         hasPassword: false,
         retentionDays: 14,
-        instanceKey: this.resolveInstanceKey(),
+        instanceKey: process.env.BACKUP_INSTANCE_ID?.trim() || '(保存配置时自动生成唯一标识)',
         pgToolsAvailable: { pgDump: pgDumpInfo.available, pgRestore: pgRestoreInfo.available },
         updatedAt: null,
       };
@@ -168,39 +186,61 @@ export class BackupService implements OnModuleDestroy {
       username: row.username,
       hasPassword: Boolean(row.password_enc),
       retentionDays: Number(row.retention_days ?? 14),
-      instanceKey: row.instance_key || this.resolveInstanceKey(),
+      instanceKey: row.instance_key,
       pgToolsAvailable: { pgDump: pgDumpInfo.available, pgRestore: pgRestoreInfo.available },
       updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : null,
     };
   }
 
   async saveConfig(dto: SaveBackupConfigDto, actorAccountId: string): Promise<BackupConfigView> {
-    let target;
+    let target: ValidatedWebDavTarget;
     try {
       target = await validateWebDavTarget(dto.webdavUrl, dto.remoteDir);
     } catch (err) {
       throw new BusinessException('BAD_REQUEST', (err as Error).message, 400);
     }
 
-    const pool = this.getPool('app');
-    const existingRes = await pool.query<{ password_enc: string }>(
-      `SELECT password_enc FROM "admin_sys_backup_configs" WHERE id = $1`,
-      [CONFIG_ID],
-    );
-    const existingEnc = existingRes.rows[0]?.password_enc;
-
-    const plainPass = dto.password?.trim();
-    if (!plainPass && !existingEnc) {
-      throw new BusinessException('BAD_REQUEST', '首次配置必须填写 WebDAV 密码', 400);
-    }
-
-    const passwordEnc = plainPass ? encryptBackupSecret(plainPass) : existingEnc!;
-    const instanceKey = this.resolveInstanceKey();
-    const retentionDays = Math.min(365, Math.max(1, Number(dto.retentionDays ?? 14)));
     const username = dto.username.trim();
     if (!username) {
       throw new BusinessException('BAD_REQUEST', 'WebDAV 用户名不能为空', 400);
     }
+
+    const pool = this.getPool('app');
+    const existingRes = await pool.query<{
+      instance_key: string;
+      webdav_url: string;
+      remote_dir: string;
+      username: string;
+      password_enc: string;
+    }>(
+      `SELECT instance_key, webdav_url, remote_dir, username, password_enc
+         FROM "admin_sys_backup_configs"
+        WHERE id = $1`,
+      [CONFIG_ID],
+    );
+    const existing = existingRes.rows[0];
+    const plainPass = dto.password?.trim();
+
+    if (!existing && !plainPass) {
+      throw new BusinessException('BAD_REQUEST', '首次配置必须填写 WebDAV 密码', 400);
+    }
+    if (
+      existing &&
+      !plainPass &&
+      (existing.webdav_url !== target.baseUrl ||
+        existing.remote_dir !== target.remoteDir ||
+        existing.username !== username)
+    ) {
+      throw new BusinessException(
+        'BAD_REQUEST',
+        '变更 WebDAV 地址、目录或账号时必须重新输入密码，不能复用旧目标凭据',
+        400,
+      );
+    }
+
+    const passwordEnc = plainPass ? encryptBackupSecret(plainPass) : existing!.password_enc;
+    const instanceKey = this.resolveInstanceKey(existing?.instance_key);
+    const retentionDays = Math.min(365, Math.max(1, Number(dto.retentionDays ?? 14)));
 
     await pool.query(
       `INSERT INTO "admin_sys_backup_configs"
@@ -243,20 +283,58 @@ export class BackupService implements OnModuleDestroy {
     const webdavUrl = dto?.webdavUrl?.trim() || row?.webdav_url;
     const remoteDir = dto?.remoteDir?.trim() || row?.remote_dir || '/aibase-backups';
     const username = dto?.username?.trim() || row?.username;
-    const password = dto?.password?.trim() || (row?.password_enc ? decryptBackupSecret(row.password_enc) : '');
-    const instanceKey = row?.instance_key || this.resolveInstanceKey();
+    const instanceKey = this.resolveInstanceKey(row?.instance_key);
 
-    if (!webdavUrl || !username || !password) {
-      throw new BusinessException('BAD_REQUEST', '请提供完整的 WebDAV 地址、用户名与密码', 400);
+    if (!webdavUrl || !username) {
+      throw new BusinessException('BAD_REQUEST', '请提供完整的 WebDAV 地址与用户名', 400);
+    }
+
+    let target: ValidatedWebDavTarget;
+    try {
+      target = await validateWebDavTarget(webdavUrl, normalizeRemoteDir(remoteDir));
+    } catch (err) {
+      throw new BusinessException('BAD_REQUEST', (err as Error).message, 400);
+    }
+
+    const matchesSavedTarget = Boolean(
+      row &&
+        row.webdav_url === target.baseUrl &&
+        row.remote_dir === target.remoteDir &&
+        row.username === username,
+    );
+
+    const submittedPassword = dto?.password?.trim();
+    if (!submittedPassword && !matchesSavedTarget) {
+      throw new BusinessException(
+        'BAD_REQUEST',
+        '测试新目标地址、目录或账号时必须提供密码，禁止复用已保存凭据',
+        400,
+      );
+    }
+
+    const password = submittedPassword || decryptBackupSecret(row.password_enc);
+    if (!password) {
+      throw new BusinessException('BAD_REQUEST', '请提供 WebDAV 密码', 400);
     }
 
     try {
-      const target = await validateWebDavTarget(webdavUrl, remoteDir);
-      const client = new WebDavClient(target, username, password);
+      const client = new WebDavClient(target, username, password, { ca: loadOptionalTlsCa() });
       const { latencyMs } = await client.testConnection(`${target.remoteDir}/${instanceKey}`);
       return { ok: true, latencyMs, message: `WebDAV 连接成功 (${latencyMs}ms)` };
     } catch (err) {
       throw new BusinessException('BAD_GATEWAY', `WebDAV 连接失败: ${sanitizeErrorMessage(err)}`, 502);
+    }
+  }
+
+  async assertConfiguredForManualRun(): Promise<void> {
+    const pool = this.getPool('app');
+    const res = await pool.query(
+      `SELECT webdav_url, username, password_enc FROM "admin_sys_backup_configs" WHERE id = $1`,
+      [CONFIG_ID],
+    );
+    const row = res.rows[0];
+    if (!row || !row.webdav_url || !row.username || !row.password_enc) {
+      throw new BusinessException('BAD_REQUEST', '请先完成 WebDAV 备份目标与凭据配置', 400);
     }
   }
 
@@ -265,8 +343,8 @@ export class BackupService implements OnModuleDestroy {
     const safeLimit = Math.min(100, Math.max(1, Number(limit) || 30));
     const res = await pool.query(
       `SELECT id, instance_key, job_id, trigger_source, file_name, remote_path, target_origin,
-              database_name, pg_version, pg_dump_version, size_bytes, sha256, status,
-              error_message, started_at, finished_at, verified_at, pruned_at
+              target_base_url, remote_dir, database_name, pg_version, pg_dump_version, size_bytes,
+              sha256, status, error_message, started_at, finished_at, verified_at, pruned_at
          FROM "admin_sys_backup_records"
         ORDER BY started_at DESC
         LIMIT $1`,
@@ -280,6 +358,8 @@ export class BackupService implements OnModuleDestroy {
       fileName: r.file_name,
       remotePath: r.remote_path,
       targetOrigin: r.target_origin,
+      targetBaseUrl: r.target_base_url || '',
+      remoteDir: r.remote_dir || '',
       databaseName: r.database_name,
       pgVersion: r.pg_version || null,
       pgDumpVersion: r.pg_dump_version || null,
@@ -313,12 +393,12 @@ export class BackupService implements OnModuleDestroy {
       throw new Error('Instance backup is not configured yet');
     }
     if (triggerSource === 'scheduled' && !cfg.enabled) {
-      throw new Error('Instance backup is currently disabled in backup configuration');
+      throw new Error('Scheduled instance backup is disabled in backup configuration');
     }
 
     const password = decryptBackupSecret(cfg.password_enc);
     const target = await validateWebDavTarget(cfg.webdav_url, cfg.remote_dir);
-    const instanceKey = cfg.instance_key || this.resolveInstanceKey();
+    const instanceKey = this.resolveInstanceKey(cfg.instance_key);
     const retentionDays = Math.min(365, Math.max(1, Number(cfg.retention_days ?? 14)));
     const dbTarget = this.resolveBoundDatabaseTarget();
 
@@ -352,8 +432,8 @@ export class BackupService implements OnModuleDestroy {
 
       await pool.query(
         `INSERT INTO "admin_sys_backup_records"
-           (id, instance_key, job_id, trigger_source, file_name, remote_path, target_origin, database_name, pg_version, pg_dump_version, status, started_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'running', now())`,
+           (id, instance_key, job_id, trigger_source, file_name, remote_path, target_origin, target_base_url, remote_dir, database_name, pg_version, pg_dump_version, status, started_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'running', now())`,
         [
           backupId,
           instanceKey,
@@ -362,6 +442,8 @@ export class BackupService implements OnModuleDestroy {
           fileName,
           remotePath,
           target.origin,
+          target.baseUrl,
+          target.remoteDir,
           dbTarget.database,
           pgVersion,
           pgDumpInfo.version,
@@ -370,7 +452,7 @@ export class BackupService implements OnModuleDestroy {
 
       const tmpDir = mkdtempSync(path.join(os.tmpdir(), 'aibase-bkp-'), { mode: 0o700 } as any);
       const localDumpPath = path.join(tmpDir, fileName);
-      const client = new WebDavClient(target, cfg.username, password);
+      const client = new WebDavClient(target, cfg.username, password, { ca: loadOptionalTlsCa() });
       let partUploaded = false;
 
       try {
@@ -429,6 +511,9 @@ export class BackupService implements OnModuleDestroy {
           {
             backupId,
             instanceKey,
+            targetOrigin: target.origin,
+            targetBaseUrl: target.baseUrl,
+            remoteDir: target.remoteDir,
             databaseName: dbTarget.database,
             pgVersion,
             pgDumpVersion: pgDumpInfo.version,
@@ -454,10 +539,10 @@ export class BackupService implements OnModuleDestroy {
           [backupId, sizeBytes, localSha256],
         );
 
-        // Apply retention policy ONLY after a verified backup succeeds
-        await this.applyRetentionPolicy(pool, client, instanceKey, retentionDays);
+        // Apply retention policy ONLY after a verified backup succeeds, scoped strictly to same target identity
+        await this.applyRetentionPolicy(pool, client, instanceKey, target, retentionDays);
 
-        const rows = await this.listRecords(1);
+        const rows = await this.listRecords(5);
         return rows.find((r) => r.id === backupId) || rows[0];
       } catch (err) {
         const msg = sanitizeErrorMessage(err);
@@ -487,27 +572,43 @@ export class BackupService implements OnModuleDestroy {
     }
   }
 
-  private async applyRetentionPolicy(
+  public async applyRetentionPolicy(
     pool: pg.Pool,
     client: WebDavClient,
     instanceKey: string,
+    target: ValidatedWebDavTarget,
     retentionDays: number,
-  ): Promise<void> {
-    const res = await pool.query<{ id: string; remote_path: string; verified_at: Date }>(
-      `SELECT id, remote_path, verified_at
+  ): Promise<string[]> {
+    const res = await pool.query<{ id: string; file_name: string; remote_path: string; verified_at: Date }>(
+      `SELECT id, file_name, remote_path, verified_at
          FROM "admin_sys_backup_records"
-        WHERE instance_key = $1 AND status = 'verified'
+        WHERE instance_key = $1
+          AND target_origin = $2
+          AND target_base_url = $3
+          AND remote_dir = $4
+          AND status = 'verified'
         ORDER BY verified_at DESC`,
-      [instanceKey],
+      [instanceKey, target.origin, target.baseUrl, target.remoteDir],
     );
 
-    if (res.rows.length <= 1) return;
+    if (res.rows.length <= 1) return [];
 
+    const expectedPrefix = `${target.remoteDir}/${instanceKey}/`;
     const cutoffMs = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
-    // Always keep index 0 (the newest verified restore point)
+    const prunedIds: string[] = [];
+
+    // Always keep index 0 (the newest verified restore point for this target)
     for (let i = 1; i < res.rows.length; i++) {
       const row = res.rows[i];
       if (new Date(row.verified_at).getTime() >= cutoffMs) continue;
+      if (
+        !row.remote_path.startsWith(expectedPrefix) ||
+        row.remote_path.includes('..') ||
+        !row.remote_path.endsWith(`/${row.file_name}`)
+      ) {
+        this.logger.warn(`Skipping retention delete for mismatched path ${row.id}: ${row.remote_path}`);
+        continue;
+      }
       try {
         await client.deleteFile(row.remote_path);
         await client.deleteFile(`${row.remote_path}.manifest.json`).catch(() => undefined);
@@ -518,10 +619,12 @@ export class BackupService implements OnModuleDestroy {
             WHERE id = $1`,
           [row.id],
         );
+        prunedIds.push(row.id);
       } catch (err) {
         this.logger.warn(`Failed to prune expired backup ${row.id}: ${sanitizeErrorMessage(err)}`);
       }
     }
+    return prunedIds;
   }
 
   getRestoreGuide() {

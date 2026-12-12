@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { IJobHandler, JobExecutionContext, JobExecutionResult } from '@supertoolmarket/pg-scheduler';
+import type { IJobHandler, JobExecutionContext } from '@supertoolmarket/pg-scheduler';
 import { PlatformJob } from '@supertoolmarket/pg-scheduler-nestjs';
 import { BackupService } from './backup.service.js';
 
@@ -18,9 +18,10 @@ export class InstanceBackupJobHandler implements IJobHandler {
   constructor(private readonly backupService: BackupService) {}
 
   async execute(ctx: JobExecutionContext): Promise<void> {
+    const isManual = Boolean((ctx.job?.handlerCfg as any)?.__manual);
     await this.backupService.runBackup({
       jobId: ctx.job?.id,
-      triggerSource: 'scheduled',
+      triggerSource: isManual ? 'manual' : 'scheduled',
       signal: ctx.signal,
     });
   }

@@ -182,8 +182,13 @@ export function DatabaseBackupPage() {
     setFormError(null);
     setRunning(true);
     try {
-      await apiPost('/system-tools/backup/run', {});
-      toast.success('数据库备份与 SHA-256 回读校验完成');
+      const res = await apiPost<{ queued?: boolean; jobId?: string }>('/system-tools/backup/run', {});
+      const data = (res as any)?.data ?? res;
+      toast.success(
+        data?.queued && data?.jobId
+          ? `备份任务已提交任务中心 (${data.jobId})，请稍后刷新查看校验结果`
+          : '数据库备份与 SHA-256 回读校验完成',
+      );
       await loadAll();
     } catch (err) {
       setFormError((err as Error)?.message || '执行数据库备份失败');

@@ -34,6 +34,8 @@ CREATE TABLE IF NOT EXISTS "admin_sys_backup_records" (
   "file_name" varchar(256) NOT NULL,
   "remote_path" text NOT NULL,
   "target_origin" text NOT NULL,
+  "target_base_url" text DEFAULT '' NOT NULL,
+  "remote_dir" text DEFAULT '/aibase-backups' NOT NULL,
   "database_name" varchar(128) NOT NULL,
   "pg_version" text,
   "pg_dump_version" text,
@@ -69,4 +71,7 @@ COMMENT ON COLUMN "admin_sys_backup_records"."pruned_at" IS 'Timestamp when expi
 
 CREATE INDEX IF NOT EXISTS "idx_backup_records_inst_status"
   ON "admin_sys_backup_records" ("instance_key", "status", "started_at" DESC);
+
+ALTER TABLE "admin_sys_backup_records" ADD COLUMN IF NOT EXISTS "target_base_url" text DEFAULT '' NOT NULL;
+ALTER TABLE "admin_sys_backup_records" ADD COLUMN IF NOT EXISTS "remote_dir" text DEFAULT '/aibase-backups' NOT NULL;
 `;

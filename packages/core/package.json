@@ -9,7 +9,14 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./preflight": {
+      "types": "./dist/scripts/upgrade-preflight.d.ts",
+      "default": "./dist/scripts/upgrade-preflight.js"
     }
+  },
+  "bin": {
+    "aibase-preflight": "./dist/scripts/upgrade-preflight.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && node -e \"const fs=require('node:fs'); fs.mkdirSync('dist/database',{recursive:true}); fs.copyFileSync('database/schema.sql','dist/database/schema.sql'); fs.cpSync('database/migrations','dist/database/migrations',{recursive:true});\"",
@@ -26,7 +33,7 @@
     "test:m406": "node --test test/m4-06-setup-register.spec.mjs",
     "db:verify": "node scripts/verify-admin2-schema.mjs",
     "db:apply": "node scripts/apply-admin2-schema.mjs",
-    "db:preflight": "node scripts/upgrade-preflight.mjs"
+    "db:preflight": "node dist/scripts/upgrade-preflight.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",

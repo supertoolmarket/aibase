@@ -18,6 +18,7 @@ import {
   RequirePermissions,
   type RequestContext,
 } from '@supertoolmarket/admin-core';
+import { PgSchedulerNestService } from '@supertoolmarket/pg-scheduler-nestjs';
 import { BackupService } from './backup.service.js';
 import { SaveBackupConfigDto, TestBackupConnectionDto } from './dto/backup.dto.js';
 
@@ -26,6 +27,7 @@ import { SaveBackupConfigDto, TestBackupConnectionDto } from './dto/backup.dto.j
 export class BackupController {
   constructor(
     private readonly backupService: BackupService,
+    @Optional() private readonly scheduler?: PgSchedulerNestService,
     @Optional() @Inject(AUDIT_SINK_SPI) private readonly auditSink?: AuditSinkSPI,
   ) {}
 
@@ -80,24 +82,30 @@ export class BackupController {
   @RequirePermissions('op:backup:manage')
   @Post('run')
   async runNow(@Req() req: { user?: RequestContext; ip?: string }) {
+    await this.backupService.assertConfiguredForManualRun();
     try {
+      if (this.scheduler) {
+        const { jobId } = await this.scheduler.runNow('system-tools:instance-db-backup');
+        void this.auditSink
+          ?.logOperation({
+            action: 'INSTANCE_BACKUP_RUN_MANUAL',
+            targetType: 'backup_job',
+            targetId: jobId,
+            status: 'SUCCESS',
+            details: { jobId, taskCode: 'system-tools:instance-db-backup' },
+            ctx: {
+              tenantId: req.user?.tenantId,
+              actorId: req.user?.accountId,
+              actorAccount: req.user?.accountId,
+              clientIp: req.ip,
+            },
+          })
+          .catch(() => {});
+        return { queued: true, jobId };
+      }
+
       const record = await this.backupService.runBackup({ triggerSource: 'manual' });
-      void this.auditSink
-        ?.logOperation({
-          action: 'INSTANCE_BACKUP_RUN_MANUAL',
-          targetType: 'backup_record',
-          targetId: record.id,
-          status: 'SUCCESS',
-          details: { fileName: record.fileName, sizeBytes: record.sizeBytes, sha256: record.sha256 },
-          ctx: {
-            tenantId: req.user?.tenantId,
-            actorId: req.user?.accountId,
-            actorAccount: req.user?.accountId,
-            clientIp: req.ip,
-          },
-        })
-        .catch(() => {});
-      return record;
+      return { queued: false, jobId: record.jobId, record };
     } catch (err) {
       throw new BusinessException('INTERNAL_SERVER_ERROR', (err as Error).message, 500);
     }

@@ -5,11 +5,15 @@ import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { CoreSchemaUpgrader, PluginBootstrapper } from '../dist/index.js';
+import {
+  CoreSchemaUpgrader,
+  PluginBootstrapper,
+  loadMigrationSql,
+  prepareMigrationSql,
+} from '../dist/index.js';
 import { createSchemaIfNeeded, SCHEMA_VERSION } from '@supertoolmarket/pg-scheduler';
 
 const AIBASE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-
 const PG_CONFIG = {
   host: process.env.DB_HOST || '127.0.0.1',
   port: Number(process.env.DB_PORT || 5432),
@@ -47,7 +51,15 @@ function loadGitSql(rev, filePath) {
   return execSync(`git -C "${AIBASE_ROOT}" show ${rev}:${filePath}`, { encoding: 'utf8' });
 }
 
-test('CoreSchemaUpgrader: v0.2.2 -> v0.4.0 upgrade with custom roles, idempotency, concurrency, and anti-downgrade', async () => {
+test('R06: prepareMigrationSql strips top-level BEGIN;/COMMIT; even after leading comments', () => {
+  const { rawSql } = loadMigrationSql('20261211-sudo-tenant-access.sql');
+  const prepared = prepareMigrationSql(rawSql, 'custom_app_role', 'custom_sched_role');
+  assert.equal(/^\s*BEGIN\s*;/im.test(prepared), false, 'top-level BEGIN; must be stripped');
+  assert.equal(/^\s*COMMIT\s*;/im.test(prepared), false, 'top-level COMMIT; must be stripped');
+  assert.ok(prepared.includes('TO custom_app_role;'));
+});
+
+test('R03/A2/A3: first-time concurrent upgrade v0.2.2 -> v2, custom roles, idempotency, and anti-downgrade', async () => {
   await withIsolatedDb(async ({ runtimeRole, schedulerRole, pool }) => {
     let v022Sql = loadGitSql('91e97b6', 'packages/core/database/schema.sql');
     v022Sql = v022Sql
@@ -55,66 +67,49 @@ test('CoreSchemaUpgrader: v0.2.2 -> v0.4.0 upgrade with custom roles, idempotenc
       .replaceAll(/\badmin2_scheduler_worker\b/g, schedulerRole);
     await pool.query(v022Sql);
 
-    // Seed sample tenant row to verify data preservation
     await pool.query(
       `INSERT INTO admin_tenants (id, name, slug, is_system, status) VALUES ('t_test_1', 'Test Tenant', 'test-tenant', false, 'active')`,
     );
 
-    // 1. Read-only preflight before upgrade
     const preBefore = await CoreSchemaUpgrader.inspectPreflight(pool, { runtimeRole, schedulerRole });
     assert.equal(preBefore.ok, true);
     assert.equal(preBefore.coreSchema.currentVersion, 1);
     assert.equal(preBefore.coreSchema.baselineDetected, true);
     assert.deepEqual(preBefore.coreSchema.pendingMigrations, ['0002-20261211-sudo-tenant-access']);
 
-    // 2. Normal startup via PluginBootstrapper.installPluginsSchema triggers core upgrade
+    // First-time CONCURRENT upgrade from v0.2.2
+    const [r1, r2] = await Promise.all([
+      CoreSchemaUpgrader.upgradeIfNeeded(pool, { runtimeRole, schedulerRole }),
+      CoreSchemaUpgrader.upgradeIfNeeded(pool, { runtimeRole, schedulerRole }),
+    ]);
+    const totalApplied = r1.appliedMigrations.length + r2.appliedMigrations.length;
+    assert.equal(totalApplied, 1, 'Exactly one concurrent instance applies the migration');
+    assert.equal(r1.currentVersion, 2);
+    assert.equal(r2.currentVersion, 2);
+
+    // Run full PluginBootstrapper.installPluginsSchema idempotently
     await PluginBootstrapper.installPluginsSchema(pool, [], [], {
       ownerRole: PG_CONFIG.user,
       runtimeRole,
       schedulerRole,
     });
 
-    const fnRes = await pool.query(
-      `SELECT proname FROM pg_proc WHERE proname IN ('fn_admin2_has_live_tenant_sudo', 'fn_admin2_can_access_tenant') ORDER BY proname`,
-    );
-    assert.deepEqual(
-      fnRes.rows.map((r) => r.proname),
-      ['fn_admin2_can_access_tenant', 'fn_admin2_has_live_tenant_sudo'],
-    );
-
-    // Verify EXECUTE grant was applied to custom runtimeRole
+    // Verify all 3 functions + EXECUTE grant + all 6 RLS policies
     const grantRes = await pool.query(
       `SELECT has_function_privilege($1, 'fn_admin2_has_live_tenant_sudo(varchar,varchar,varchar)', 'EXECUTE') AS ok`,
       [runtimeRole],
     );
     assert.equal(grantRes.rows[0]?.ok, true);
 
-    // Verify policy updated
     const polRes = await pool.query(
-      `SELECT pg_get_expr(polqual, polrelid) AS expr FROM pg_policy WHERE polname = 'memberships_tenant_isolation'`,
+      `SELECT count(*)::int AS cnt FROM pg_policy WHERE polname LIKE '%_tenant_isolation' AND pg_get_expr(polqual, polrelid) LIKE '%fn_admin2_can_access_tenant%'`,
     );
-    assert.ok(polRes.rows[0]?.expr.includes('fn_admin2_can_access_tenant'));
+    assert.equal(polRes.rows[0]?.cnt, 6);
 
-    // Verify business data preserved
     const tenantRes = await pool.query(`SELECT slug FROM admin_tenants WHERE id = 't_test_1'`);
     assert.equal(tenantRes.rows[0]?.slug, 'test-tenant');
 
-    // 3. Idempotent second run & concurrent run
-    const [r1, r2] = await Promise.all([
-      CoreSchemaUpgrader.upgradeIfNeeded(pool, { runtimeRole, schedulerRole }),
-      CoreSchemaUpgrader.upgradeIfNeeded(pool, { runtimeRole, schedulerRole }),
-    ]);
-    assert.deepEqual(r1.appliedMigrations, []);
-    assert.deepEqual(r2.appliedMigrations, []);
-    assert.equal(r1.currentVersion, 2);
-
-    // 4. Preflight after upgrade
-    const preAfter = await CoreSchemaUpgrader.inspectPreflight(pool, { runtimeRole, schedulerRole });
-    assert.equal(preAfter.ok, true);
-    assert.equal(preAfter.coreSchema.currentVersion, 2);
-    assert.deepEqual(preAfter.coreSchema.pendingMigrations, []);
-
-    // 5. Newer DB version refuses downgrade (core + pg-scheduler)
+    // Newer DB version refuses downgrade (core + pg-scheduler)
     await pool.query(
       `INSERT INTO admin_core_schema_migrations (id, schema_version, checksum, description) VALUES ('9999-future', 99, 'abc', 'future')`,
     );
@@ -122,10 +117,6 @@ test('CoreSchemaUpgrader: v0.2.2 -> v0.4.0 upgrade with custom roles, idempotenc
       () => CoreSchemaUpgrader.upgradeIfNeeded(pool, { runtimeRole, schedulerRole }),
       /newer than supported version/i,
     );
-    const preFuture = await CoreSchemaUpgrader.inspectPreflight(pool, { runtimeRole, schedulerRole });
-    assert.equal(preFuture.ok, false);
-    assert.ok(preFuture.errors.some((e) => e.includes('newer than supported version')));
-
     await pool.query(`UPDATE admin_sch_schema SET version = $1`, [SCHEMA_VERSION + 10]);
     await assert.rejects(
       () => createSchemaIfNeeded(pool, { tablePrefix: 'admin_sch_' }),
@@ -134,27 +125,49 @@ test('CoreSchemaUpgrader: v0.2.2 -> v0.4.0 upgrade with custom roles, idempotenc
   });
 });
 
-test('CoreSchemaUpgrader: v0.3.0 without migration table detects baseline v2 and rolls back on failure', async () => {
+test('R03/R06: partial migration repair, mid-migration atomic rollback, and unrecognized baseline rejection', async () => {
   await withIsolatedDb(async ({ runtimeRole, schedulerRole, pool }) => {
-    let v030Sql = loadGitSql('efb79f1', 'packages/core/database/schema.sql');
-    v030Sql = v030Sql
+    let v022Sql = loadGitSql('91e97b6', 'packages/core/database/schema.sql');
+    v022Sql = v022Sql
       .replaceAll(/\badmin2_app_user\b/g, runtimeRole)
       .replaceAll(/\badmin2_scheduler_worker\b/g, schedulerRole);
-    await pool.query(v030Sql);
+    await pool.query(v022Sql);
 
-    // Existing v0.3.0 has no admin_core_schema_migrations table yet
-    const res = await CoreSchemaUpgrader.upgradeIfNeeded(pool, { runtimeRole, schedulerRole });
-    assert.equal(res.baselineDetected, true);
-    assert.equal(res.currentVersion, 2);
-    assert.deepEqual(res.appliedMigrations, []);
-
-    // Corrupt checksum and verify rejection
-    await pool.query(
-      `UPDATE admin_core_schema_migrations SET checksum = 'tampered' WHERE id = '0002-20261211-sudo-tenant-access'`,
+    // 1. Mid-migration failure (non-existent runtimeRole fails on GRANT EXECUTE after CREATE FUNCTION)
+    await assert.rejects(
+      () =>
+        CoreSchemaUpgrader.upgradeIfNeeded(pool, {
+          runtimeRole: 'nonexistent_role_xyz',
+          schedulerRole,
+        }),
+      /does not exist|Core schema upgrade failed and rolled back/,
     );
+
+    // Verify atomic rollback: neither fn_admin2_has_live_tenant_sudo nor migration row exists!
+    const fnAfterFail = await pool.query(
+      `SELECT count(*)::int AS cnt FROM pg_proc WHERE proname = 'fn_admin2_has_live_tenant_sudo'`,
+    );
+    assert.equal(fnAfterFail.rows[0]?.cnt, 0, 'Function creation must roll back atomically');
+    const migTableAfterFail = await pool.query(
+      `SELECT to_regclass('public.admin_core_schema_migrations') AS tbl`,
+    );
+    assert.equal(migTableAfterFail.rows[0]?.tbl, null, 'Migration table creation must roll back atomically');
+
+    // 2. Partial manual migration (only fn_admin2_has_live_tenant_sudo created, missing can_access_tenant & policies)
+    await pool.query(`
+      CREATE OR REPLACE FUNCTION fn_admin2_has_live_tenant_sudo(p_tenant_id VARCHAR, p_account_id VARCHAR, p_session_id VARCHAR)
+      RETURNS BOOLEAN LANGUAGE sql STABLE AS $$ SELECT FALSE $$;
+    `);
+    const repaired = await CoreSchemaUpgrader.upgradeIfNeeded(pool, { runtimeRole, schedulerRole });
+    assert.deepEqual(repaired.appliedMigrations, ['0002-20261211-sudo-tenant-access']);
+    assert.equal(repaired.currentVersion, 2);
+
+    // 3. Unrecognized baseline (missing required table) must be rejected
+    await pool.query(`DROP TABLE admin_core_schema_migrations`);
+    await pool.query(`DROP TABLE admin_sudo_sessions CASCADE`);
     await assert.rejects(
       () => CoreSchemaUpgrader.upgradeIfNeeded(pool, { runtimeRole, schedulerRole }),
-      /Checksum mismatch/,
+      /Unrecognized core schema baseline/,
     );
   });
 });

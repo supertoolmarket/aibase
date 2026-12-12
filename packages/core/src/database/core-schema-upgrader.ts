@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import pg from 'pg';
+import { SCHEMA_VERSION as SCHEDULER_SCHEMA_VERSION } from '@supertoolmarket/pg-scheduler';
 
 const execFileAsync = promisify(execFile);
 
@@ -19,6 +20,35 @@ export const CORE_SCHEMA_VERSION = 2;
 const CORE_UPGRADE_LOCK_KEY = 0x61_64_6d_32;
 
 const ROLE_IDENT_RE = /^[a-zA-Z_][a-zA-Z0-9_]{0,62}$/;
+
+const REQUIRED_BASELINE_TABLES = [
+  'admin_tenants',
+  'admin_accounts',
+  'admin_memberships',
+  'admin_roles',
+  'admin_role_permissions',
+  'admin_role_assignments',
+  'admin_invitations',
+  'admin_sessions',
+  'admin_sudo_sessions',
+  'admin_internal_context_keys',
+  'admin_tenant_menu_layouts',
+] as const;
+
+const REQUIRED_V2_FUNCTIONS = [
+  'fn_admin2_has_live_tenant_sudo(character varying,character varying,character varying)',
+  'fn_admin2_can_access_tenant(character varying,character varying)',
+  'fn_admin2_is_context_authorized()',
+] as const;
+
+const REQUIRED_V2_POLICIES = [
+  'memberships_tenant_isolation',
+  'roles_tenant_isolation',
+  'role_permissions_tenant_isolation',
+  'role_assignments_tenant_isolation',
+  'invitations_tenant_isolation',
+  'tenant_menu_layouts_tenant_isolation',
+] as const;
 
 export interface CoreMigrationDef {
   id: string;
@@ -127,17 +157,91 @@ function baselineChecksum(id: string): string {
 }
 
 /**
- * Strip top-level BEGIN/COMMIT wrappers so migrations execute atomically inside
- * the upgrader's outer advisory-locked transaction, and substitute configured roles.
+ * Strip top-level BEGIN;/COMMIT; transaction wrappers outside string literals, comments,
+ * and dollar-quoted blocks so migrations execute atomically inside the outer transaction.
  */
+function stripTopLevelTransactionWrappers(sql: string): string {
+  const spansToRemove: Array<{ start: number; end: number }> = [];
+  let i = 0;
+  const len = sql.length;
+  let stmtStart = 0;
+
+  while (i < len) {
+    const ch = sql[i];
+    const next = sql[i + 1];
+
+    if (ch === '-' && next === '-') {
+      i += 2;
+      while (i < len && sql[i] !== '\n') i++;
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      i += 2;
+      let depth = 1;
+      while (i < len && depth > 0) {
+        if (sql[i] === '/' && sql[i + 1] === '*') {
+          depth++;
+          i += 2;
+        } else if (sql[i] === '*' && sql[i + 1] === '/') {
+          depth--;
+          i += 2;
+        } else {
+          i++;
+        }
+      }
+      continue;
+    }
+    if (ch === '\'') {
+      i++;
+      while (i < len) {
+        if (sql[i] === '\'' && sql[i + 1] === '\'') i += 2;
+        else if (sql[i] === '\'') {
+          i++;
+          break;
+        } else i++;
+      }
+      continue;
+    }
+    if (ch === '$') {
+      const m = /^\$([a-zA-Z_][a-zA-Z0-9_]*)?\$/.exec(sql.slice(i));
+      if (m) {
+        const tag = m[0];
+        const endIdx = sql.indexOf(tag, i + tag.length);
+        i = endIdx >= 0 ? endIdx + tag.length : len;
+        continue;
+      }
+    }
+    if (ch === ';') {
+      const rawStmt = sql.slice(stmtStart, i + 1);
+      const stripped = rawStmt
+        .replace(/--[^\n]*/g, '')
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .trim();
+      if (/^(?:BEGIN|START\s+TRANSACTION|COMMIT|END)\s*;$/i.test(stripped)) {
+        spansToRemove.push({ start: stmtStart, end: i + 1 });
+      }
+      stmtStart = i + 1;
+    }
+    i++;
+  }
+
+  if (spansToRemove.length === 0) return sql;
+  let out = '';
+  let cursor = 0;
+  for (const span of spansToRemove) {
+    out += sql.slice(cursor, span.start);
+    cursor = span.end;
+  }
+  out += sql.slice(cursor);
+  return out;
+}
+
 export function prepareMigrationSql(
   rawSql: string,
   runtimeRole: string,
   schedulerRole: string,
 ): string {
-  let sql = rawSql
-    .replace(/^\s*BEGIN\s*;\s*\n?/i, '')
-    .replace(/\n?\s*COMMIT\s*;\s*$/i, '');
+  let sql = stripTopLevelTransactionWrappers(rawSql);
 
   if (runtimeRole !== 'admin2_app_user') {
     sql = sql.replaceAll(/\badmin2_app_user\b/g, runtimeRole);
@@ -168,25 +272,81 @@ function ensureMigrationTableSql(runtimeRole: string): string {
   `;
 }
 
-async function detectSudoMigrationAlreadyApplied(client: pg.PoolClient): Promise<boolean> {
-  const fnRes = await client.query<{ cnt: number }>(
-    `SELECT count(*)::int AS cnt
+async function verifySupportedBaselineStructure(client: pg.PoolClient): Promise<void> {
+  const tblRes = await client.query<{ tablename: string }>(
+    `SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename = ANY($1)`,
+    [[...REQUIRED_BASELINE_TABLES]],
+  );
+  const existingTables = new Set(tblRes.rows.map((r) => r.tablename));
+  const missingTables = REQUIRED_BASELINE_TABLES.filter((t) => !existingTables.has(t));
+  if (missingTables.length > 0) {
+    throw new Error(
+      `[CoreSchemaUpgrader] Unrecognized core schema baseline: missing required tables (${missingTables.join(', ')}). Manual inspection required.`,
+    );
+  }
+
+  const fnRes = await client.query<{ sig: string }>(
+    `SELECT p.oid::regprocedure::text AS sig
        FROM pg_proc p
        JOIN pg_namespace n ON n.oid = p.pronamespace
       WHERE n.nspname = 'public'
-        AND p.proname IN ('fn_admin2_has_live_tenant_sudo', 'fn_admin2_can_access_tenant')`,
+        AND p.proname IN ('fn_admin2_is_context_authorized', 'fn_admin2_is_member_of_tenant', 'fn_admin2_is_session_active')`,
   );
-  if ((fnRes.rows[0]?.cnt ?? 0) < 2) {
-    return false;
+  const sigs = new Set(fnRes.rows.map((r) => r.sig));
+  for (const reqSig of [
+    'fn_admin2_is_context_authorized()',
+    'fn_admin2_is_member_of_tenant(character varying,character varying)',
+    'fn_admin2_is_session_active(character varying)',
+  ]) {
+    if (!sigs.has(reqSig)) {
+      throw new Error(
+        `[CoreSchemaUpgrader] Unrecognized core schema baseline: missing required security function "${reqSig}".`,
+      );
+    }
+  }
+}
+
+async function verifyV2Integrity(client: pg.PoolClient, runtimeRole: string): Promise<string[]> {
+  const issues: string[] = [];
+  for (const sig of REQUIRED_V2_FUNCTIONS) {
+    const fnRes = await client.query<{ reg: string | null }>(
+      `SELECT to_regprocedure($1)::text AS reg`,
+      [`public.${sig}`],
+    );
+    if (!fnRes.rows[0]?.reg) {
+      issues.push(`Missing security function "${sig}"`);
+      continue;
+    }
+    const privRes = await client.query<{ ok: boolean }>(
+      `SELECT has_function_privilege($1, $2, 'EXECUTE') AS ok`,
+      [runtimeRole, `public.${sig}`],
+    );
+    if (!privRes.rows[0]?.ok) {
+      issues.push(`Runtime role "${runtimeRole}" lacks EXECUTE privilege on "${sig}"`);
+    }
   }
 
-  const polRes = await client.query<{ expr: string }>(
-    `SELECT pg_get_expr(polqual, polrelid) AS expr
+  const polRes = await client.query<{ polname: string; expr: string; wcexpr: string | null }>(
+    `SELECT polname, pg_get_expr(polqual, polrelid) AS expr, pg_get_expr(polwithcheck, polrelid) AS wcexpr
        FROM pg_policy
-      WHERE polname = 'memberships_tenant_isolation'`,
+      WHERE polname = ANY($1)`,
+    [[...REQUIRED_V2_POLICIES]],
   );
-  const expr = polRes.rows[0]?.expr || '';
-  return expr.includes('fn_admin2_can_access_tenant');
+  const polMap = new Map(polRes.rows.map((r) => [r.polname, r]));
+  for (const polName of REQUIRED_V2_POLICIES) {
+    const row = polMap.get(polName);
+    if (!row) {
+      issues.push(`Missing RLS policy "${polName}"`);
+      continue;
+    }
+    if (!String(row.expr || '').includes('fn_admin2_can_access_tenant')) {
+      issues.push(`RLS policy "${polName}" USING clause does not reference fn_admin2_can_access_tenant`);
+    }
+    if (polName !== 'memberships_tenant_isolation' && !String(row.wcexpr || '').includes('fn_admin2_can_access_tenant')) {
+      issues.push(`RLS policy "${polName}" WITH CHECK clause does not reference fn_admin2_can_access_tenant`);
+    }
+  }
+  return issues;
 }
 
 async function detectToolVersion(binName: string): Promise<{ available: boolean; version: string | null }> {
@@ -260,28 +420,16 @@ export class CoreSchemaUpgrader {
       let baselineDetected = false;
       if (appliedMap.size === 0) {
         baselineDetected = true;
+        await verifySupportedBaselineStructure(client);
         const baseDef = CORE_MIGRATIONS[0];
         const baseSum = baselineChecksum(baseDef.id);
         await client.query(
           `INSERT INTO "admin_core_schema_migrations" (id, schema_version, checksum, description)
            VALUES ($1, $2, $3, $4)`,
-          [baseDef.id, baseDef.schemaVersion, baseSum, 'Baseline detected from existing core schema'],
+          [baseDef.id, baseDef.schemaVersion, baseSum, 'Baseline verified from existing core schema'],
         );
         appliedMap.set(baseDef.id, { schemaVersion: baseDef.schemaVersion, checksum: baseSum });
         maxInstalledVersion = Math.max(maxInstalledVersion, baseDef.schemaVersion);
-
-        const sudoAlreadyApplied = await detectSudoMigrationAlreadyApplied(client);
-        if (sudoAlreadyApplied) {
-          const sudoDef = CORE_MIGRATIONS[1];
-          const { checksum } = loadMigrationSql(sudoDef.migrationFile!);
-          await client.query(
-            `INSERT INTO "admin_core_schema_migrations" (id, schema_version, checksum, description)
-             VALUES ($1, $2, $3, $4)`,
-            [sudoDef.id, sudoDef.schemaVersion, checksum, 'Baseline detected from existing Sudo RLS objects'],
-          );
-          appliedMap.set(sudoDef.id, { schemaVersion: sudoDef.schemaVersion, checksum });
-          maxInstalledVersion = Math.max(maxInstalledVersion, sudoDef.schemaVersion);
-        }
       }
 
       const previousVersion = maxInstalledVersion;
@@ -315,6 +463,14 @@ export class CoreSchemaUpgrader {
         );
         appliedMigrations.push(def.id);
         maxInstalledVersion = Math.max(maxInstalledVersion, def.schemaVersion);
+      }
+
+      // Verify post-upgrade structural & privilege integrity
+      const integrityIssues = await verifyV2Integrity(client, runtimeRole);
+      if (integrityIssues.length > 0) {
+        throw new Error(
+          `[CoreSchemaUpgrader] Post-upgrade integrity verification failed: ${integrityIssues.join('; ')}`,
+        );
       }
 
       await client.query('COMMIT');
@@ -462,12 +618,23 @@ export class CoreSchemaUpgrader {
             }
           }
         }
+        if (pendingMigrations.length === 0 && runtimeRoleExists) {
+          const issues = await verifyV2Integrity(client, runtimeRole);
+          for (const issue of issues) {
+            errors.push(issue);
+          }
+        }
       } else {
         baselineDetected = true;
-        const sudoApplied = await detectSudoMigrationAlreadyApplied(client);
-        currentCoreVersion = sudoApplied ? 2 : 1;
-        if (!sudoApplied) {
-          pendingMigrations.push(CORE_MIGRATIONS[1].id);
+        try {
+          await verifySupportedBaselineStructure(client);
+          const v2Issues = runtimeRoleExists ? await verifyV2Integrity(client, runtimeRole) : ['runtimeRole missing'];
+          currentCoreVersion = v2Issues.length === 0 ? 2 : 1;
+          if (v2Issues.length > 0) {
+            pendingMigrations.push(CORE_MIGRATIONS[1].id);
+          }
+        } catch (err) {
+          errors.push((err as Error).message);
         }
       }
 
@@ -482,8 +649,10 @@ export class CoreSchemaUpgrader {
           `SELECT version FROM ${schedTableName} ORDER BY version DESC LIMIT 1`,
         );
         schedVersion = svRes.rows[0]?.version !== undefined ? Number(svRes.rows[0].version) : null;
-        if (schedVersion !== null && schedVersion > 5) {
-          errors.push(`Scheduler schema version (v${schedVersion}) is newer than supported version (v5).`);
+        if (schedVersion !== null && schedVersion > SCHEDULER_SCHEMA_VERSION) {
+          errors.push(
+            `Scheduler schema version (v${schedVersion}) is newer than supported version (v${SCHEDULER_SCHEMA_VERSION}).`,
+          );
         }
       }
 
@@ -502,7 +671,7 @@ export class CoreSchemaUpgrader {
         schedulerSchema: {
           tableName: schedTableName,
           currentVersion: schedVersion,
-          targetVersion: 5,
+          targetVersion: SCHEDULER_SCHEMA_VERSION,
         },
         roles: {
           runtimeRole,
