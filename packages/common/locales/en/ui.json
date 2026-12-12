@@ -2443,7 +2443,14 @@
     "slugPlaceholder": "e.g. acme-corp",
     "initialAdmin": "Initial Admin",
     "createConfirm": "Create Tenant",
-    "logo": "Logo URL"
+    "logo": "Logo URL",
+    "singleTenantAccountMgmtTitle": "Account Management",
+    "singleTenantAccountMgmtDesc": "Manage login identifiers (phone/email), reset passwords, soft-delete (recoverable), and purge accounts",
+    "editIdentifiers": "Identifiers",
+    "editIdentifiersTitle": "Edit Phone / Email",
+    "accountIdentifiersSaved": "Account login identifiers updated",
+    "accountIdentifiersSaveFailed": "Failed to update account identifiers",
+    "totalAccounts": "{{count}} accounts"
   },
   "compliance": {
     "saved": "Saved",
@@ -2743,14 +2750,16 @@
     "searchTenant": "Search tenants..."
   },
   "common": {
-    "copied": "Copied to clipboard",
+    "copied": "Copied",
     "refresh": "Refresh",
     "loading": "Loading...",
     "clear": "Clear",
     "all": "All",
     "cancel": "Cancel",
     "submitting": "Submitting...",
-    "tenant": "Current Tenant"
+    "tenant": "Current Tenant",
+    "copy": "Copy",
+    "copyFailed": "Copy failed, please copy manually"
   },
   "sessions": {
     "kickSuccess": "Session revoked and user signed out",
@@ -2869,7 +2878,14 @@
     "saving": "Saving...",
     "sendInvite": "Send Invitation",
     "createNow": "Create Now",
-    "saveChanges": "Save Changes"
+    "saveChanges": "Save Changes",
+    "actionResetPassword": "Reset Password",
+    "resetPasswordTitle": "Reset Login Password",
+    "resetPasswordConfirmDesc": "Reset password for \"{{target}}\"? All active sessions will be revoked immediately and a password change will be required on next login.",
+    "resetPasswordDoneDesc": "A one-time temporary password has been generated. Copy and share it securely now; it cannot be viewed again after closing.",
+    "resetPasswordOnceWarning": "This temporary password is shown only once and is never stored in audit logs.",
+    "confirmResetPassword": "Reset & Sign Out Sessions",
+    "resetPasswordFailed": "Failed to reset password"
   },
   "rolesMgmt": {
     "pageTitle": "Roles & Permissions",

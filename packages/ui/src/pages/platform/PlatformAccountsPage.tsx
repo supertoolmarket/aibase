@@ -432,7 +432,10 @@ export function PlatformAccountsPage() {
               )}
             </div>
             <div className="text-xs text-muted-foreground self-center">
-              共 {filteredAccounts.length} 个账号
+              {t('ui:platform.totalAccounts', {
+                count: filteredAccounts.length,
+                defaultValue: `共 ${filteredAccounts.length} 个账号`,
+              })}
             </div>
           </div>
 

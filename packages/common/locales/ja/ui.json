@@ -2386,7 +2386,14 @@
     "slugPlaceholder": "例: acme-corp",
     "initialAdmin": "初期管理者",
     "createConfirm": "作成する",
-    "logo": "ロゴ URL"
+    "logo": "ロゴ URL",
+    "singleTenantAccountMgmtTitle": "アカウント管理",
+    "singleTenantAccountMgmtDesc": "ログイン識別子（電話番号/メール）の変更、パスワードリセット、論理削除（復元可）・完全削除を管理します",
+    "editIdentifiers": "識別子変更",
+    "editIdentifiersTitle": "電話番号 / メールアドレス変更",
+    "accountIdentifiersSaved": "アカウントのログイン識別子を更新しました",
+    "accountIdentifiersSaveFailed": "ログイン識別子の更新に失敗しました",
+    "totalAccounts": "全 {{count}} 件"
   },
   "compliance": {
     "saved": "保存しました",
@@ -2742,14 +2749,16 @@
     "searchTenant": "テナント名を検索..."
   },
   "common": {
-    "copied": "クリップボードにコピーしました",
+    "copied": "コピーしました",
     "refresh": "更新",
     "loading": "読み込み中...",
     "clear": "クリア",
     "all": "すべて",
     "cancel": "キャンセル",
     "submitting": "送信中...",
-    "tenant": "現在のテナント"
+    "tenant": "現在のテナント",
+    "copy": "コピー",
+    "copyFailed": "コピーに失敗しました。手動でコピーしてください"
   },
   "sessions": {
     "kickSuccess": "セッションを取り消し強制ログアウトしました",
@@ -2868,7 +2877,14 @@
     "saving": "保存中...",
     "sendInvite": "招待を送信",
     "createNow": "作成する",
-    "saveChanges": "変更を保存"
+    "saveChanges": "変更を保存",
+    "actionResetPassword": "パスワード初期化",
+    "resetPasswordTitle": "ログインパスワード初期化",
+    "resetPasswordConfirmDesc": "「{{target}}」のパスワードを初期化しますか？有効なセッションは直ちに切断され、次回ログイン時にパスワード変更が必要になります。",
+    "resetPasswordDoneDesc": "使い捨ての仮パスワードを生成しました。今すぐコピーして安全に共有してください。閉じると再表示できません。",
+    "resetPasswordOnceWarning": "この仮パスワードは1回のみ表示され、監査ログには記録されません。",
+    "confirmResetPassword": "初期化してセッションを切断",
+    "resetPasswordFailed": "パスワード初期化に失敗しました"
   },
   "rolesMgmt": {
     "pageTitle": "ロールと権限",

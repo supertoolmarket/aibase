@@ -2442,7 +2442,14 @@
     "slugPlaceholder": "如 acme-corp",
     "initialAdmin": "初始管理员",
     "createConfirm": "确认创建",
-    "logo": "Logo URL"
+    "logo": "Logo URL",
+    "singleTenantAccountMgmtTitle": "账号管理",
+    "singleTenantAccountMgmtDesc": "管理账号登录标识（手机号/邮箱）、重置密码、软删除（可恢复）与彻底注销",
+    "editIdentifiers": "改标识",
+    "editIdentifiersTitle": "修改账号手机号 / 邮箱",
+    "accountIdentifiersSaved": "账号登录标识已更新",
+    "accountIdentifiersSaveFailed": "更新账号标识失败",
+    "totalAccounts": "共 {{count}} 个账号"
   },
   "compliance": {
     "saved": "已保存",
@@ -2742,14 +2749,16 @@
     "searchTenant": "搜索租户名称..."
   },
   "common": {
-    "copied": "已复制到剪贴板",
+    "copied": "已复制",
     "refresh": "刷新",
     "loading": "加载中...",
     "clear": "清空",
     "all": "全部",
     "cancel": "取消",
     "submitting": "提交中...",
-    "tenant": "当前租户"
+    "tenant": "当前租户",
+    "copy": "复制",
+    "copyFailed": "复制失败，请手动复制"
   },
   "sessions": {
     "kickSuccess": "已吊销该会话并强制下线",
@@ -2868,7 +2877,14 @@
     "saving": "保存中...",
     "sendInvite": "发送邀请",
     "createNow": "立即创建",
-    "saveChanges": "保存变更"
+    "saveChanges": "保存变更",
+    "actionResetPassword": "重置密码",
+    "resetPasswordTitle": "重置登录密码",
+    "resetPasswordConfirmDesc": "确定为「{{target}}」重置密码吗？系统将立即踢出其所有在线会话，并在下次登录时强制要求修改密码。",
+    "resetPasswordDoneDesc": "已生成一次性临时密码，请立即复制并安全转交本人。关闭弹窗后将无法再次查看。",
+    "resetPasswordOnceWarning": "此临时密码仅展示一次，且不会记录在审计日志中。",
+    "confirmResetPassword": "确认重置并踢下线",
+    "resetPasswordFailed": "重置密码失败"
   },
   "rolesMgmt": {
     "pageTitle": "角色与权限",
