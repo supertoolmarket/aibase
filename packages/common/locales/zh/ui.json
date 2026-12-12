@@ -2449,7 +2449,16 @@
     "editIdentifiersTitle": "修改账号登录标识",
     "accountIdentifiersSaved": "账号登录标识已更新",
     "accountIdentifiersSaveFailed": "更新账号标识失败",
-    "totalAccounts": "共 {{count}} 个账号"
+    "totalAccounts": "共 {{count}} 个账号",
+    "editAccountTitle": "编辑账号信息",
+    "fieldDisplayName": "显示姓名",
+    "accountSaved": "账号信息已更新",
+    "accountSaveFailed": "更新账号信息失败",
+    "accountResetMfa": "解绑两步验证",
+    "accountResetMfaTitle": "应急解绑两步验证",
+    "accountResetMfaConfirm": "确定关闭并解绑「{{name}}」的两步验证（MFA）吗？解绑后本人需在安全中心重新绑定。",
+    "accountMfaResetSuccess": "已解绑该账号的两步验证",
+    "accountMfaResetFailed": "解绑两步验证失败"
   },
   "compliance": {
     "saved": "已保存",

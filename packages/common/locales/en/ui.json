@@ -2450,7 +2450,16 @@
     "editIdentifiersTitle": "Edit Login Identifiers",
     "accountIdentifiersSaved": "Account login identifiers updated",
     "accountIdentifiersSaveFailed": "Failed to update account identifiers",
-    "totalAccounts": "{{count}} accounts"
+    "totalAccounts": "{{count}} accounts",
+    "editAccountTitle": "Edit Account",
+    "fieldDisplayName": "Display Name",
+    "accountSaved": "Account updated",
+    "accountSaveFailed": "Failed to update account",
+    "accountResetMfa": "Reset 2FA / MFA",
+    "accountResetMfaTitle": "Emergency Reset 2FA / MFA",
+    "accountResetMfaConfirm": "Disable and unbind 2FA/MFA for \"{{name}}\"? They will need to re-enroll in Security Center.",
+    "accountMfaResetSuccess": "Account 2FA/MFA has been reset",
+    "accountMfaResetFailed": "Failed to reset account 2FA/MFA"
   },
   "compliance": {
     "saved": "Saved",

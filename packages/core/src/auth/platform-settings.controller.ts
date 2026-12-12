@@ -865,30 +865,90 @@ export class PlatformSettingsController implements OnModuleInit {
   }
 
   @UseGuards(JwtAuthGuard, InstanceOperatorGuard)
-  @Patch('accounts/:id/identifiers')
-  async updateAccountIdentifiers(
+  @Patch('accounts/:id')
+  async updateAccount(
     @CurrentUser() user: RequestContext,
     @Param('id') id: string,
-    @Body() body: { username?: string | null; phone?: string | null; email?: string | null },
+    @Body()
+    body: {
+      displayName?: string;
+      username?: string | null;
+      phone?: string | null;
+      email?: string | null;
+    },
   ) {
     const acc = await this.assertAccountManageable(id, user, { requireNotSelf: false, protectLastSuperAdmin: false });
     if (acc.deletedAt) {
       throw new BusinessException('NOT_FOUND', `账号不存在或已删除: ${id}`, 404);
     }
-    const updated = await upsertAccountIdentifiers(this.db, id, {
-      username: body?.username,
-      phone: body?.phone,
-      email: body?.email,
-    });
+
+    let nextDisplayName = acc.displayName;
+    if (body?.displayName !== undefined) {
+      const trimmed = body.displayName.trim();
+      if (!trimmed) {
+        throw new BusinessException('BAD_REQUEST', '显示姓名不可为空', 400);
+      }
+      if (trimmed.length > 100) {
+        throw new BusinessException('BAD_REQUEST', '显示姓名长度不可超过 100 个字符', 400);
+      }
+      await this.db
+        .update(accounts)
+        .set({ displayName: trimmed, updatedAt: new Date().toISOString() })
+        .where(eq(accounts.id, id));
+      nextDisplayName = trimmed;
+    }
+
+    const hasIdentUpdates =
+      body?.username !== undefined || body?.phone !== undefined || body?.email !== undefined;
+    const updatedIdents = hasIdentUpdates
+      ? await upsertAccountIdentifiers(this.db, id, {
+          username: body?.username,
+          phone: body?.phone,
+          email: body?.email,
+        })
+      : null;
+
     await this.auditSink.logOperation({
       action: 'UPDATE',
       targetType: 'account',
       targetId: id,
-      details: { event: 'account_identifiers_updated' },
+      details: { event: 'account_updated', hasIdentUpdates, displayNameUpdated: body?.displayName !== undefined },
       status: 'SUCCESS',
       ctx: { actorAccount: user.accountId, tenantId: user.tenantId ?? undefined },
     });
-    return { id, ...updated };
+
+    return {
+      id,
+      displayName: nextDisplayName,
+      ...(updatedIdents ?? {}),
+    };
+  }
+
+  @UseGuards(JwtAuthGuard, InstanceOperatorGuard)
+  @Post('accounts/:id/reset-mfa')
+  async resetAccountMfa(
+    @CurrentUser() user: RequestContext,
+    @Param('id') id: string,
+  ) {
+    const acc = await this.assertAccountManageable(id, user, { requireNotSelf: true, protectLastSuperAdmin: false });
+    if (acc.deletedAt) {
+      throw new BusinessException('NOT_FOUND', `账号不存在或已删除: ${id}`, 404);
+    }
+    await this.db
+      .update(accounts)
+      .set({ mfaEnabled: false, mfaSecret: null, updatedAt: new Date().toISOString() })
+      .where(eq(accounts.id, id));
+
+    await this.auditSink.logOperation({
+      action: 'UPDATE',
+      targetType: 'account',
+      targetId: id,
+      details: { event: 'account_mfa_reset_by_admin' },
+      status: 'SUCCESS',
+      ctx: { actorAccount: user.accountId, tenantId: user.tenantId ?? undefined },
+    });
+
+    return { id, mfaEnabled: false };
   }
 
   private async assertAccountManageable(

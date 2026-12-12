@@ -104,12 +104,14 @@ export function PlatformAccountsPage() {
 
   type ConfirmState =
     | { kind: 'soft'; row: ManagedAccountRow }
-    | { kind: 'purge'; row: ManagedAccountRow; warnTenants?: string };
+    | { kind: 'purge'; row: ManagedAccountRow; warnTenants?: string }
+    | { kind: 'resetMfa'; row: ManagedAccountRow };
   const [confirmAction, setConfirmAction] = useState<ConfirmState | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [resetTarget, setResetTarget] = useState<ManagedAccountRow | null>(null);
   const [identTarget, setIdentTarget] = useState<ManagedAccountRow | null>(null);
+  const [identDisplayName, setIdentDisplayName] = useState('');
   const [identUsername, setIdentUsername] = useState('');
   const [identPhone, setIdentPhone] = useState('');
   const [identEmail, setIdentEmail] = useState('');
@@ -118,6 +120,7 @@ export function PlatformAccountsPage() {
 
   const openIdentEdit = (row: ManagedAccountRow) => {
     setIdentError(null);
+    setIdentDisplayName(row.displayName || '');
     setIdentUsername(row.username || (row.identityType === 'username' ? row.primaryIdentifier || '' : ''));
     setIdentPhone(row.phone || (row.identityType === 'phone' ? row.primaryIdentifier || '' : ''));
     setIdentEmail(row.email || (row.identityType === 'email' ? row.primaryIdentifier || '' : ''));
@@ -130,16 +133,17 @@ export function PlatformAccountsPage() {
     setIdentError(null);
     setIdentSaving(true);
     try {
-      await apiPatch(`/platform-settings/accounts/${identTarget.id}/identifiers`, {
+      await apiPatch(`/platform-settings/accounts/${identTarget.id}`, {
+        displayName: identDisplayName.trim(),
         username: identUsername.trim(),
         phone: identPhone.trim(),
         email: identEmail.trim(),
       });
-      toast.success(t('ui:platform.accountIdentifiersSaved', '账号登录标识已更新'));
+      toast.success(t('ui:platform.accountSaved', '账号信息已更新'));
       setIdentTarget(null);
       await loadAllAccounts();
     } catch (err: any) {
-      setIdentError(err?.message || t('ui:platform.accountIdentifiersSaveFailed', '更新账号标识失败'));
+      setIdentError(err?.message || t('ui:platform.accountSaveFailed', '更新账号信息失败'));
     } finally {
       setIdentSaving(false);
     }
@@ -153,6 +157,27 @@ export function PlatformAccountsPage() {
     setDialogError(null);
     setConfirmAction({ kind: 'purge', row: r });
   };
+  const openResetMfa = (r: ManagedAccountRow) => {
+    setDialogError(null);
+    setConfirmAction({ kind: 'resetMfa', row: r });
+  };
+
+  async function execResetMfa() {
+    if (!confirmAction) return;
+    const row = confirmAction.row;
+    setBusy(true);
+    setDialogError(null);
+    try {
+      await apiPost(`/platform-settings/accounts/${row.id}/reset-mfa`, {});
+      toast.success(t('ui:platform.accountMfaResetSuccess', '已解绑该账号的两步验证'));
+      setConfirmAction(null);
+      await loadAllAccounts();
+    } catch (e: any) {
+      setDialogError(e?.message || t('ui:platform.accountMfaResetFailed', '解绑两步验证失败'));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const loadAllAccounts = useCallback(async () => {
     setAccountsLoading(true);
@@ -584,7 +609,7 @@ export function PlatformAccountsPage() {
                                   onClick={() => openIdentEdit(r)}
                                 >
                                   <Pencil className="size-3.5 mr-1" />
-                                  {t('ui:platform.editIdentifiers', '改标识')}
+                                  {t('common:edit', '编辑')}
                                 </Button>
                                 <Button
                                   variant="ghost"
@@ -622,6 +647,12 @@ export function PlatformAccountsPage() {
                               <DropdownMenuContent align="end">
                                 {!r.deletedAt && (
                                   <>
+                                    {r.mfaEnabled && (
+                                      <DropdownMenuItem onSelect={() => window.setTimeout(() => openResetMfa(r), 0)}>
+                                        <ShieldAlert className="size-3.5 mr-1.5" />
+                                        {t('ui:platform.accountResetMfa', '解绑两步验证')}
+                                      </DropdownMenuItem>
+                                    )}
                                     <DropdownMenuItem onSelect={() => window.setTimeout(() => openSoftDelete(r), 0)}>
                                       {t('ui:platform.accountDelete', '软删')}
                                     </DropdownMenuItem>
@@ -664,7 +695,9 @@ export function PlatformAccountsPage() {
             <DialogTitle>
               {confirmAction?.kind === 'soft'
                 ? t('ui:platform.accountDelete', '软删除账号')
-                : t('ui:platform.accountPurge', '永久物理清除账号')}
+                : confirmAction?.kind === 'resetMfa'
+                  ? t('ui:platform.accountResetMfaTitle', '应急解绑两步验证')
+                  : t('ui:platform.accountPurge', '永久物理清除账号')}
             </DialogTitle>
           </DialogHeader>
           <ModalAlert message={dialogError} onClose={() => setDialogError(null)} />
@@ -672,6 +705,17 @@ export function PlatformAccountsPage() {
             {confirmAction?.kind === 'soft' && (
               <p className="text-sm text-muted-foreground">
                 {t('ui:platform.accountDeleteConfirm', '软删除后该账号将被禁止登录并立即吊销全部在线会话，后续可在列表恢复。')}
+              </p>
+            )}
+            {confirmAction?.kind === 'resetMfa' && (
+              <p className="text-sm text-muted-foreground">
+                {t('ui:platform.accountResetMfaConfirm', {
+                  name:
+                    confirmAction.row.displayName ||
+                    confirmAction.row.primaryIdentifier ||
+                    confirmAction.row.id,
+                  defaultValue: '确定关闭并解绑该账号的两步验证（MFA）吗？解绑后本人需在安全中心重新绑定。',
+                })}
               </p>
             )}
             {confirmAction?.kind === 'purge' && (
@@ -706,7 +750,13 @@ export function PlatformAccountsPage() {
             <Button
               variant="destructive"
               disabled={busy}
-              onClick={() => void (confirmAction?.kind === 'soft' ? execSoftDelete() : execPurge())}
+              onClick={() =>
+                void (confirmAction?.kind === 'soft'
+                  ? execSoftDelete()
+                  : confirmAction?.kind === 'resetMfa'
+                    ? execResetMfa()
+                    : execPurge())
+              }
             >
               {confirmAction?.kind === 'purge' && confirmAction.warnTenants
                 ? t('ui:platform.confirmForcePurge', '确认强制清除')
@@ -741,10 +791,21 @@ export function PlatformAccountsPage() {
       >
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>{t('ui:platform.editIdentifiersTitle', '修改账号登录标识')}</DialogTitle>
+            <DialogTitle>{t('ui:platform.editAccountTitle', '编辑账号信息')}</DialogTitle>
           </DialogHeader>
           <ModalAlert message={identError} onClose={() => setIdentError(null)} />
           <form onSubmit={saveAccountIdentifiers} className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="acct-display-name">{t('ui:platform.fieldDisplayName', '显示姓名')}</Label>
+              <Input
+                id="acct-display-name"
+                value={identDisplayName}
+                onChange={(e) => setIdentDisplayName(e.target.value)}
+                placeholder={t('ui:membersMgmt.placeholderName', '如：张三')}
+                required
+                disabled={identSaving}
+              />
+            </div>
             <div className="space-y-1.5">
               <Label htmlFor="acct-username">{t('ui:membersMgmt.fieldUsername', '用户名')}</Label>
               <Input

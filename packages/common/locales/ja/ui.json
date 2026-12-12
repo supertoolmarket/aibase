@@ -2393,7 +2393,16 @@
     "editIdentifiersTitle": "ログイン識別子変更",
     "accountIdentifiersSaved": "アカウントのログイン識別子を更新しました",
     "accountIdentifiersSaveFailed": "ログイン識別子の更新に失敗しました",
-    "totalAccounts": "全 {{count}} 件"
+    "totalAccounts": "全 {{count}} 件",
+    "editAccountTitle": "アカウント編集",
+    "fieldDisplayName": "表示名",
+    "accountSaved": "アカウント情報を更新しました",
+    "accountSaveFailed": "アカウント情報の更新に失敗しました",
+    "accountResetMfa": "2FA / MFA 解除",
+    "accountResetMfaTitle": "2FA / MFA 緊急解除",
+    "accountResetMfaConfirm": "「{{name}}」の二要素認証（MFA）を解除しますか？解除後はセキュリティセンターで再設定が必要です。",
+    "accountMfaResetSuccess": "二要素認証を解除しました",
+    "accountMfaResetFailed": "二要素認証の解除に失敗しました"
   },
   "compliance": {
     "saved": "保存しました",
