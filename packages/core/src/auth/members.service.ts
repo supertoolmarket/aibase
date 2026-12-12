@@ -247,7 +247,7 @@ export class MembersService {
         id: m.id,
         accountId: m.accountId,
         tenantId: m.tenantId,
-        name: hideName ? null : (m.name || m.accountDisplayName || ''),
+        name: hideName ? null : (m.accountDisplayName || m.name || ''),
         i18n_name: hideName ? null : (m.i18n_name ?? null),
         username: hideUsername ? null : resolvedUsername,
         email: hideIdentifier ? null : resolvedEmail,
@@ -366,7 +366,7 @@ export class MembersService {
 
     return {
       ...m,
-      name: hideName ? null : m.name,
+      name: hideName ? null : (m.accountDisplayName || m.name || ''),
       username: hideUsername ? null : m.username,
       status: hideStatus ? null : m.status,
       identifier: hideIdentifier ? null : (idents[0]?.value ?? ''),
@@ -932,15 +932,37 @@ export class MembersService {
       }
       targetStatus = memberLock.rows[0].status;
 
+      const targetAccountId = memberLock.rows[0].account_id as string;
+      const nameChanged =
+        effectiveName !== undefined && effectiveName !== (memberLock.rows[0].name as string);
+
       if (effectiveName !== undefined || dto.nickname !== undefined) {
         await client.query(
           `UPDATE admin_memberships
            SET name = COALESCE($1, name),
+               i18n_name = CASE WHEN $6 THEN NULL ELSE i18n_name END,
                nickname = COALESCE($2, nickname),
                updated_at = CURRENT_TIMESTAMP,
                updater = $3
            WHERE tenant_id = $4 AND id = $5`,
-          [effectiveName ?? null, dto.nickname ?? null, op.operatorMemberId ?? null, tenantId, memberId],
+          [
+            effectiveName ?? null,
+            dto.nickname ?? null,
+            op.operatorMemberId ?? null,
+            tenantId,
+            memberId,
+            nameChanged,
+          ],
+        );
+      }
+
+      if (nameChanged && effectiveName) {
+        await client.query(
+          `UPDATE admin_accounts
+           SET display_name = $1,
+               updated_at = CURRENT_TIMESTAMP
+           WHERE id = $2`,
+          [effectiveName, targetAccountId],
         );
       }
 
@@ -1006,7 +1028,6 @@ export class MembersService {
         );
       }
 
-      const targetAccountId = memberLock.rows[0].account_id as string;
       await client.query('COMMIT');
 
       if (dto.phone !== undefined || dto.email !== undefined) {

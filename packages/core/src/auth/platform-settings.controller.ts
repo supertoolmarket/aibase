@@ -895,6 +895,12 @@ export class PlatformSettingsController implements OnModuleInit {
         .update(accounts)
         .set({ displayName: trimmed, updatedAt: new Date().toISOString() })
         .where(eq(accounts.id, id));
+      if (trimmed !== acc.displayName) {
+        await this.db
+          .update(memberships)
+          .set({ name: trimmed, i18n_name: null, updatedAt: new Date().toISOString() })
+          .where(eq(memberships.accountId, id));
+      }
       nextDisplayName = trimmed;
     }
 
