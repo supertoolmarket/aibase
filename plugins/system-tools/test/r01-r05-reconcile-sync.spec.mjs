@@ -226,7 +226,7 @@ test('R04: remote connectivity check before enabling & compensating rollback on 
       failSchedulerUpdate = true;
       await assert.rejects(
         () => svc.saveConfig({ enabled: false, dailyTime: '05:00', retentionDays: 7, remoteSyncEnabled: false }, 'op1'),
-        /回滚备份设置/,
+        /同步任务中心调度定义失败/,
       );
       const afterSchedFail = await svc.getConfig();
       assert.equal(afterSchedFail.enabled, true);
@@ -240,7 +240,7 @@ test('R04: remote connectivity check before enabling & compensating rollback on 
       };
       await assert.rejects(
         () => tcCtrl.updateDefinition('system-tools:instance-db-backup', { enabled: false }, { user: {} }),
-        /回滚任务定义/,
+        /同步备份配置失败/,
       );
       assert.equal(taskState.enabled, true, 'TaskCenter must roll back enabled on sync failure');
       svc.syncFromTaskCenter = origSync;

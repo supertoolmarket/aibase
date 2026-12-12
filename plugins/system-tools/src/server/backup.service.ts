@@ -224,15 +224,42 @@ export class BackupService implements OnModuleInit, OnModuleDestroy {
 
     if (!row) {
       const instanceKey = this.resolveInstanceKey(null);
-      // Distinguish legacy v0.4.0 untouched default (disabled at 03:00 with no runs/edits) from explicit user disablement
-      const isUntouchedLegacyDefault = Boolean(
-        taskDef &&
-          !taskDef.enabled &&
-          taskDef.cronOrRepeat === DEFAULT_SCHEDULE_CRON &&
-          !taskDef.lastRunAt &&
-          Math.abs(new Date(taskDef.updatedAt).getTime() - new Date(taskDef.createdAt).getTime()) < 1000,
-      );
-      const initialEnabled = !taskDef || isUntouchedLegacyDefault ? true : Boolean(taskDef.enabled);
+      // Detect explicit operator interaction without relying on updated_at/created_at timestamps
+      // (pg-scheduler ensureDefault bumps updated_at on every normal restart).
+      let hasExplicitUserAction = false;
+      if (taskDef) {
+        if (taskDef.enabled || taskDef.cronOrRepeat !== DEFAULT_SCHEDULE_CRON || taskDef.lastRunAt) {
+          hasExplicitUserAction = true;
+        } else {
+          const jobHist = await pool
+            .query<{ cnt: number }>(
+              `SELECT count(*)::int AS cnt FROM admin_sch_job WHERE handler_type = $1`,
+              [BACKUP_TASK_CODE],
+            )
+            .catch(() => ({ rows: [{ cnt: 0 }] }));
+          if ((jobHist.rows[0]?.cnt ?? 0) > 0) {
+            hasExplicitUserAction = true;
+          } else {
+            const auditTbl = await pool.query<{ exists: boolean }>(
+              `SELECT to_regclass('public.admin_audit_logs') IS NOT NULL AS exists`,
+            );
+            if (auditTbl.rows[0]?.exists) {
+              const auditHit = await pool
+                .query<{ cnt: number }>(
+                  `SELECT count(*)::int AS cnt
+                     FROM admin_audit_logs
+                    WHERE target_id = $1 AND action IN ('TASK_CENTER_UPDATE', 'TASK_CENTER_RESET')`,
+                  [BACKUP_TASK_CODE],
+                )
+                .catch(() => ({ rows: [{ cnt: 0 }] }));
+              if ((auditHit.rows[0]?.cnt ?? 0) > 0) {
+                hasExplicitUserAction = true;
+              }
+            }
+          }
+        }
+      }
+      const initialEnabled = !taskDef || !hasExplicitUserAction ? true : Boolean(taskDef.enabled);
       const initialCron = taskDef?.cronOrRepeat || DEFAULT_SCHEDULE_CRON;
       await pool.query(
         `INSERT INTO "admin_sys_backup_configs"
@@ -242,10 +269,13 @@ export class BackupService implements OnModuleInit, OnModuleDestroy {
         [CONFIG_ID, instanceKey, initialEnabled, initialCron],
       );
       if (this.scheduler && taskDef && (taskDef.enabled !== initialEnabled || taskDef.cronOrRepeat !== initialCron)) {
-        await this.scheduler.updateDefinition(BACKUP_TASK_CODE, {
+        const synced = await this.scheduler.updateDefinition(BACKUP_TASK_CODE, {
           enabled: initialEnabled,
           cronOrRepeat: initialCron,
         });
+        if (!synced) {
+          throw new Error(`Failed to synchronize ${BACKUP_TASK_CODE} during default reconciliation`);
+        }
       }
       return;
     }
@@ -586,6 +616,10 @@ export class BackupService implements OnModuleInit, OnModuleDestroy {
         }
       : null;
 
+    const prevTask = this.scheduler
+      ? await this.scheduler.getDefinition(BACKUP_TASK_CODE).catch(() => null)
+      : null;
+
     await pool.query(
       `INSERT INTO "admin_sys_backup_configs"
          (id, instance_key, enabled, schedule_cron, remote_sync_enabled, reconciled_v050, webdav_url, remote_dir, username, password_enc, retention_days, updated_by, created_at, updated_at)
@@ -619,16 +653,25 @@ export class BackupService implements OnModuleInit, OnModuleDestroy {
     );
 
     if (this.scheduler) {
+      let syncErr: Error | null = null;
       try {
-        await this.scheduler.updateDefinition(BACKUP_TASK_CODE, {
+        const updatedDef = await this.scheduler.updateDefinition(BACKUP_TASK_CODE, {
           enabled: Boolean(dto.enabled),
           cronOrRepeat: scheduleCron,
         });
+        if (!updatedDef) {
+          syncErr = new Error(`任务定义不存在 (${BACKUP_TASK_CODE})`);
+        }
       } catch (err) {
-        // Compensate backup config so two sides never diverge
-        if (prevSnapshot) {
-          await pool
-            .query(
+        syncErr = err as Error;
+      }
+
+      if (syncErr) {
+        let configRolledBack = false;
+        let schedulerRolledBack = !prevTask;
+        try {
+          if (prevSnapshot) {
+            await pool.query(
               `UPDATE "admin_sys_backup_configs"
                   SET enabled = $2, schedule_cron = $3, remote_sync_enabled = $4,
                       webdav_url = $5, remote_dir = $6, username = $7, password_enc = $8,
@@ -645,14 +688,35 @@ export class BackupService implements OnModuleInit, OnModuleDestroy {
                 prevSnapshot.password_enc,
                 prevSnapshot.retention_days,
               ],
-            )
-            .catch(() => undefined);
-        } else {
-          await pool.query(`DELETE FROM "admin_sys_backup_configs" WHERE id = $1`, [CONFIG_ID]).catch(() => undefined);
+            );
+          } else {
+            await pool.query(`DELETE FROM "admin_sys_backup_configs" WHERE id = $1`, [CONFIG_ID]);
+          }
+          configRolledBack = true;
+        } catch {
+          configRolledBack = false;
         }
+
+        if (prevTask) {
+          try {
+            const restored = await this.scheduler.updateDefinition(BACKUP_TASK_CODE, {
+              enabled: prevTask.enabled,
+              cronOrRepeat: prevTask.cronOrRepeat,
+            });
+            schedulerRolledBack = Boolean(restored);
+          } catch {
+            schedulerRolledBack = false;
+          }
+        }
+
+        const rollbackNote =
+          configRolledBack && schedulerRolledBack
+            ? '双方状态已回滚一致'
+            : `自动回滚未完全成功 (configRolledBack=${configRolledBack}, schedulerRolledBack=${schedulerRolledBack})，请人工核对配置与任务中心`;
+
         throw new BusinessException(
           'INTERNAL_SERVER_ERROR',
-          `同步任务中心调度定义失败，已回滚备份设置: ${sanitizeErrorMessage(err)}`,
+          `同步任务中心调度定义失败 (${rollbackNote}): ${sanitizeErrorMessage(syncErr)}`,
           500,
         );
       }

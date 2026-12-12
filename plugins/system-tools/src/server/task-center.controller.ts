@@ -109,12 +109,22 @@ export class TaskCenterController {
       try {
         await this.backupService.syncFromTaskCenter(updated.enabled, updated.cronOrRepeat);
       } catch (err) {
-        await this.scheduler
-          .updateDefinition(code, { enabled: prevDef.enabled, cronOrRepeat: prevDef.cronOrRepeat })
-          .catch(() => undefined);
+        let rolledBack = false;
+        try {
+          const restored = await this.scheduler.updateDefinition(code, {
+            enabled: prevDef.enabled,
+            cronOrRepeat: prevDef.cronOrRepeat,
+          });
+          rolledBack = Boolean(restored);
+        } catch {
+          rolledBack = false;
+        }
+        const note = rolledBack
+          ? '任务定义已回滚一致'
+          : '任务定义自动回滚失败，请人工核对任务中心与备份设置';
         throw new BusinessException(
           'INTERNAL_SERVER_ERROR',
-          `同步备份配置失败，已回滚任务定义: ${(err as Error).message}`,
+          `同步备份配置失败 (${note}): ${(err as Error).message}`,
           500,
         );
       }
@@ -160,12 +170,22 @@ export class TaskCenterController {
       try {
         await this.backupService.syncFromTaskCenter(updated.enabled, updated.cronOrRepeat);
       } catch (err) {
-        await this.scheduler
-          .updateDefinition(code, { enabled: prevDef.enabled, cronOrRepeat: prevDef.cronOrRepeat })
-          .catch(() => undefined);
+        let rolledBack = false;
+        try {
+          const restored = await this.scheduler.updateDefinition(code, {
+            enabled: prevDef.enabled,
+            cronOrRepeat: prevDef.cronOrRepeat,
+          });
+          rolledBack = Boolean(restored);
+        } catch {
+          rolledBack = false;
+        }
+        const note = rolledBack
+          ? '任务定义已回滚一致'
+          : '任务定义自动回滚失败，请人工核对任务中心与备份设置';
         throw new BusinessException(
           'INTERNAL_SERVER_ERROR',
-          `同步备份配置失败，已回滚任务定义: ${(err as Error).message}`,
+          `同步备份配置失败 (${note}): ${(err as Error).message}`,
           500,
         );
       }
