@@ -803,17 +803,19 @@ export class AuthService {
 
         const revokedSessionIds = await this.#sessions.revokeByAccountExcept(accountId, activeSession.id, 'password_change', client);
 
+        const nextCredVer = (acc.credential_version ?? 1) + 1;
         const [updatedAcc] = await kernelDb
           .update(accounts)
           .set({
             passwordHash,
-            credentialVersion: acc.credential_version + 1,
+            credentialVersion: nextCredVer,
             passwordResetRequired: false,
             updatedAt: new Date().toISOString(),
           })
           .where(eq(accounts.id, accountId))
           .returning();
 
+        await this.#syncVerifiedMembershipsAfterPasswordChange(client, accountId, newPassword, nextCredVer);
         await client.query('COMMIT');
         await this.#sessions.publishKickedEvents(accountId, revokedSessionIds);
 
@@ -842,17 +844,19 @@ export class AuthService {
 
       const revokedSessionIds = await this.#sessions.revokeByAccountExcept(accountId, null, 'password_change', client);
 
+      const nextCredVer = (acc.credential_version ?? 1) + 1;
       const [updatedAcc] = await kernelDb
         .update(accounts)
         .set({
           passwordHash,
-          credentialVersion: acc.credential_version + 1,
+          credentialVersion: nextCredVer,
           passwordResetRequired: false,
           updatedAt: new Date().toISOString(),
         })
         .where(eq(accounts.id, accountId))
         .returning();
 
+      await this.#syncVerifiedMembershipsAfterPasswordChange(client, accountId, newPassword, nextCredVer);
       await client.query('COMMIT');
       await this.#sessions.publishKickedEvents(accountId, revokedSessionIds);
 
@@ -876,6 +880,51 @@ export class AuthService {
       throw err;
     } finally {
       client.release();
+    }
+  }
+
+  /**
+   * Syncs verified_credential_version for memberships whose tenant password policy is
+   * already satisfied by the newly set password, avoiding a redundant compliance popup.
+   */
+  async #syncVerifiedMembershipsAfterPasswordChange(
+    client: pg.PoolClient,
+    accountId: string,
+    newPassword: string,
+    nextCredVer: number,
+  ): Promise<void> {
+    const res = await client.query(
+      `SELECT m.id AS member_id, t.settings AS tenant_settings
+       FROM admin_memberships m
+       INNER JOIN admin_tenants t ON t.id = m.tenant_id
+       WHERE m.account_id = $1`,
+      [accountId],
+    );
+    const rows = Array.isArray(res?.rows) ? res.rows : [];
+    for (const row of rows) {
+      const policy = row.tenant_settings?.securityPolicy || {};
+      const targetPolicyVersion = policy.policyVersion ?? 1;
+      const minLength = policy.passwordMinLength ?? 8;
+      const requireComplexity = policy.passwordRequireComplexity ?? true;
+      const hasLetter = /[a-zA-Z]/.test(newPassword);
+      const hasDigit = /[0-9]/.test(newPassword);
+      const hasSpecial = /[^a-zA-Z0-9]/.test(newPassword);
+      const ok =
+        Boolean(newPassword) &&
+        newPassword.length >= Math.max(8, minLength) &&
+        hasLetter &&
+        hasDigit &&
+        (!requireComplexity || minLength < 12 || hasSpecial);
+      if (ok) {
+        await client.query(
+          `UPDATE admin_memberships
+           SET verified_credential_version = $1,
+               verified_policy_version = $2,
+               updated_at = CURRENT_TIMESTAMP
+           WHERE id = $3`,
+          [nextCredVer, targetPolicyVersion, row.member_id],
+        );
+      }
     }
   }
 
