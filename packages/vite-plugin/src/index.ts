@@ -438,6 +438,8 @@ export function adminPlugin(options: AdminVitePluginOptions = {}): Plugin {
             'i18next',
             'zustand',
             'use-sync-external-store',
+            '@supertoolmarket/admin-ui',
+            '@supertoolmarket/admin-common',
           ],
         },
         optimizeDeps: {
