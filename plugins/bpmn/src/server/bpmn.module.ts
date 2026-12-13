@@ -24,6 +24,7 @@ import { ApprovalNotifierService } from './approval-notifier.service.js';
 import { EngineEventBridgeService } from './engine-event-bridge.service.js';
 import { BpmnSampleSeederService } from './bpmn-sample-seeder.service.js';
 import { BadgesController } from './badges.controller.js';
+import { WcAssetsController } from './wc-assets.controller.js';
 import { FormAttachmentService } from './form-attachment.service.js';
 import { BpmnAuthGuard } from './guards/bpmn-auth.guard.js';
 import {
@@ -574,7 +575,7 @@ function createEngineAsyncOptions(configModule: DynamicModule) {
 
 @Module({
   imports: [BpmnResolversModule],
-  controllers: [BadgesController],
+  controllers: [BadgesController, WcAssetsController],
   providers: [
     FormAttachmentService,
     ApprovalNotifierService,
@@ -814,7 +815,7 @@ export class AdminBpmnModule implements OnModuleInit, OnModuleDestroy {
         configModule,
         createEngineAsyncOptions(configModule),
       ],
-      controllers: [BadgesController],
+      controllers: [BadgesController, WcAssetsController],
       providers: [
         FormAttachmentService,
         ApprovalNotifierService,

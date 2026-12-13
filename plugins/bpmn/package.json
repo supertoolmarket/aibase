@@ -23,7 +23,6 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "wc:sync": "node scripts/sync-bpmn2-wc.mjs",
     "test:m306": "node --test --test-concurrency=1 test/m3-06-bpmn.spec.mjs",
     "test": "node --test --test-concurrency=1 test/m3-06-bpmn.spec.mjs"
   },
@@ -39,6 +38,7 @@
     "@supertoolmarket/bpmn-engine": "0.6.0",
     "@supertoolmarket/bpmn-engine-nestjs": "0.6.0",
     "@supertoolmarket/bpmn-http": "0.6.0",
+    "@supertoolmarket/bpmn2-ui": "0.6.0",
     "@supertoolmarket/bpmn2-wc-types": "0.6.0",
     "@supertoolmarket/pg-scheduler": "0.6.0",
     "@supertoolmarket/pg-scheduler-nestjs": "0.6.0",

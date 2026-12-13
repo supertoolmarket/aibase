@@ -1,5 +1,5 @@
 
-const BASE_URL = '/stm-wc-v2';
+const BASE_URL = '/api/bpmn/wc';
 
 function getWcJsUrl(): string {
   return `${BASE_URL}/stm-bpmn-wc.js`;

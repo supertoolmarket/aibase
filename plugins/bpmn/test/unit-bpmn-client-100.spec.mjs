@@ -741,8 +741,8 @@ async function runClientTests() {
   // 5. bpmn-wc-loader.ts (100% coverage)
   // =========================================================================
   {
-    assert.equal(getWcJsUrl(), '/stm-wc-v2/stm-bpmn-wc.js');
-    assert.equal(getWcCssUrl(), '/stm-wc-v2/stm-bpmn-wc.css');
+    assert.equal(getWcJsUrl(), '/api/bpmn/wc/stm-bpmn-wc.js');
+    assert.equal(getWcCssUrl(), '/api/bpmn/wc/stm-bpmn-wc.css');
 
     // Existing link & script tags
     document.head.querySelectorAll('link[data-stm-bpmn-wc], script[data-stm-bpmn-wc]').forEach((el) => el.remove());

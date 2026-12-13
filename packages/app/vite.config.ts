@@ -97,6 +97,8 @@ export function createViteConfig(options: { mode?: string; isWsl?: boolean } = {
       host: clientHost,
       port: clientPort,
       strictPort: true,
+      // Allow custom local hostnames (e.g. hosts-mapped domains) during dev testing.
+      allowedHosts: true,
       watch: isWsl
         ? { usePolling: true, interval: 1000, ignored: ['**/.env', '**/.env.*'] }
         : { usePolling: true, ignored: ['**/.env', '**/.env.*'] },
