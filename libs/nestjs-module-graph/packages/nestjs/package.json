@@ -1,6 +1,6 @@
 {
   "name": "@supertoolmarket/nest-module-graph",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "NestJS runtime module dependency graph collector, API, and prebuilt visual dashboard.",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
