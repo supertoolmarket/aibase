@@ -1,6 +1,6 @@
 {
   "name": "@supertoolmarket/admin-plugin-org",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "AIBase organization, department, and user management plugin",
   "type": "module",
   "main": "dist/index.js",
