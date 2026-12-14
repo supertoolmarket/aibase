@@ -35,6 +35,22 @@ function resolveWcDistDir(): string {
 @Controller('bpmn/wc')
 @Public()
 export class WcAssetsController {
+  @Get('licensing-config')
+  getLicensingConfig(): { offlineLicense: string | null } {
+    const raw = process.env.BPMN_OFFLINE_LICENSE?.trim();
+    if (!raw) {
+      return { offlineLicense: null };
+    }
+    if (raw.startsWith('{')) {
+      return { offlineLicense: raw };
+    }
+    const resolved = path.resolve(raw);
+    if (existsSync(resolved) && statSync(resolved).isFile()) {
+      return { offlineLicense: readFileSync(resolved, 'utf8') };
+    }
+    return { offlineLicense: null };
+  }
+
   @Get(':filename')
   serveAsset(@Param('filename') filename: string, @Res() res: Response): void {
     if (!WC_ASSET_FILENAME_RE.test(filename)) {

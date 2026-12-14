@@ -19,6 +19,26 @@ import { registerAdminCustomForms } from './custom-forms/bpmn-custom-forms.js';
 
 export { unwrapAdminEnvelopeResponse as handleEngineResponse };
 
+let cachedOfflineLicensePromise: Promise<string | null> | null = null;
+
+function getHostOfflineLicense(): Promise<string | null> {
+  if (cachedOfflineLicensePromise) return cachedOfflineLicensePromise;
+  if (typeof fetch !== 'function') {
+    cachedOfflineLicensePromise = Promise.resolve(null);
+    return cachedOfflineLicensePromise;
+  }
+  cachedOfflineLicensePromise = fetch('/api/bpmn/wc/licensing-config', { credentials: 'same-origin' })
+    .then((res) => (res.ok ? res.json() : null))
+    .then((data) => {
+      const payload = data?.data ?? data;
+      return typeof payload?.offlineLicense === 'string' && payload.offlineLicense.trim()
+        ? payload.offlineLicense
+        : null;
+    })
+    .catch(() => null);
+  return cachedOfflineLicensePromise;
+}
+
 const STM_NAV_PATH_MAP: Record<string, string> = {
   '/bpmn/ops': '/bpm/ops',
   '/bpmn/monitor': '/bpm/monitor',
@@ -76,13 +96,15 @@ export default function BpmnEmbed<T extends BpmnWcTagName = BpmnWcTagName>({
   const currentUserId = useAuthStore((s) => s.member?.id || s.account?.id || '');
   const currentDeptId = useAuthStore((s) => s.member?.primaryDeptId || '');
   const [wcReady, setWcReady] = React.useState(false);
+  const [hostOfflineLicense, setHostOfflineLicense] = React.useState<string | null>(null);
   const [loadError, setLoadError] = React.useState<string | null>(null);
 
   const initWc = React.useCallback(() => {
     setLoadError(null);
     setWcReady(false);
-    registerAdminCustomForms()
-      .then(() => {
+    Promise.all([registerAdminCustomForms(), getHostOfflineLicense()])
+      .then(([, offlineLic]) => {
+        if (offlineLic) setHostOfflineLicense(offlineLic);
         setWcReady(true);
       })
       .catch((err) => {
@@ -245,7 +267,14 @@ export default function BpmnEmbed<T extends BpmnWcTagName = BpmnWcTagName>({
     } else {
       el.removeAttribute('user-id');
     }
-  }, [wcReady, tag, attributes, currentUserId]);
+
+    const effectiveOfflineLicense = nextAttrs['offline-license'] || hostOfflineLicense;
+    if (effectiveOfflineLicense) {
+      el.setAttribute('offline-license', effectiveOfflineLicense);
+    } else if (!('offline-license' in nextAttrs)) {
+      el.removeAttribute('offline-license');
+    }
+  }, [wcReady, tag, attributes, currentUserId, hostOfflineLicense]);
 
   React.useEffect(() => {
     const el = elementRef.current;
