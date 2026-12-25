@@ -68,6 +68,7 @@ export const bpmnBackendPlugin: AdminBackendPlugin = {
       GRANT SELECT, INSERT, UPDATE, DELETE ON ${allTableList} TO "${runtimeRole}";
       ${schedulerRole ? `GRANT SELECT, INSERT, UPDATE, DELETE ON ${schTableList} TO "${schedulerRole}";` : ''}
       ${schedulerRole ? `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO "${schedulerRole}";` : ''}
+      ALTER TABLE IF EXISTS "bpm_telemetry_outbox" DISABLE ROW LEVEL SECURITY;
     `;
   },
   permissions: [

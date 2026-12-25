@@ -17,6 +17,7 @@ import {
 import { AlertCircle, UserCheck, Loader2 } from 'lucide-react';
 import { Textarea } from '../ui.js';
 import { taskGovernanceApi, type PendingTaskItem } from '../task-governance.api.js';
+import { safeRandomUuid } from '../utils/random-uuid.js';
 
 interface TaskReassignModalProps {
   open: boolean;
@@ -40,13 +41,13 @@ export const TaskReassignModal: React.FC<TaskReassignModalProps> = ({
   const [reason, setReason] = useState<string>(initialReason ?? '');
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [requestId, setRequestId] = useState<string>(() => crypto.randomUUID());
+  const [requestId, setRequestId] = useState<string>(() => safeRandomUuid());
 
   const resetAndClose = () => {
     setTargetUserId('');
     setReason('');
     setErrorMessage(null);
-    setRequestId(crypto.randomUUID());
+    setRequestId(safeRandomUuid());
     onOpenChange(false);
   };
 

@@ -22,6 +22,14 @@ let cachedDistDir: string | null = null;
 
 function resolveWcDistDir(): string {
   if (cachedDistDir) return cachedDistDir;
+  const envDir = process.env.BPMN_WC_DIST_DIR?.trim();
+  if (envDir) {
+    const resolvedEnvDir = path.resolve(envDir);
+    if (existsSync(resolvedEnvDir) && statSync(resolvedEnvDir).isDirectory()) {
+      cachedDistDir = resolvedEnvDir;
+      return cachedDistDir;
+    }
+  }
   const require = createRequire(import.meta.url);
   const wcEntryPath = require.resolve('@supertoolmarket/bpmn2-ui/wc');
   cachedDistDir = path.dirname(wcEntryPath);
@@ -36,19 +44,21 @@ function resolveWcDistDir(): string {
 @Public()
 export class WcAssetsController {
   @Get('licensing-config')
-  getLicensingConfig(): { offlineLicense: string | null } {
+  getLicensingConfig(): { offlineLicense: string | null; licenseKey: string | null; gateUrl: string | null } {
+    const licenseKey = process.env.STM_LICENSE_KEY?.trim() || null;
+    const gateUrl = process.env.STM_GATEWAY_URL?.trim() || (licenseKey ? 'https://supertoolmarket.com' : null);
     const raw = process.env.BPMN_OFFLINE_LICENSE?.trim();
     if (!raw) {
-      return { offlineLicense: null };
+      return { offlineLicense: null, licenseKey, gateUrl };
     }
     if (raw.startsWith('{')) {
-      return { offlineLicense: raw };
+      return { offlineLicense: raw, licenseKey, gateUrl };
     }
     const resolved = path.resolve(raw);
     if (existsSync(resolved) && statSync(resolved).isFile()) {
-      return { offlineLicense: readFileSync(resolved, 'utf8') };
+      return { offlineLicense: readFileSync(resolved, 'utf8'), licenseKey, gateUrl };
     }
-    return { offlineLicense: null };
+    return { offlineLicense: null, licenseKey, gateUrl };
   }
 
   @Get(':filename')

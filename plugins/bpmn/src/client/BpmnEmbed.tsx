@@ -19,24 +19,47 @@ import { registerAdminCustomForms } from './custom-forms/bpmn-custom-forms.js';
 
 export { unwrapAdminEnvelopeResponse as handleEngineResponse };
 
-let cachedOfflineLicensePromise: Promise<string | null> | null = null;
+interface HostLicensingConfig {
+  offlineLicense: string | null;
+  licenseKey: string | null;
+  gateUrl: string | null;
+}
 
-function getHostOfflineLicense(): Promise<string | null> {
-  if (cachedOfflineLicensePromise) return cachedOfflineLicensePromise;
+let cachedLicensingConfig: HostLicensingConfig | null = null;
+let cachedLicensingConfigPromise: Promise<HostLicensingConfig> | null = null;
+
+function getHostLicensingConfig(): Promise<HostLicensingConfig> {
+  if (cachedLicensingConfig) return Promise.resolve(cachedLicensingConfig);
+  if (cachedLicensingConfigPromise) return cachedLicensingConfigPromise;
   if (typeof fetch !== 'function') {
-    cachedOfflineLicensePromise = Promise.resolve(null);
-    return cachedOfflineLicensePromise;
+    cachedLicensingConfig = { offlineLicense: null, licenseKey: null, gateUrl: null };
+    return Promise.resolve(cachedLicensingConfig);
   }
-  cachedOfflineLicensePromise = fetch('/api/bpmn/wc/licensing-config', { credentials: 'same-origin' })
+  cachedLicensingConfigPromise = fetch('/api/bpmn/wc/licensing-config', { credentials: 'same-origin' })
     .then((res) => (res.ok ? res.json() : null))
     .then((data) => {
       const payload = data?.data ?? data;
-      return typeof payload?.offlineLicense === 'string' && payload.offlineLicense.trim()
-        ? payload.offlineLicense
-        : null;
+      cachedLicensingConfig = {
+        offlineLicense:
+          typeof payload?.offlineLicense === 'string' && payload.offlineLicense.trim()
+            ? payload.offlineLicense
+            : null,
+        licenseKey:
+          typeof payload?.licenseKey === 'string' && payload.licenseKey.trim()
+            ? payload.licenseKey.trim()
+            : null,
+        gateUrl:
+          typeof payload?.gateUrl === 'string' && payload.gateUrl.trim()
+            ? payload.gateUrl.trim()
+            : null,
+      };
+      return cachedLicensingConfig;
     })
-    .catch(() => null);
-  return cachedOfflineLicensePromise;
+    .catch(() => {
+      cachedLicensingConfigPromise = null;
+      return { offlineLicense: null, licenseKey: null, gateUrl: null };
+    });
+  return cachedLicensingConfigPromise;
 }
 
 const STM_NAV_PATH_MAP: Record<string, string> = {
@@ -96,15 +119,25 @@ export default function BpmnEmbed<T extends BpmnWcTagName = BpmnWcTagName>({
   const currentUserId = useAuthStore((s) => s.member?.id || s.account?.id || '');
   const currentDeptId = useAuthStore((s) => s.member?.primaryDeptId || '');
   const [wcReady, setWcReady] = React.useState(false);
-  const [hostOfflineLicense, setHostOfflineLicense] = React.useState<string | null>(null);
+  const [hostOfflineLicense, setHostOfflineLicense] = React.useState<string | null>(
+    () => cachedLicensingConfig?.offlineLicense ?? null,
+  );
+  const [hostLicenseKey, setHostLicenseKey] = React.useState<string | null>(
+    () => cachedLicensingConfig?.licenseKey ?? null,
+  );
+  const [hostGateUrl, setHostGateUrl] = React.useState<string | null>(
+    () => cachedLicensingConfig?.gateUrl ?? null,
+  );
   const [loadError, setLoadError] = React.useState<string | null>(null);
 
   const initWc = React.useCallback(() => {
     setLoadError(null);
     setWcReady(false);
-    Promise.all([registerAdminCustomForms(), getHostOfflineLicense()])
-      .then(([, offlineLic]) => {
-        if (offlineLic) setHostOfflineLicense(offlineLic);
+    Promise.all([registerAdminCustomForms(), getHostLicensingConfig()])
+      .then(([, licCfg]) => {
+        if (licCfg.offlineLicense) setHostOfflineLicense(licCfg.offlineLicense);
+        if (licCfg.licenseKey) setHostLicenseKey(licCfg.licenseKey);
+        if (licCfg.gateUrl) setHostGateUrl(licCfg.gateUrl);
         setWcReady(true);
       })
       .catch((err) => {
@@ -128,6 +161,26 @@ export default function BpmnEmbed<T extends BpmnWcTagName = BpmnWcTagName>({
       el.style.height = '100%';
       el.style.width = '100%';
       el.style.minHeight = '0';
+
+      // Set licensing, identity, and runtime attributes BEFORE appendChild so
+      // connectedCallback never starts an anonymous/watermarked lease first.
+      const initAttrs = attributes ?? {};
+      const initLicenseKey = initAttrs['license-key'] || hostLicenseKey || cachedLicensingConfig?.licenseKey || null;
+      const initGateUrl = initAttrs['gate-url'] || hostGateUrl || cachedLicensingConfig?.gateUrl || null;
+      const initOfflineLicense =
+        initAttrs['offline-license'] || hostOfflineLicense || cachedLicensingConfig?.offlineLicense || null;
+      const initUserId = initAttrs['user-id'] || currentUserId || null;
+      if (initLicenseKey) el.setAttribute('license-key', initLicenseKey);
+      if (initGateUrl) el.setAttribute('gate-url', initGateUrl);
+      if (initOfflineLicense) el.setAttribute('offline-license', initOfflineLicense);
+      if (initUserId) el.setAttribute('user-id', initUserId);
+      el.setAttribute('engine-url', '/api');
+      const initToken = getAccessToken() || '';
+      if (initToken) el.setAttribute('auth-token', initToken);
+      el.setAttribute('lang', effectiveLang);
+      if (effectiveTheme) el.setAttribute('theme', effectiveTheme);
+      if (effectiveDark === true) el.setAttribute('dark', 'true');
+
       elementRef.current = el;
       appliedAttrKeysRef.current = [];
       appliedPropKeysRef.current = [];
@@ -274,7 +327,21 @@ export default function BpmnEmbed<T extends BpmnWcTagName = BpmnWcTagName>({
     } else if (!('offline-license' in nextAttrs)) {
       el.removeAttribute('offline-license');
     }
-  }, [wcReady, tag, attributes, currentUserId, hostOfflineLicense]);
+
+    const effectiveLicenseKey = nextAttrs['license-key'] || hostLicenseKey;
+    if (effectiveLicenseKey) {
+      el.setAttribute('license-key', effectiveLicenseKey);
+    } else if (!('license-key' in nextAttrs)) {
+      el.removeAttribute('license-key');
+    }
+
+    const effectiveGateUrl = nextAttrs['gate-url'] || hostGateUrl;
+    if (effectiveGateUrl) {
+      el.setAttribute('gate-url', effectiveGateUrl);
+    } else if (!('gate-url' in nextAttrs)) {
+      el.removeAttribute('gate-url');
+    }
+  }, [wcReady, tag, attributes, currentUserId, hostOfflineLicense, hostLicenseKey, hostGateUrl]);
 
   React.useEffect(() => {
     const el = elementRef.current;

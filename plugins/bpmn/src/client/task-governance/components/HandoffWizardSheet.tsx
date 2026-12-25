@@ -38,6 +38,7 @@ import {
   taskGovernanceApi,
   type HandoffAssetSummary,
 } from '../task-governance.api.js';
+import { safeRandomUuid } from '../utils/random-uuid.js';
 
 interface HandoffWizardSheetProps {
   open: boolean;
@@ -68,7 +69,7 @@ export const HandoffWizardSheet: React.FC<HandoffWizardSheetProps> = ({
 }) => {
   const { t } = useTranslation('ui');
   const [step, setStep] = useState<1 | 2 | 3 | 4>(initialStep);
-  const [requestId, setRequestId] = useState<string>(() => crypto.randomUUID());
+  const [requestId, setRequestId] = useState<string>(() => safeRandomUuid());
 
   const [sourceUserId, setSourceUserId] = useState<string>(initialSourceUserId ?? '');
   const sourceExcludeIds = sourceUserId ? [sourceUserId] : [];
@@ -184,7 +185,7 @@ export const HandoffWizardSheet: React.FC<HandoffWizardSheetProps> = ({
 
   const resetState = () => {
     setStep(1);
-    setRequestId(crypto.randomUUID());
+    setRequestId(safeRandomUuid());
     setSourceUserId('');
     setTargetUserId('');
     setSourceUserOption(null);

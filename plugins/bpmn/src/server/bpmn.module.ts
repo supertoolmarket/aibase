@@ -277,6 +277,14 @@ function createEngineAsyncOptions(configModule: DynamicModule) {
         globalExceptionFilter: false,
         rls: { enabled: true },
         enforceCandidateStarter: true,
+        telemetry:
+          process.env.STM_LICENSE_KEY?.trim() && process.env.STM_TELEMETRY_SECRET?.trim()
+            ? {
+                licenseKey: process.env.STM_LICENSE_KEY.trim(),
+                telemetrySecret: process.env.STM_TELEMETRY_SECRET.trim(),
+                gatewayUrl: (process.env.STM_GATEWAY_URL || 'https://supertoolmarket.com').trim(),
+              }
+            : undefined,
         tenantContextProvider: () => currentEngineTenantId(),
         userContextProvider: () => currentEngineUser(),
         memberGroupIdsProvider: (memberId, tenantId) =>
