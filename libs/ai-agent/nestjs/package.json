@@ -1,6 +1,6 @@
 {
   "name": "@supertoolmarket/ai-agent-nestjs",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "NestJS AI Agent server runtime, streaming gateway pipeline, and exception filters.",
   "type": "module",
   "main": "./dist/index.cjs",
