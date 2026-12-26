@@ -1,9 +1,22 @@
 import 'reflect-metadata';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { NestFactory } from '@nestjs/core';
 import { Logger } from '@nestjs/common';
 import { AppModule } from './app.module';
 
+// Load optional .env files (server-local overrides demo root) without clobbering existing env vars
+function loadDemoEnv(): void {
+  const candidates = [resolve(__dirname, '../.env'), resolve(__dirname, '../../.env')];
+  for (const envPath of candidates) {
+    if (existsSync(envPath)) {
+      process.loadEnvFile(envPath);
+    }
+  }
+}
+
 async function bootstrap() {
+  loadDemoEnv();
   const logger = new Logger('AiAgentDemoServer');
   const app = await NestFactory.create(AppModule);
 

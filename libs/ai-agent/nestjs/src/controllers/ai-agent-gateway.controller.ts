@@ -203,10 +203,10 @@ export class AiAgentGatewayControllerBase {
     protected eventBuffer?: TaskEventBuffer,
     @Optional()
     @Inject(STORAGE_PROVIDER_TOKEN)
-    protected readonly storageProvider?: AiStorageProvider,
+    protected storageProvider?: AiStorageProvider,
     @Optional()
     @Inject(AI_TASK_STORAGE_PROVIDER_TOKEN)
-    protected readonly taskStorage?: AiTaskStorageProvider,
+    protected taskStorage?: AiTaskStorageProvider,
     @Optional()
     @Inject(TaskStateService)
     protected readonly taskStateService?: TaskStateService,
@@ -264,7 +264,15 @@ export class AiAgentGatewayControllerBase {
     @Optional()
     @Inject(AiMetricsCollectorService)
     protected readonly metricsCollector?: AiMetricsCollectorService,
+    @Optional()
+    @Inject('AI_AGENT_MODULE_OPTIONS')
+    protected readonly moduleOptions?: { persistence?: { enabled?: boolean; required?: boolean } },
   ) {
+    // Explicitly disable chat/task persistence when persistence.enabled is false (e.g. zero-DB standalone hosts)
+    if (this.moduleOptions?.persistence?.enabled === false) {
+      this.storageProvider = undefined;
+      this.taskStorage = undefined;
+    }
     this.actionTicketService?.registerHitlDelegate(this);
     this.runAbortManager = this.runAbortManager || new RunAbortManager();
     this.loopController = this.loopController || new AgentLoopController();

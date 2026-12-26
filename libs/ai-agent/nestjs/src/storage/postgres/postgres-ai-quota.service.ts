@@ -250,14 +250,14 @@ export class PostgresAiQuotaAdapter implements AiQuotaProvider {
 
       return {
         tenantId: ctx.tenantId,
-        dailyTokensUsed: Number(dailyRow.tokens),
-        monthlyTokensUsed: Number(monthlyRow.tokens),
-        dailyRequests: Number(dailyRow.requests),
-        monthlyRequests: Number(monthlyRow.requests),
-        dailyCacheHitTokens: Number(dailyRow.cacheHits),
-        monthlyCacheHitTokens: Number(monthlyRow.cacheHits),
-        estimatedMonthlyCostCny: Number(Number(monthlyRow.costCny).toFixed(6)),
-        cacheSavedMonthlyCny: Number(Number(monthlyRow.savedCny).toFixed(6)),
+        dailyTokensUsed: Number(dailyRow?.tokens ?? 0),
+        monthlyTokensUsed: Number(monthlyRow?.tokens ?? 0),
+        dailyRequests: Number(dailyRow?.requests ?? 0),
+        monthlyRequests: Number(monthlyRow?.requests ?? 0),
+        dailyCacheHitTokens: Number(dailyRow?.cacheHits ?? 0),
+        monthlyCacheHitTokens: Number(monthlyRow?.cacheHits ?? 0),
+        estimatedMonthlyCostCny: Number(Number(monthlyRow?.costCny ?? 0).toFixed(6)),
+        cacheSavedMonthlyCny: Number(Number(monthlyRow?.savedCny ?? 0).toFixed(6)),
         quota,
       };
     });

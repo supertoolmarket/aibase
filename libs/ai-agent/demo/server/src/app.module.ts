@@ -34,6 +34,10 @@ export const createDemoSecurityResolver = (): AiSecurityContextResolver => (requ
       ],
       isSuperAdmin: false,
       isPlatformOperator: false,
+      metadata: {
+        accountId: 'demo-ops-1',
+        membershipId: 'demo-ops-1',
+      },
     });
   }
 
@@ -46,6 +50,10 @@ export const createDemoSecurityResolver = (): AiSecurityContextResolver => (requ
       permissions: ['ai:assistant:use'],
       isSuperAdmin: false,
       isPlatformOperator: false,
+      metadata: {
+        accountId: 'demo-employee-1',
+        membershipId: 'demo-employee-1',
+      },
     });
   }
 
@@ -57,6 +65,10 @@ export const createDemoSecurityResolver = (): AiSecurityContextResolver => (requ
     permissions: ['*'],
     isSuperAdmin: true,
     isPlatformOperator: true,
+    metadata: {
+      accountId: 'demo-user-1',
+      membershipId: 'demo-user-1',
+    },
   });
 };
 
@@ -74,12 +86,15 @@ const demoNoopTenantExecutor: AiTenantDatabaseExecutor = {
     AiAgentModule.forRoot({
       endpoint: 'api/ai-agent/chat',
       enableAdminApi: true,
+      persistence: { enabled: false },
       securityResolver: createDemoSecurityResolver(),
       tenantDbExecutor: demoNoopTenantExecutor,
       contextResolver: () => {
         return {
           user: {
             id: 'demo-user-1',
+            accountId: 'demo-user-1',
+            membershipId: 'demo-user-1',
             name: 'Demo Operator',
             tenantId: 'demo',
             permissions: ['*'],
