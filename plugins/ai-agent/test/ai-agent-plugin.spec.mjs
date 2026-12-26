@@ -23,6 +23,9 @@ import {
   ApprovalForceTerminateToolProvider,
   ApprovalTransferTaskToolProvider,
   BpmnToolsRegistrarService,
+  ProcessListLaunchableToolProvider,
+  ProcessStartFormToolProvider,
+  ProcessStartToolProvider,
   PostgresAiAuditAdapter,
   PostgresAiFallbackAdapter,
   PostgresAiStorageService,
@@ -469,6 +472,227 @@ test('Optional BPMN tools registrar: skips cleanly without BPMN and enforces sel
       ),
     (err) => err?.code === ErrorCode.AI_TOOL_VALIDATION_FAILED,
   );
+});
+
+test('BpmnToolsRegistrarService registers and runs conversational process launch tools', async () => {
+  const registered = [];
+  const launchedCalls = [];
+  const fakeToolRegistry = {
+    registerTools(manifests) {
+      registered.push(...manifests);
+    },
+  };
+  const facade = new ApprovalCancellableQueryFacade(undefined);
+  const enginePkg = await import('@supertoolmarket/bpmn-engine');
+
+  const defs = [
+    {
+      id: 'def_expense',
+      key: 'expense_reimbursement_approval',
+      name: '企业差旅及费用报销审批',
+      groupCode: 'finance',
+      groupName: '财务报销',
+      description: '差旅报销审批',
+      startFormKey: 'form:expense_apply',
+      version: 1,
+    },
+    {
+      id: 'def_leave',
+      key: 'leave_multi_form_demo',
+      name: '员工请假与人事核算审批',
+      groupCode: 'hr',
+      groupName: '人事行政',
+      description: '员工请假流程',
+      startFormKey: 'custom:leave_apply_demo',
+      version: 1,
+    },
+  ];
+
+  const fakeServices = new Map([
+    [
+      'BpmnResolverRegistry',
+      {
+        approverResolver: {
+          resolveUserNames: async (ids) => Object.fromEntries(ids.map((id) => [id, '张三'])),
+          resolveStarterDeptHeads: async () => ({ deptIds: ['dept_rd'] }),
+          resolveDirectManager: async () => 'mgr_1',
+          resolveMemberGroupIds: async () => ['grp_staff'],
+          resolveUserId: async (id) => (id.startsWith('m_') || id.startsWith('mgr_') ? id : null),
+          resolveUserIdsByKeyword: async (kw) => (kw === '李四' ? ['m_lisi'] : kw === '重名' ? ['m_1', 'm_2'] : []),
+        },
+      },
+    ],
+    [enginePkg.ApprovalQueryService, { myTodo: async () => ({ total: 0, items: [] }) }],
+    [enginePkg.HistoryService, { getHistoricVariableInstances: async () => [] }],
+    [enginePkg.TaskService, { findTasks: async () => [] }],
+    [enginePkg.ApprovalTaskService, { act: async () => ({ ok: true }) }],
+    [
+      enginePkg.ApprovalDefsService,
+      {
+        listLaunchable: async () => defs,
+        getLaunchableDef: async (keyOrId) => defs.find((d) => d.key === keyOrId || d.id === keyOrId) ?? null,
+      },
+    ],
+    [
+      enginePkg.AssignmentService,
+      {
+        preview: async () => ({ previewToken: 'tok_preview_1', targets: [] }),
+      },
+    ],
+    [
+      enginePkg.FormService,
+      {
+        startContext: async (procDefId) => {
+          if (procDefId === 'def_expense') {
+            return {
+              formKey: 'form:expense_apply',
+              access: {},
+              schema: {
+                components: [
+                  { type: 'text', id: 'intro', text: 'Intro' },
+                  { type: 'userSelect', key: 'applicantId', label: '发起人', defaultValue: '${currentUser}', validate: { required: true } },
+                  { type: 'deptSelect', key: 'costDeptId', label: '费用归属部门', defaultValue: '${currentDept}', validate: { required: true } },
+                  { type: 'userSelect', key: 'directManagerId', label: '直属审批主管', validate: { required: true } },
+                  { type: 'number', key: 'amount', label: '报销总金额', defaultValue: 1200, validate: { required: true } },
+                  { type: 'textarea', key: 'reason', label: '费用明细与事由说明', validate: { required: true } },
+                ],
+              },
+            };
+          }
+          return {
+            formKey: 'custom:leave_apply_demo',
+            access: {},
+            variables: [
+              { key: 'applicantId', label: { zh_cn: '发起人' }, type: 'string', required: true },
+              { key: 'applicantDeptId', label: { zh_cn: '发起人部门' }, type: 'string', required: true },
+              { key: 'handoverUserId', label: { zh_cn: '工作交接人' }, type: 'string', required: false },
+              { key: 'leaveType', label: { zh_cn: '请假类型' }, type: 'string', required: true },
+              { key: 'startDate', label: { zh_cn: '开始日期' }, type: 'string', required: true },
+              { key: 'endDate', label: { zh_cn: '结束日期' }, type: 'string', required: true },
+              { key: 'requestedDays', label: { zh_cn: '申请天数' }, type: 'number', required: true },
+              { key: 'leaveDays', label: { zh_cn: '最终核准天数' }, type: 'number', required: true },
+              { key: 'reason', label: { zh_cn: '请假事由' }, type: 'string', required: true },
+            ],
+          };
+        },
+      },
+    ],
+    [
+      enginePkg.ApprovalService,
+      {
+        launch: async (defId, dto) => {
+          launchedCalls.push({ defId, dto });
+          return { id: 'pi_new_1', name: dto.name || '员工请假与人事核算审批', businessStatus: 'RUNNING' };
+        },
+      },
+    ],
+  ]);
+
+  const registrar = new BpmnToolsRegistrarService(
+    {
+      get(token) {
+        if (fakeServices.has(token)) return fakeServices.get(token);
+        throw new Error('missing');
+      },
+    },
+    fakeToolRegistry,
+    facade,
+    new TodoOverviewToolProvider(facade),
+    new TodoQueryToolProvider(facade),
+    new ApprovalDetailToolProvider(facade),
+    new ApprovalTransferTaskToolProvider(facade),
+    new ApprovalForceTerminateToolProvider(),
+    new ProcessListLaunchableToolProvider(facade),
+    new ProcessStartFormToolProvider(facade),
+    new ProcessStartToolProvider(facade),
+  );
+  await registrar.onModuleInit();
+
+  assert.deepEqual(
+    registered.map((m) => m.name).sort(),
+    [
+      'approval_detail',
+      'approval_force_terminate',
+      'approval_transfer_task',
+      'bpmn_get_process_start_form',
+      'bpmn_list_launchable_processes',
+      'bpmn_start_process',
+      'todo_overview',
+      'todo_query',
+    ],
+  );
+
+  const ctx = {
+    tenantId: 't1',
+    userId: 'm_zhangsan',
+    idempotencyKey: 'idem_launch_1',
+    extra: { rawContext: { user: { membershipId: 'm_zhangsan' } } },
+  };
+
+  // List & keyword filter
+  const listTool = registered.find((m) => m.name === 'bpmn_list_launchable_processes');
+  const listRes = await listTool.execute({ keyword: '请假' }, ctx);
+  assert.equal(listRes.total, 1);
+  assert.equal(listRes.items[0].key, 'leave_multi_form_demo');
+
+  // Dynamic form extraction (components)
+  const formTool = registered.find((m) => m.name === 'bpmn_get_process_start_form');
+  const expenseForm = await formTool.execute({ processKeyOrId: 'expense_reimbursement_approval' }, ctx);
+  assert.equal(expenseForm.autoFilledDefaults.applicantId, 'm_zhangsan');
+  assert.equal(expenseForm.autoFilledDefaults.costDeptId, 'dept_rd');
+  assert.equal(expenseForm.autoFilledDefaults.directManagerId, 'mgr_1');
+  assert.equal(expenseForm.fields.some((f) => f.key === 'intro'), false);
+
+  // Custom form extraction (variables)
+  const leaveForm = await formTool.execute({ processKeyOrId: 'leave_multi_form_demo' }, ctx);
+  assert.equal(leaveForm.autoFilledDefaults.applicantId, 'm_zhangsan');
+  assert.equal(leaveForm.autoFilledDefaults.applicantDeptId, 'dept_rd');
+  const leaveTypeField = leaveForm.fields.find((f) => f.key === 'leaveType');
+  assert.ok(leaveTypeField?.options?.some((o) => o.value === 'annual'));
+
+  // Start process HITL mode + missing required validation + auto-fill + leaveDays sync + idempotency key
+  const startTool = registered.find((m) => m.name === 'bpmn_start_process');
+  assert.equal(startTool.executionMode, ExecutionMode.HITL_CONFIRM);
+  await assert.rejects(
+    () =>
+      startTool.execute(
+        {
+          processKeyOrId: 'leave_multi_form_demo',
+          variables: { leaveType: 'annual', startDate: '2026-12-27', endDate: '2026-12-28', requestedDays: 2 },
+        },
+        ctx,
+      ),
+    (err) => err?.code === ErrorCode.AI_TOOL_VALIDATION_FAILED && String(err?.message).includes('reason'),
+  );
+
+  const launchOut = await startTool.execute(
+    {
+      processKeyOrId: 'leave_multi_form_demo',
+      title: '张三请假申请',
+      variables: {
+        leaveType: 'annual',
+        startDate: '2026-12-27',
+        endDate: '2026-12-28',
+        requestedDays: 2,
+        reason: '家里有事',
+        handoverUserId: '李四',
+      },
+    },
+    ctx,
+  );
+  assert.equal(launchOut.success, true);
+  assert.equal(launchOut.processInstanceId, 'pi_new_1');
+  assert.equal(launchedCalls.length, 1);
+  assert.equal(launchedCalls[0].defId, 'def_leave');
+  assert.deepEqual(launchedCalls[0].dto.assignment, {
+    previewToken: 'tok_preview_1',
+    nextAssignees: [],
+    requestKey: 'idem_launch_1',
+  });
+  assert.equal(launchedCalls[0].dto.variables.applicantId, 'm_zhangsan');
+  assert.equal(launchedCalls[0].dto.variables.applicantDeptId, 'dept_rd');
+  assert.equal(launchedCalls[0].dto.variables.leaveDays, 2);
+  assert.equal(launchedCalls[0].dto.variables.handoverUserId, 'm_lisi');
 });
 
 test('UI renders HeaderAiAssistantButton + inline AiAssistantHostPanel and toggles open state via click & Ctrl+J', async () => {

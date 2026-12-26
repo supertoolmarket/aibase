@@ -12,9 +12,25 @@ import { runCancellablePgQuery, throwIfToolAborted } from './abort-aware-query.j
 import type { TodoQueryInput, TodoQueryOutput } from './todo-query.tool.js';
 import type { TodoOverviewInput, TodoOverviewOutput } from './todo-overview.tool.js';
 import type { ApprovalDetailInput, ApprovalDetailOutput } from './approval-detail.tool.js';
+import type {
+  ProcessListLaunchableInput,
+  ProcessListLaunchableOutput,
+} from './process-list-launchable.tool.js';
+import type {
+  ProcessStartFormInput,
+  ProcessStartFormOutput,
+} from './process-start-form.tool.js';
+import type {
+  ProcessStartInput,
+  ProcessStartOutput,
+} from './process-start.tool.js';
 
 export interface BpmnEngineServicesBundle {
   approvalQueries?: any;
+  approvalService?: any;
+  approvalDefs?: any;
+  assignmentService?: any;
+  formService?: any;
   historyService?: any;
   taskService?: any;
   database?: any;
@@ -22,6 +38,52 @@ export interface BpmnEngineServicesBundle {
   approvalTaskService?: any;
   engineRlsAls?: { run: <T>(store: { tenantId: string }, fn: () => Promise<T>) => Promise<T> };
   engineSchema?: any;
+}
+
+interface StarterProfileSummary {
+  memberId?: string;
+  name?: string;
+  primaryDeptId?: string;
+  directManagerId?: string;
+  memberGroups: string[];
+}
+
+interface ExtractedStartFormField {
+  key: string;
+  label: string;
+  type: string;
+  required: boolean;
+  readOnly: boolean;
+  description?: string;
+  options?: Array<{ label: string; value: string }>;
+  defaultValue?: any;
+}
+
+const DISPLAY_ONLY_COMPONENT_TYPES = new Set(['text', 'separator', 'html', 'spacer', 'button']);
+const USER_SELECT_KEY_PATTERN = /^(applicantId|directManagerId|handoverUserId|.*UserId|.*ManagerId)$/;
+const STANDARD_LEAVE_TYPE_OPTIONS: Array<{ label: string; value: string }> = [
+  { label: '年假', value: 'annual' },
+  { label: '调休', value: 'comp' },
+  { label: '事假', value: 'personal' },
+  { label: '病假', value: 'sick' },
+  { label: '婚/产/其他', value: 'other' },
+];
+
+function isEmptyFormValue(val: unknown): boolean {
+  if (val === undefined || val === null) return true;
+  if (typeof val === 'string') return val.trim().length === 0;
+  if (Array.isArray(val)) return val.length === 0;
+  return false;
+}
+
+function pickLocalizedText(raw: unknown, fallback: string): string {
+  if (typeof raw === 'string' && raw.trim()) return raw.trim();
+  if (raw && typeof raw === 'object') {
+    const obj = raw as Record<string, unknown>;
+    const candidate = obj.zh_cn ?? obj.zh ?? obj.en_us ?? obj.en ?? obj.ja_jp ?? obj.ja ?? obj.default;
+    if (typeof candidate === 'string' && candidate.trim()) return candidate.trim();
+  }
+  return fallback;
 }
 
 function buildTenantScopedIdFilter(
@@ -39,6 +101,10 @@ function buildTenantScopedIdFilter(
 @Injectable()
 export class ApprovalCancellableQueryFacade {
   private approvalQueries?: any;
+  private approvalService?: any;
+  private approvalDefs?: any;
+  private assignmentService?: any;
+  private formService?: any;
   private historyService?: any;
   private taskService?: any;
   private database?: any;
@@ -55,6 +121,10 @@ export class ApprovalCancellableQueryFacade {
 
   configureServices(bundle: BpmnEngineServicesBundle): void {
     this.approvalQueries = bundle.approvalQueries;
+    this.approvalService = bundle.approvalService;
+    this.approvalDefs = bundle.approvalDefs;
+    this.assignmentService = bundle.assignmentService;
+    this.formService = bundle.formService;
     this.historyService = bundle.historyService;
     this.taskService = bundle.taskService;
     this.database = bundle.database;
@@ -568,6 +638,488 @@ export class ApprovalCancellableQueryFacade {
                 taskId: args.taskId,
                 targetUserId: args.targetUserId,
                 reason: args.reason,
+                idempotencyKey,
+              },
+            };
+          }
+          return { verdict: 'CONFIRMED_NOT_EXECUTED' };
+        },
+      );
+    } catch (err: any) {
+      return {
+        verdict: 'UNKNOWN',
+        error: err?.message || String(err),
+      };
+    }
+  }
+
+  private assertLaunchServicesAvailable(): void {
+    if (!this.approvalService || !this.approvalDefs || !this.formService) {
+      throw new BusinessException(
+        ErrorCode.INTERNAL_ERROR,
+        'BPMN launch services are not enabled or unavailable',
+      );
+    }
+  }
+
+  private async resolveStarterProfile(
+    actorId: string | undefined,
+    tenantId: string,
+  ): Promise<StarterProfileSummary> {
+    const profile: StarterProfileSummary = {
+      memberId: actorId,
+      memberGroups: [],
+    };
+    if (!actorId || !this.approverResolver) {
+      return profile;
+    }
+
+    if (typeof this.approverResolver.resolveUserNames === 'function') {
+      try {
+        const names = await this.approverResolver.resolveUserNames([actorId], tenantId);
+        if (names?.[actorId]) profile.name = String(names[actorId]);
+      } catch {
+        // Optional enrichment failure should not block process launch
+      }
+    }
+
+    if (typeof this.approverResolver.resolveStarterDeptHeads === 'function') {
+      try {
+        const primaryInfo = await this.approverResolver.resolveStarterDeptHeads(actorId, tenantId, {
+          scope: 'primary',
+        });
+        if (Array.isArray(primaryInfo?.deptIds) && primaryInfo.deptIds[0]) {
+          profile.primaryDeptId = String(primaryInfo.deptIds[0]);
+        }
+      } catch {
+        // Optional enrichment failure should not block process launch
+      }
+    }
+
+    if (typeof this.approverResolver.resolveDirectManager === 'function') {
+      try {
+        const managerId = await this.approverResolver.resolveDirectManager(actorId, tenantId);
+        if (managerId) profile.directManagerId = String(managerId);
+      } catch {
+        // Optional enrichment failure should not block process launch
+      }
+    }
+
+    if (typeof this.approverResolver.resolveMemberGroupIds === 'function') {
+      try {
+        const groups = await this.approverResolver.resolveMemberGroupIds(actorId, tenantId);
+        if (Array.isArray(groups)) {
+          profile.memberGroups = groups.map((g) => String(g)).filter(Boolean);
+        }
+      } catch {
+        // Optional enrichment failure should not block process launch
+      }
+    }
+
+    return profile;
+  }
+
+  private async resolveUserSelectValue(rawValue: unknown, tenantId: string): Promise<unknown> {
+    if (typeof rawValue !== 'string') return rawValue;
+    const trimmed = rawValue.trim();
+    if (!trimmed || !this.approverResolver) return rawValue;
+
+    if (typeof this.approverResolver.resolveUserId === 'function') {
+      const exactId = await this.approverResolver.resolveUserId(trimmed, tenantId);
+      if (exactId) return String(exactId);
+    }
+
+    if (typeof this.approverResolver.resolveUserIdsByKeyword === 'function') {
+      const matches = await this.approverResolver.resolveUserIdsByKeyword(trimmed, tenantId);
+      if (Array.isArray(matches)) {
+        if (matches.length === 1) return String(matches[0]);
+        if (matches.length > 1) {
+          throw new BusinessException(
+            ErrorCode.AI_TOOL_VALIDATION_FAILED,
+            `人员标识「${trimmed}」匹配到多名成员，请提供更精确的姓名或成员 ID`,
+          );
+        }
+      }
+    }
+
+    return rawValue;
+  }
+
+  private resolveAutoDefaultForKey(
+    key: string,
+    rawDefault: unknown,
+    starterProfile: StarterProfileSummary,
+  ): unknown {
+    if (rawDefault === '${currentUser}') {
+      return starterProfile.memberId;
+    }
+    if (rawDefault === '${currentDept}') {
+      return starterProfile.primaryDeptId;
+    }
+    if (!isEmptyFormValue(rawDefault)) {
+      return rawDefault;
+    }
+    if (key === 'applicantId') return starterProfile.memberId;
+    if (key === 'applicantDeptId' || key === 'costDeptId') return starterProfile.primaryDeptId;
+    if (key === 'directManagerId') return starterProfile.directManagerId;
+    return undefined;
+  }
+
+  private extractStartFormFields(
+    startCtx: any,
+    starterProfile: StarterProfileSummary,
+  ): {
+    fields: ExtractedStartFormField[];
+    autoFilledDefaults: Record<string, unknown>;
+  } {
+    const access = (startCtx?.access ?? {}) as Record<string, string>;
+    const components = startCtx?.schema?.components;
+    const variables = startCtx?.variables;
+    const fields: ExtractedStartFormField[] = [];
+    const autoFilledDefaults: Record<string, unknown> = {};
+
+    if (Array.isArray(components) && components.length > 0) {
+      for (const comp of components) {
+        if (!comp || typeof comp !== 'object') continue;
+        const type = String(comp.type || 'string');
+        if (DISPLAY_ONLY_COMPONENT_TYPES.has(type)) continue;
+        const key = typeof comp.key === 'string' ? comp.key.trim() : '';
+        if (!key) continue;
+        const fieldAccess = access[key];
+        if (fieldAccess === 'hidden') continue;
+
+        const readOnly = Boolean(comp.disabled || comp.readonly || fieldAccess === 'readonly');
+        const required = !readOnly && Boolean(comp.validate?.required || fieldAccess === 'required');
+        const label = pickLocalizedText(comp.labelI18n ?? comp.label, key);
+        const description = comp.description
+          ? pickLocalizedText(comp.descriptionI18n ?? comp.description, '')
+          : undefined;
+        const options = Array.isArray(comp.values)
+          ? comp.values
+              .filter((v: any) => v && v.value !== undefined)
+              .map((v: any) => ({
+                label: pickLocalizedText(v.labelI18n ?? v.label, String(v.value)),
+                value: String(v.value),
+              }))
+          : undefined;
+        const resolvedDefault = this.resolveAutoDefaultForKey(
+          key,
+          comp.defaultValue,
+          starterProfile,
+        );
+
+        fields.push({
+          key,
+          label,
+          type,
+          required,
+          readOnly,
+          ...(description ? { description } : {}),
+          ...(options && options.length > 0 ? { options } : {}),
+          ...(resolvedDefault !== undefined ? { defaultValue: resolvedDefault } : {}),
+        });
+        if (!isEmptyFormValue(resolvedDefault)) {
+          autoFilledDefaults[key] = resolvedDefault;
+        }
+      }
+    } else if (Array.isArray(variables) && variables.length > 0) {
+      for (const v of variables) {
+        if (!v || typeof v !== 'object') continue;
+        const key = typeof v.key === 'string' ? v.key.trim() : '';
+        if (!key) continue;
+        const fieldAccess = access[key];
+        if (fieldAccess === 'hidden') continue;
+
+        const readOnly = fieldAccess === 'readonly';
+        const required = !readOnly && Boolean(v.required || fieldAccess === 'required');
+        const label = pickLocalizedText(v.label, key);
+        const type = String(v.type || 'string');
+        let options: Array<{ label: string; value: string }> | undefined;
+        if (Array.isArray(v.options)) {
+          options = v.options
+            .filter((o: any) => o && o.value !== undefined)
+            .map((o: any) => ({
+              label: pickLocalizedText(o.label, String(o.value)),
+              value: String(o.value),
+            }));
+        } else if (key === 'leaveType') {
+          options = STANDARD_LEAVE_TYPE_OPTIONS;
+        }
+        const resolvedDefault = this.resolveAutoDefaultForKey(
+          key,
+          v.defaultValue,
+          starterProfile,
+        );
+
+        fields.push({
+          key,
+          label,
+          type,
+          required,
+          readOnly,
+          ...(options && options.length > 0 ? { options } : {}),
+          ...(resolvedDefault !== undefined ? { defaultValue: resolvedDefault } : {}),
+        });
+        if (!isEmptyFormValue(resolvedDefault)) {
+          autoFilledDefaults[key] = resolvedDefault;
+        }
+      }
+    }
+
+    return { fields, autoFilledDefaults };
+  }
+
+  async safeListLaunchableProcesses(
+    args: ProcessListLaunchableInput,
+    ctx: ToolExecutionContext,
+  ): Promise<ProcessListLaunchableOutput> {
+    this.assertLaunchServicesAvailable();
+    const actorId = this.resolveActorMemberId(ctx);
+    return this.runInCancellableContext(ctx, async () => {
+      throwIfToolAborted(ctx.abortSignal);
+      const profile = await this.resolveStarterProfile(actorId, ctx.tenantId!);
+      const rawList = await this.approvalDefs.listLaunchable(args.groupCode, profile.memberGroups);
+      const kw = args.keyword?.trim().toLowerCase();
+      const filtered = (Array.isArray(rawList) ? rawList : []).filter((def: any) => {
+        if (!kw) return true;
+        return [def.name, def.key, def.description, def.groupName]
+          .filter(Boolean)
+          .some((val) => String(val).toLowerCase().includes(kw));
+      });
+      const items = filtered.map((def: any) => ({
+        id: String(def.id),
+        key: String(def.key),
+        name: String(def.name || def.key),
+        groupCode: def.groupCode ? String(def.groupCode) : undefined,
+        groupName: def.groupName ? String(def.groupName) : undefined,
+        description: def.description ? String(def.description) : undefined,
+        startFormKey: def.startFormKey ? String(def.startFormKey) : undefined,
+        version: typeof def.version === 'number' ? def.version : undefined,
+      }));
+      return { total: items.length, items };
+    });
+  }
+
+  async safeGetProcessStartForm(
+    args: ProcessStartFormInput,
+    ctx: ToolExecutionContext,
+  ): Promise<ProcessStartFormOutput> {
+    this.assertLaunchServicesAvailable();
+    const actorId = this.resolveActorMemberId(ctx);
+    return this.runInCancellableContext(ctx, async () => {
+      throwIfToolAborted(ctx.abortSignal);
+      const profile = await this.resolveStarterProfile(actorId, ctx.tenantId!);
+      const def = await this.approvalDefs.getLaunchableDef(args.processKeyOrId, profile.memberGroups);
+      if (!def) {
+        throw new BusinessException(
+          ErrorCode.NOT_FOUND,
+          `Launchable process [${args.processKeyOrId}] not found in current tenant`,
+        );
+      }
+      const startCtx = await this.formService.startContext(def.id, 'apply');
+      const { fields, autoFilledDefaults } = this.extractStartFormFields(startCtx, profile);
+      return {
+        procDefId: String(def.id),
+        processKey: String(def.key),
+        processName: String(def.name || def.key),
+        description: def.description ? String(def.description) : undefined,
+        formKey: startCtx?.formKey ?? def.startFormKey ?? null,
+        currentDate: new Date().toISOString().slice(0, 10),
+        starterProfile: {
+          memberId: profile.memberId,
+          name: profile.name,
+          primaryDeptId: profile.primaryDeptId,
+          directManagerId: profile.directManagerId,
+        },
+        fields,
+        autoFilledDefaults,
+      };
+    });
+  }
+
+  async safeStartProcess(
+    args: ProcessStartInput,
+    ctx: ToolExecutionContext,
+  ): Promise<ProcessStartOutput> {
+    throwIfToolAborted(ctx.abortSignal);
+    if (process.env.BPMN_READONLY_MODE === 'true') {
+      throw new BusinessException(
+        ErrorCode.AI_TOOL_EXECUTION_FAILED,
+        'BPMN is in read-only mode; process launch is disabled',
+      );
+    }
+    const actorId = this.resolveActorMemberId(ctx);
+    if (!ctx.tenantId || !actorId) {
+      throw new BusinessException(
+        ErrorCode.AI_PERMISSION_DENIED,
+        'Execution context requires tenantId and member identity',
+      );
+    }
+    this.assertLaunchServicesAvailable();
+
+    return this.runInCancellableContext(ctx, async () => {
+      throwIfToolAborted(ctx.abortSignal);
+      const profile = await this.resolveStarterProfile(actorId, ctx.tenantId!);
+      const def = await this.approvalDefs.getLaunchableDef(args.processKeyOrId, profile.memberGroups);
+      if (!def) {
+        throw new BusinessException(
+          ErrorCode.NOT_FOUND,
+          `Launchable process [${args.processKeyOrId}] not found in current tenant`,
+        );
+      }
+
+      const startCtx = await this.formService.startContext(def.id, 'apply');
+      const { fields, autoFilledDefaults } = this.extractStartFormFields(startCtx, profile);
+      const mergedVariables: Record<string, any> = {
+        ...autoFilledDefaults,
+        ...(args.variables || {}),
+      };
+
+      const fieldMap = new Map(fields.map((f) => [f.key, f]));
+      for (const [key, val] of Object.entries(mergedVariables)) {
+        const field = fieldMap.get(key);
+        const isUserField = field?.type === 'userSelect' || USER_SELECT_KEY_PATTERN.test(key);
+        if (isUserField && typeof val === 'string' && val.trim()) {
+          mergedVariables[key] = await this.resolveUserSelectValue(val, ctx.tenantId!);
+        }
+      }
+
+      // Sync leaveDays from requestedDays when the form defines both (e.g., leave_apply_demo)
+      if (
+        fieldMap.has('requestedDays') &&
+        fieldMap.has('leaveDays') &&
+        mergedVariables.leaveDays == null &&
+        mergedVariables.requestedDays != null
+      ) {
+        mergedVariables.leaveDays = Number(mergedVariables.requestedDays);
+      }
+
+      const missingFields = fields
+        .filter((f) => !f.readOnly && f.required && isEmptyFormValue(mergedVariables[f.key]))
+        .map((f) => `${f.label} (${f.key})`);
+      if (missingFields.length > 0) {
+        throw new BusinessException(
+          ErrorCode.AI_TOOL_VALIDATION_FAILED,
+          `缺少必填表单字段: ${missingFields.join('、')}`,
+        );
+      }
+
+      // ApprovalService.launchCore calls AssignmentService.buildDecisions whenever dto.assignment is set,
+      // so we must generate a valid previewToken via AssignmentService.preview (never pass requestKey alone).
+      let assignment: { previewToken: string; nextAssignees: Array<{ targetRef: string; memberId: string }>; requestKey?: string } | undefined;
+      if (this.assignmentService && typeof this.assignmentService.preview === 'function') {
+        const preview = await this.assignmentService.preview({
+          kind: 'launch',
+          defId: def.id,
+          variables: mergedVariables,
+          businessKey: args.businessKey,
+        });
+        const selectionTargets = (Array.isArray(preview?.targets) ? preview.targets : []).filter(
+          (t: any) => t?.needsSelection,
+        );
+        if (selectionTargets.length > 0) {
+          const nodeLabels = selectionTargets
+            .map((t: any) => t.nodeName || t.nodeId || t.targetRef)
+            .join('、');
+          throw new BusinessException(
+            ErrorCode.AI_TOOL_VALIDATION_FAILED,
+            `该流程在审批节点「${nodeLabels}」需要手动指定审批人，请前往「发起申请 (/bpm/launch)」页面选择审批人后提交`,
+          );
+        }
+        if (preview?.previewToken) {
+          assignment = {
+            previewToken: String(preview.previewToken),
+            nextAssignees: [],
+            ...(ctx.idempotencyKey ? { requestKey: ctx.idempotencyKey } : {}),
+          };
+        }
+      }
+
+      const result = await this.approvalService.launch(def.id, {
+        name: args.title?.trim() || undefined,
+        businessKey: args.businessKey,
+        variables: mergedVariables,
+        assignment,
+      });
+
+      return {
+        success: true,
+        processInstanceId: String(result.id),
+        processDefinitionId: String(def.id),
+        processDefinitionKey: String(def.key),
+        processName: String(def.name || def.key),
+        title: String(result.name || args.title?.trim() || def.name || def.key),
+        businessStatus: String(result.businessStatus || 'RUNNING'),
+        submittedVariables: mergedVariables,
+        idempotencyKey: ctx.idempotencyKey,
+      };
+    });
+  }
+
+  async reconcileStartProcess(
+    ctx: ToolExecutionContext,
+    idempotencyKey: string,
+    args: Record<string, any>,
+  ): Promise<{
+    verdict: ReconcileVerdict;
+    output?: any;
+    error?: any;
+  }> {
+    try {
+      const actorId = this.resolveActorMemberId(ctx);
+      const bpmApprovalCommand = this.engineSchema?.bpmApprovalCommand;
+      if (!ctx.tenantId || !actorId || !this.database || !bpmApprovalCommand) {
+        return {
+          verdict: 'UNKNOWN',
+          error: 'DatabaseService or tenant context unavailable for reconciliation',
+        };
+      }
+
+      return await this.runInCancellableContext(
+        { ...ctx, userId: actorId },
+        async () => {
+          const db = (this.database.dbInTransaction?.() ?? this.database.db) as any;
+          if (!db || typeof db.select !== 'function') {
+            return {
+              verdict: 'UNKNOWN',
+              error: 'Database handle unavailable for reconciliation',
+            };
+          }
+          const keyFilter = buildTenantScopedIdFilter(
+            bpmApprovalCommand.requestKey,
+            idempotencyKey,
+            bpmApprovalCommand.tenantId,
+            ctx.tenantId!,
+          );
+          const actorFilter = eq(
+            bpmApprovalCommand.actorId as unknown as Parameters<typeof eq>[0],
+            actorId,
+          );
+          const rows = await db
+            .select()
+            .from(bpmApprovalCommand)
+            .where(and(keyFilter, actorFilter))
+            .limit(1);
+
+          const row = rows?.[0];
+          if (row && row.result != null) {
+            let parsedResult: Record<string, any> = {};
+            try {
+              parsedResult = JSON.parse(row.result);
+            } catch {
+              parsedResult = {};
+            }
+            return {
+              verdict: 'CONFIRMED_EXECUTED',
+              output: {
+                success: Boolean(parsedResult.id),
+                processInstanceId: String(parsedResult.id || ''),
+                processDefinitionId: String(row.sourceRef || args.processKeyOrId || ''),
+                processDefinitionKey: String(args.processKeyOrId || ''),
+                processName: String(parsedResult.name || args.title || args.processKeyOrId || ''),
+                title: String(parsedResult.name || args.title || args.processKeyOrId || ''),
+                businessStatus: String(parsedResult.businessStatus || 'RUNNING'),
+                submittedVariables: args.variables || {},
                 idempotencyKey,
               },
             };

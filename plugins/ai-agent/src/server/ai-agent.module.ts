@@ -13,6 +13,9 @@ import { ApprovalCancellableQueryFacade } from './tools/approval-cancellable-que
 import { ApprovalDetailToolProvider } from './tools/approval-detail.tool.js';
 import { ApprovalForceTerminateToolProvider } from './tools/approval-force-terminate.tool.js';
 import { ApprovalTransferTaskToolProvider } from './tools/approval-transfer-task.tool.js';
+import { ProcessListLaunchableToolProvider } from './tools/process-list-launchable.tool.js';
+import { ProcessStartFormToolProvider } from './tools/process-start-form.tool.js';
+import { ProcessStartToolProvider } from './tools/process-start.tool.js';
 import { BpmnToolsRegistrarService } from './tools/bpmn-tools.registrar.js';
 import { M28BuiltinToolsRegistrarService } from './tools/m28-builtin-tools.registrar.js';
 import { BuiltinSkillsRegistrarService } from './skills/approval-audit.skill.js';
@@ -129,6 +132,9 @@ const SUPERADMIN_EXPANDED_OP_CODES = [
     ApprovalDetailToolProvider,
     ApprovalTransferTaskToolProvider,
     ApprovalForceTerminateToolProvider,
+    ProcessListLaunchableToolProvider,
+    ProcessStartFormToolProvider,
+    ProcessStartToolProvider,
     BpmnToolsRegistrarService,
     M28BuiltinToolsRegistrarService,
     BuiltinSkillsRegistrarService,

@@ -6,6 +6,9 @@ import { ApprovalCancellableQueryFacade } from './approval-cancellable-query-fac
 import { ApprovalDetailToolProvider } from './approval-detail.tool.js';
 import { ApprovalForceTerminateToolProvider } from './approval-force-terminate.tool.js';
 import { ApprovalTransferTaskToolProvider } from './approval-transfer-task.tool.js';
+import { ProcessListLaunchableToolProvider } from './process-list-launchable.tool.js';
+import { ProcessStartFormToolProvider } from './process-start-form.tool.js';
+import { ProcessStartToolProvider } from './process-start.tool.js';
 import { TodoOverviewToolProvider } from './todo-overview.tool.js';
 import { TodoQueryToolProvider } from './todo-query.tool.js';
 
@@ -31,6 +34,15 @@ export class BpmnToolsRegistrarService implements OnModuleInit {
     private readonly approvalTransferTaskTool: ApprovalTransferTaskToolProvider,
     @Inject(ApprovalForceTerminateToolProvider)
     private readonly approvalForceTerminateTool: ApprovalForceTerminateToolProvider,
+    @Optional()
+    @Inject(ProcessListLaunchableToolProvider)
+    private readonly processListLaunchableTool?: ProcessListLaunchableToolProvider,
+    @Optional()
+    @Inject(ProcessStartFormToolProvider)
+    private readonly processStartFormTool?: ProcessStartFormToolProvider,
+    @Optional()
+    @Inject(ProcessStartToolProvider)
+    private readonly processStartTool?: ProcessStartToolProvider,
   ) {}
 
   private resolveOptional<T>(token: any): T | undefined {
@@ -56,6 +68,10 @@ export class BpmnToolsRegistrarService implements OnModuleInit {
     }
 
     const approvalQueries = this.resolveOptional(enginePkg.ApprovalQueryService);
+    const approvalService = this.resolveOptional(enginePkg.ApprovalService);
+    const approvalDefs = this.resolveOptional(enginePkg.ApprovalDefsService);
+    const assignmentService = this.resolveOptional(enginePkg.AssignmentService);
+    const formService = this.resolveOptional(enginePkg.FormService);
     const historyService = this.resolveOptional(enginePkg.HistoryService);
     const taskService = this.resolveOptional(enginePkg.TaskService);
     const database = this.resolveOptional(enginePkg.DatabaseService);
@@ -69,6 +85,10 @@ export class BpmnToolsRegistrarService implements OnModuleInit {
 
     this.queryFacade.configureServices({
       approvalQueries,
+      approvalService,
+      approvalDefs,
+      assignmentService,
+      formService,
       historyService,
       taskService,
       database,
@@ -83,6 +103,21 @@ export class BpmnToolsRegistrarService implements OnModuleInit {
       this.approvalTransferTaskTool.getManifest(),
       this.approvalForceTerminateTool.getManifest(),
     ];
+
+    if (
+      approvalService &&
+      approvalDefs &&
+      formService &&
+      this.processListLaunchableTool &&
+      this.processStartFormTool &&
+      this.processStartTool
+    ) {
+      manifests.push(
+        this.processListLaunchableTool.getManifest(),
+        this.processStartFormTool.getManifest(),
+        this.processStartTool.getManifest(),
+      );
+    }
 
     if (process.env.BPMN_BACKEND_TOOLS_ENABLED !== 'false') {
       manifests.push(this.todoOverviewTool.getManifest(), this.todoQueryTool.getManifest());
