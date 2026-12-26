@@ -50,17 +50,8 @@
     "rxjs": "^7.8.1",
     "zod": "^3.24.0"
   },
-  "peerDependencies": {
-    "@supertoolmarket/bpmn-engine": "0.8.1"
-  },
-  "peerDependenciesMeta": {
-    "@supertoolmarket/bpmn-engine": {
-      "optional": true
-    }
-  },
   "devDependencies": {
     "@playwright/test": "^1.50.0",
-    "@supertoolmarket/bpmn-engine": "0.8.1",
     "@types/express": "^5.0.0",
     "@types/node": "^22.0.0",
     "@types/pg": "^8.11.10",

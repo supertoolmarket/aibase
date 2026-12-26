@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { defineServerTool, ExecutionMode, type ServerToolManifest } from '@supertoolmarket/ai-agent-core';
+import { BPMN_PERMISSIONS } from '../../permissions.js';
 import { ApprovalCancellableQueryFacade } from './approval-cancellable-query-facade.js';
 
 export const ApprovalTransferTaskInputSchema = z.object({
@@ -33,7 +34,7 @@ export class ApprovalTransferTaskToolProvider {
       label: '转办审批任务',
       description:
         '【高敏业务写操作 - 需人工二次确认】将指定待办审批任务转办给另一位审批成员。调用本工具会暂停任务并弹出确认卡片，由真人在前端核对参数并批准后执行，严禁擅自臆造结果。',
-      requiredOpCode: 'bpmn:task:handle',
+      requiredOpCode: BPMN_PERMISSIONS.TASK_HANDLE,
       executionMode: ExecutionMode.HITL_CONFIRM,
       isWriteOperation: true,
       writeProtocol: 'external_idempotent_fencing',

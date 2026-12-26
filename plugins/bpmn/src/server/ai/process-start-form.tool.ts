@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { defineServerTool, type ServerToolManifest } from '@supertoolmarket/ai-agent-core';
+import { BPMN_PERMISSIONS } from '../../permissions.js';
 import { ApprovalCancellableQueryFacade } from './approval-cancellable-query-facade.js';
 
 export const ProcessStartFormInputSchema = z.object({
@@ -56,7 +57,7 @@ export class ProcessStartFormToolProvider {
       label: '获取流程发起表单结构',
       description:
         '【数据读取】读取指定可发起流程的启动表单字段、必填约束、下拉选项、当前日期以及服务端可自动填充的默认值（如申请人、部门、直属主管）。发起前必须先调用本工具，仅向用户追问缺失的必填业务字段，不要让用户手填自动填充的系统 ID。',
-      requiredOpCode: 'bpmn:task:apply',
+      requiredOpCode: BPMN_PERMISSIONS.TASK_APPLY,
       parameters: ProcessStartFormInputSchema,
       outputSchema: ProcessStartFormOutputSchema,
       execute: async (args, ctx) => {

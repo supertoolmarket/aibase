@@ -16,7 +16,7 @@ export const aiAgentBackendPlugin: AdminBackendPlugin = {
   displayName: 'AI 智能助手',
   version: '0.1.0',
   kind: 'fullstack',
-  dependencies: { optional: ['bpmn', 'message', 'audit'] },
+  dependencies: { optional: ['message', 'audit'] },
   modules: [AiAgentPluginModule],
   jobs: [AiAuditRetentionJobHandler, AiSessionRetentionJobHandler, AiMemoryGovernanceJobHandler],
   schemaSql: AI_AGENT_SCHEMA_SQL,

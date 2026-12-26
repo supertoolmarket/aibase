@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { defineServerTool, type ServerToolManifest } from '@supertoolmarket/ai-agent-core';
+import { BPMN_PERMISSIONS } from '../../permissions.js';
 import { ApprovalCancellableQueryFacade } from './approval-cancellable-query-facade.js';
 
 export const TodoQueryInputSchema = z.object({
@@ -80,7 +81,7 @@ export class TodoQueryToolProvider {
       label: '查询待办审批任务',
       description:
         '查询当前登录员工在工作流引擎中的待办审批任务列表，支持分页、关键词检索、业务分类过滤(category)以及退回待修改过滤(todoKind)',
-      requiredOpCode: 'bpmn:task:todo',
+      requiredOpCode: BPMN_PERMISSIONS.TASK_TODO,
       parameters: TodoQueryInputSchema,
       outputSchema: TodoQueryOutputSchema,
       execute: async (args, ctx) => {

@@ -28,6 +28,18 @@ import { WcAssetsController } from './wc-assets.controller.js';
 import { FormAttachmentService } from './form-attachment.service.js';
 import { BpmnAuthGuard } from './guards/bpmn-auth.guard.js';
 import {
+  ApprovalCancellableQueryFacade,
+  ApprovalDetailToolProvider,
+  ApprovalForceTerminateToolProvider,
+  ApprovalTransferTaskToolProvider,
+  BpmnAiContributorService,
+  ProcessListLaunchableToolProvider,
+  ProcessStartFormToolProvider,
+  ProcessStartToolProvider,
+  TodoOverviewToolProvider,
+  TodoQueryToolProvider,
+} from './ai/index.js';
+import {
   currentEngineRequestContext,
   currentEngineTenantId,
   currentEngineUser,
@@ -829,6 +841,16 @@ export class AdminBpmnModule implements OnModuleInit, OnModuleDestroy {
         ApprovalNotifierService,
         EngineEventBridgeService,
         BpmnSampleSeederService,
+        ApprovalCancellableQueryFacade,
+        TodoOverviewToolProvider,
+        TodoQueryToolProvider,
+        ApprovalDetailToolProvider,
+        ApprovalTransferTaskToolProvider,
+        ApprovalForceTerminateToolProvider,
+        ProcessListLaunchableToolProvider,
+        ProcessStartFormToolProvider,
+        ProcessStartToolProvider,
+        BpmnAiContributorService,
         {
           provide: APP_INTERCEPTOR,
           useClass: EngineTenantContextInterceptor,
@@ -840,6 +862,8 @@ export class AdminBpmnModule implements OnModuleInit, OnModuleDestroy {
         ApprovalNotifierService,
         EngineEventBridgeService,
         BpmnSampleSeederService,
+        ApprovalCancellableQueryFacade,
+        BpmnAiContributorService,
       ],
     };
   }

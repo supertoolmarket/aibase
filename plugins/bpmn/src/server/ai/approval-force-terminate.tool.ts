@@ -7,6 +7,7 @@ import {
   ExecutionMode,
   type ServerToolManifest,
 } from '@supertoolmarket/ai-agent-core';
+import { BPMN_PERMISSIONS } from '../../permissions.js';
 
 export const ApprovalForceTerminateInputSchema = z.object({
   processInstanceId: z.string().min(1).describe('需要强制终止的流程实例 ID'),
@@ -31,7 +32,7 @@ export class ApprovalForceTerminateToolProvider {
       label: '强制终止流程（仅限人工）',
       description:
         '【仅限人工操作】强制终止正在运行中的流程实例。该工具仅供系统注册表登记并裁剪隔离，严禁 AI 调用。',
-      requiredOpCode: 'bpmn:process:monitor',
+      requiredOpCode: BPMN_PERMISSIONS.PROCESS_MONITOR,
       executionMode: ExecutionMode.HUMAN_ONLY,
       parameters: ApprovalForceTerminateInputSchema,
       outputSchema: ApprovalForceTerminateOutputSchema,

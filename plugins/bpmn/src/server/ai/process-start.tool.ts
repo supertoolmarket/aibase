@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { defineServerTool, ExecutionMode, type ServerToolManifest } from '@supertoolmarket/ai-agent-core';
+import { BPMN_PERMISSIONS } from '../../permissions.js';
 import { ApprovalCancellableQueryFacade } from './approval-cancellable-query-facade.js';
 
 export const ProcessStartInputSchema = z.object({
@@ -41,7 +42,7 @@ export class ProcessStartToolProvider {
       label: '发起审批流程',
       description:
         '【高敏业务写操作 - 需人工二次确认】在收齐流程发起表单全部必填字段后，发起一条真实 BPMN 审批流程实例。调用本工具会暂停任务并弹出确认卡片，由真人在前端核对参数并批准后执行，严禁在用户批准前声称已发起成功。',
-      requiredOpCode: 'bpmn:task:apply',
+      requiredOpCode: BPMN_PERMISSIONS.TASK_APPLY,
       executionMode: ExecutionMode.HITL_CONFIRM,
       isWriteOperation: true,
       writeProtocol: 'external_idempotent_fencing',

@@ -625,6 +625,7 @@ async function enrichChatRequestContextAsync(
     context,
     storageCtxForChat,
     modelFactory,
+    serverToolRegistry,
     toolMarketplaceService,
     mcpClientService,
     toolSearchService,
@@ -696,6 +697,17 @@ async function enrichChatRequestContextAsync(
   }
 
   const systemPromptParts = [...baseSystemPromptParts];
+
+  if (typeof serverToolRegistry?.getPromptFragmentsForPermissions === 'function') {
+    const domainFragments = serverToolRegistry.getPromptFragmentsForPermissions(
+      context?.permissions,
+    );
+    if (domainFragments.length > 0) {
+      systemPromptParts.push(
+        `【已装载业务模块能力指引】\n${domainFragments.map((f) => f.content).join('\n\n')}`,
+      );
+    }
+  }
 
   if (
     userMemoryService &&

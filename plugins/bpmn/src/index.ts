@@ -3,7 +3,9 @@ import { schemaSql as schedulerSchemaSql } from '@supertoolmarket/pg-scheduler';
 import { getEngineSchemaSql } from '@supertoolmarket/bpmn-engine';
 import { AdminBpmnModule } from './server/bpmn.module.js';
 import { bpmnFrontendPlugin, bpmnDashboardExtension } from './client/bpmn.client.js';
+import { BPMN_PERMISSIONS } from './permissions.js';
 
+export * from './permissions.js';
 export * from './server/index.js';
 export * from './client/index.js';
 
@@ -47,7 +49,7 @@ export const bpmnBackendPlugin: AdminBackendPlugin = {
   version: '0.1.0',
   kind: 'fullstack',
   dependencies: {
-    optional: ['org', 'storage', 'message'],
+    optional: ['org', 'storage', 'message', 'ai-agent'],
   },
   modules: [
     AdminBpmnModule.forRoot({
@@ -76,13 +78,13 @@ export const bpmnBackendPlugin: AdminBackendPlugin = {
       module: 'bpmn',
       moduleName: '流程审批中心',
       permissions: [
-        { code: 'bpmn:task:todo', name: '查看待我审批' },
-        { code: 'bpmn:task:done', name: '查看我已审批' },
-        { code: 'bpmn:task:apply', name: '发起流程申请' },
-        { code: 'bpmn:task:handle', name: '执行审批办理' },
-        { code: 'bpmn:model:manage', name: '流程模型设计与维护' },
-        { code: 'bpmn:deploy:write', name: '流程模型发布与部署' },
-        { code: 'bpmn:process:monitor', name: '流程实例监控与运维干预' },
+        { code: BPMN_PERMISSIONS.TASK_TODO, name: '查看待我审批' },
+        { code: BPMN_PERMISSIONS.TASK_DONE, name: '查看我已审批' },
+        { code: BPMN_PERMISSIONS.TASK_APPLY, name: '发起流程申请' },
+        { code: BPMN_PERMISSIONS.TASK_HANDLE, name: '执行审批办理' },
+        { code: BPMN_PERMISSIONS.MODEL_MANAGE, name: '流程模型设计与维护' },
+        { code: BPMN_PERMISSIONS.DEPLOY_WRITE, name: '流程模型发布与部署' },
+        { code: BPMN_PERMISSIONS.PROCESS_MONITOR, name: '流程实例监控与运维干预' },
       ],
     },
   ],

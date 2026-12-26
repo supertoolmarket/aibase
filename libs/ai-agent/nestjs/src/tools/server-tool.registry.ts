@@ -22,6 +22,12 @@ import { PolicyEngineService } from '../security/policy.engine';
  */
 export const TRUSTED_PRE_VALIDATED_TOOL_TOKEN = Symbol('@supertoolmarket/ai-agent/trusted-pre-validated-tool');
 
+export interface DomainPromptFragment {
+  key: string;
+  requiredPermissions?: string[];
+  content: string;
+}
+
 /**
  * 服务端原子工具全局单例注册中心
  * 负责工具清单注册、客户端重名冲突拦截、上下文视图裁剪、物理执行二次鉴权及双 Schema 运行时强校验
@@ -29,6 +35,7 @@ export const TRUSTED_PRE_VALIDATED_TOOL_TOKEN = Symbol('@supertoolmarket/ai-agen
 @Injectable()
 export class ServerToolRegistry {
   private readonly tools = new Map<string, ServerToolManifest>();
+  private readonly promptFragments = new Map<string, DomainPromptFragment>();
   private readonly logger = new Logger(ServerToolRegistry.name);
 
   constructor(
@@ -147,10 +154,52 @@ export class ServerToolRegistry {
   }
 
   /**
+   * Unregister a single server tool by name
+   */
+  unregisterTool(name: string): boolean {
+    return this.tools.delete(name);
+  }
+
+  /**
+   * Register a domain prompt fragment contributed by a business plugin
+   */
+  registerPromptFragment(fragment: DomainPromptFragment): void {
+    if (!fragment?.key || typeof fragment.content !== 'string' || !fragment.content.trim()) {
+      return;
+    }
+    this.promptFragments.set(fragment.key, fragment);
+  }
+
+  /**
+   * Unregister a domain prompt fragment by key
+   */
+  unregisterPromptFragment(key: string): boolean {
+    return this.promptFragments.delete(key);
+  }
+
+  /**
+   * Return domain prompt fragments visible to the current permission set
+   */
+  getPromptFragmentsForPermissions(permissions?: string[]): DomainPromptFragment[] {
+    const userPerms = new Set(permissions || []);
+    const hasWildcard = userPerms.has('*');
+    return Array.from(this.promptFragments.values()).filter((fragment) => {
+      if (!fragment.requiredPermissions || fragment.requiredPermissions.length === 0) {
+        return true;
+      }
+      if (hasWildcard) {
+        return true;
+      }
+      return fragment.requiredPermissions.some((perm) => userPerms.has(perm));
+    });
+  }
+
+  /**
    * 清空已注册工具（主要用于单元测试隔离）
    */
   clear(): void {
     this.tools.clear();
+    this.promptFragments.clear();
   }
 
   /**

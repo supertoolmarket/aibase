@@ -1137,5 +1137,54 @@ Page 2 ---
         delete process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
       }
     });
+
+    it('ServerToolRegistry supports domain prompt fragments gated by permissions and unregistration', async () => {
+      const { ServerToolRegistry } = await import('../src/tools/server-tool.registry');
+      const { defineServerTool } = await import('@supertoolmarket/ai-agent-core');
+      const { z } = await import('zod');
+
+      const registry = new ServerToolRegistry();
+      registry.registerTool(
+        defineServerTool({
+          name: 'logistics_query_waybill',
+          label: 'Query Waybill',
+          description: 'Read waybill details',
+          parameters: z.object({ id: z.string() }),
+          outputSchema: z.object({ ok: z.boolean() }),
+          execute: async () => ({ ok: true }),
+        }),
+      );
+      registry.registerPromptFragment({
+        key: 'logistics:public',
+        content: 'General logistics guide',
+      });
+      registry.registerPromptFragment({
+        key: 'logistics:ship',
+        requiredPermissions: ['logistics:waybill:ship'],
+        content: 'Shipping confirmation guide',
+      });
+      registry.registerPromptFragment({
+        key: 'empty-ignored',
+        content: '   ',
+      });
+
+      expect(registry.getPromptFragmentsForPermissions([]).map((f) => f.key)).toEqual([
+        'logistics:public',
+      ]);
+      expect(
+        registry.getPromptFragmentsForPermissions(['logistics:waybill:ship']).map((f) => f.key),
+      ).toEqual(['logistics:public', 'logistics:ship']);
+      expect(registry.getPromptFragmentsForPermissions(['*']).map((f) => f.key)).toEqual([
+        'logistics:public',
+        'logistics:ship',
+      ]);
+
+      expect(registry.unregisterTool('logistics_query_waybill')).toBe(true);
+      expect(registry.getTool('logistics_query_waybill')).toBeUndefined();
+      expect(registry.unregisterPromptFragment('logistics:ship')).toBe(true);
+      expect(registry.getPromptFragmentsForPermissions(['*']).map((f) => f.key)).toEqual([
+        'logistics:public',
+      ]);
+    });
   });
 });

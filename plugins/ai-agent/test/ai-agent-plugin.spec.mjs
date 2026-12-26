@@ -15,24 +15,19 @@ import { TenantContextService } from '../../../packages/core/dist/database/tenan
 import { ErrorCode, ExecutionMode, TaskStatus } from '@supertoolmarket/ai-agent-core';
 import { ExtensionProvider, apiClient, useAuthStore } from '@supertoolmarket/admin-ui';
 import { ExtensionRegistry } from '../../../packages/ui/dist/framework/extensions/ExtensionRegistry.js';
+import { KernelSpiRegistry } from '../../../packages/core/dist/auth/kernel-spi.registry.js';
+import { ServerToolRegistry, SkillRegistryService } from '@supertoolmarket/ai-agent-nestjs';
+import { defineServerTool } from '@supertoolmarket/ai-agent-core';
+import { z } from 'zod';
 import {
   AI_AGENT_SCHEMA_SQL,
   AiAuditRetentionJobHandler,
-  ApprovalCancellableQueryFacade,
-  ApprovalDetailToolProvider,
-  ApprovalForceTerminateToolProvider,
-  ApprovalTransferTaskToolProvider,
-  BpmnToolsRegistrarService,
-  ProcessListLaunchableToolProvider,
-  ProcessStartFormToolProvider,
-  ProcessStartToolProvider,
+  PluginAiContributorBridgeService,
   PostgresAiAuditAdapter,
   PostgresAiFallbackAdapter,
   PostgresAiStorageService,
   PostgresLedgerStorageAdapter,
   PostgresTaskStorageAdapter,
-  TodoOverviewToolProvider,
-  TodoQueryToolProvider,
   aiAgentBackendPlugin,
   aiAgentDashboardExtension,
   aiAgentFrontendPlugin,
@@ -387,315 +382,117 @@ test('Real PG schema install, RLS cross-tenant & cross-account isolation, and ta
   }
 });
 
-test('Optional BPMN tools registrar: skips cleanly without BPMN and enforces self-transfer / HUMAN_ONLY guards when present', async () => {
-  const registered = [];
-  const fakeToolRegistry = {
-    registerTools(manifests) {
-      registered.push(...manifests);
+test('PluginAiContributorBridgeService bridges business plugin tools, prompts, skills, and marketplace groups with fault isolation', async () => {
+  const spiRegistry = new KernelSpiRegistry();
+  const serverToolRegistry = new ServerToolRegistry();
+  const skillRegistry = new SkillRegistryService();
+  const catalogItems = [];
+  const toolMarketplace = {
+    registerCatalogItem(item) {
+      catalogItems.push(item);
     },
   };
-  const fakeModuleRefNoBpmn = {
-    get() {
-      throw new Error('not found');
+
+  // Failing contributor must not break healthy contributors
+  spiRegistry.registerAiContributor({
+    key: 'broken-plugin',
+    async getAiContribution() {
+      throw new Error('broken plugin boom');
     },
-  };
-
-  const facadeNoBpmn = new ApprovalCancellableQueryFacade(undefined);
-  const registrarNoBpmn = new BpmnToolsRegistrarService(
-    fakeModuleRefNoBpmn,
-    fakeToolRegistry,
-    facadeNoBpmn,
-    new TodoOverviewToolProvider(facadeNoBpmn),
-    new TodoQueryToolProvider(facadeNoBpmn),
-    new ApprovalDetailToolProvider(facadeNoBpmn),
-    new ApprovalTransferTaskToolProvider(facadeNoBpmn),
-    new ApprovalForceTerminateToolProvider(),
-  );
-  await registrarNoBpmn.onModuleInit();
-  assert.equal(registrarNoBpmn.isBpmnToolsEnabled(), false);
-  assert.equal(registered.length, 0);
-
-  // With BPMN services available
-  const facadeWithBpmn = new ApprovalCancellableQueryFacade(undefined);
-  const fakeServices = new Map([
-    ['BpmnResolverRegistry', { approverResolver: { resolveUserId: async (id) => id } }],
-  ]);
-  const enginePkg = await import('@supertoolmarket/bpmn-engine');
-  fakeServices.set(enginePkg.ApprovalQueryService, { myTodo: async () => ({ total: 0, items: [] }) });
-  fakeServices.set(enginePkg.HistoryService, { getHistoricVariableInstances: async () => [] });
-  fakeServices.set(enginePkg.TaskService, { findTasks: async () => [] });
-  fakeServices.set(enginePkg.ApprovalTaskService, { act: async () => ({ ok: true }) });
-
-  const registrarWithBpmn = new BpmnToolsRegistrarService(
-    {
-      get(token) {
-        if (fakeServices.has(token)) return fakeServices.get(token);
-        throw new Error('missing');
-      },
-    },
-    fakeToolRegistry,
-    facadeWithBpmn,
-    new TodoOverviewToolProvider(facadeWithBpmn),
-    new TodoQueryToolProvider(facadeWithBpmn),
-    new ApprovalDetailToolProvider(facadeWithBpmn),
-    new ApprovalTransferTaskToolProvider(facadeWithBpmn),
-    new ApprovalForceTerminateToolProvider(),
-  );
-  await registrarWithBpmn.onModuleInit();
-  assert.equal(registrarWithBpmn.isBpmnToolsEnabled(), true);
-  assert.deepEqual(
-    registered.map((m) => m.name).sort(),
-    [
-      'approval_detail',
-      'approval_force_terminate',
-      'approval_transfer_task',
-      'todo_overview',
-      'todo_query',
-    ],
-  );
-
-  const forceTerminate = registered.find((m) => m.name === 'approval_force_terminate');
-  assert.equal(forceTerminate.executionMode, ExecutionMode.HUMAN_ONLY);
-  await assert.rejects(
-    () => forceTerminate.execute({ processInstanceId: 'pi_1', reason: 'test' }, { tenantId: 't1', userId: 'm1' }),
-    (err) => err?.code === ErrorCode.AI_HUMAN_ONLY_ACTION,
-  );
-
-  // Self-transfer rejection
-  const transfer = registered.find((m) => m.name === 'approval_transfer_task');
-  assert.equal(transfer.executionMode, ExecutionMode.HITL_CONFIRM);
-  await assert.rejects(
-    () =>
-      transfer.execute(
-        { taskId: 'task_1', targetUserId: 'm1', reason: 'self' },
-        { tenantId: 't1', userId: 'm1', extra: { rawContext: { user: { membershipId: 'm1' } } } },
-      ),
-    (err) => err?.code === ErrorCode.AI_TOOL_VALIDATION_FAILED,
-  );
-});
-
-test('BpmnToolsRegistrarService registers and runs conversational process launch tools', async () => {
-  const registered = [];
-  const launchedCalls = [];
-  const fakeToolRegistry = {
-    registerTools(manifests) {
-      registered.push(...manifests);
-    },
-  };
-  const facade = new ApprovalCancellableQueryFacade(undefined);
-  const enginePkg = await import('@supertoolmarket/bpmn-engine');
-
-  const defs = [
-    {
-      id: 'def_expense',
-      key: 'expense_reimbursement_approval',
-      name: '企业差旅及费用报销审批',
-      groupCode: 'finance',
-      groupName: '财务报销',
-      description: '差旅报销审批',
-      startFormKey: 'form:expense_apply',
-      version: 1,
-    },
-    {
-      id: 'def_leave',
-      code: 'leave_multi_form_demo',
-      procDefKey: 'leave_multi_form_demo',
-      name: '员工请假',
-      groupCode: 'hr',
-      groupName: '人事行政',
-      description: '员工请假流程',
-      startFormKey: 'custom:leave_apply_demo',
-      version: 1,
-    },
-  ];
-
-  const fakeServices = new Map([
-    [
-      'BpmnResolverRegistry',
-      {
-        approverResolver: {
-          resolveUserNames: async (ids) => Object.fromEntries(ids.map((id) => [id, '张三'])),
-          resolveStarterDeptHeads: async () => ({ deptIds: ['dept_rd'] }),
-          resolveDirectManager: async () => 'mgr_1',
-          resolveMemberGroupIds: async () => ['grp_staff'],
-          resolveUserId: async (id) => (id.startsWith('m_') || id.startsWith('mgr_') ? id : null),
-          resolveUserIdsByKeyword: async (kw) => (kw === '李四' ? ['m_lisi'] : kw === '重名' ? ['m_1', 'm_2'] : []),
-        },
-      },
-    ],
-    [enginePkg.ApprovalQueryService, { myTodo: async () => ({ total: 0, items: [] }) }],
-    [enginePkg.HistoryService, { getHistoricVariableInstances: async () => [] }],
-    [enginePkg.TaskService, { findTasks: async () => [] }],
-    [enginePkg.ApprovalTaskService, { act: async () => ({ ok: true }) }],
-    [
-      enginePkg.ApprovalDefsService,
-      {
-        listLaunchable: async () => defs,
-        getLaunchableDef: async (keyOrId) =>
-          defs.find((d) => (d.procDefKey || d.code || d.key) === keyOrId || d.id === keyOrId) ?? null,
-      },
-    ],
-    [
-      enginePkg.AssignmentService,
-      {
-        preview: async () => ({ previewToken: 'tok_preview_1', targets: [] }),
-      },
-    ],
-    [
-      enginePkg.FormService,
-      {
-        startContext: async (procDefId) => {
-          if (procDefId === 'def_expense') {
-            return {
-              formKey: 'form:expense_apply',
-              access: {},
-              schema: {
-                components: [
-                  { type: 'text', id: 'intro', text: 'Intro' },
-                  { type: 'userSelect', key: 'applicantId', label: '发起人', defaultValue: '${currentUser}', validate: { required: true } },
-                  { type: 'deptSelect', key: 'costDeptId', label: '费用归属部门', defaultValue: '${currentDept}', validate: { required: true } },
-                  { type: 'userSelect', key: 'directManagerId', label: '直属审批主管', validate: { required: true } },
-                  { type: 'number', key: 'amount', label: '报销总金额', defaultValue: 1200, validate: { required: true } },
-                  { type: 'textarea', key: 'reason', label: '费用明细与事由说明', validate: { required: true } },
-                ],
-              },
-            };
-          }
-          return {
-            formKey: 'custom:leave_apply_demo',
-            access: {},
-            variables: [
-              { key: 'applicantId', label: { zh_cn: '发起人' }, type: 'string', required: true },
-              { key: 'applicantDeptId', label: { zh_cn: '发起人部门' }, type: 'string', required: true },
-              { key: 'handoverUserId', label: { zh_cn: '工作交接人' }, type: 'string', required: false },
-              { key: 'leaveType', label: { zh_cn: '请假类型' }, type: 'string', required: true },
-              { key: 'startDate', label: { zh_cn: '开始日期' }, type: 'string', required: true },
-              { key: 'endDate', label: { zh_cn: '结束日期' }, type: 'string', required: true },
-              { key: 'requestedDays', label: { zh_cn: '申请天数' }, type: 'number', required: true },
-              { key: 'leaveDays', label: { zh_cn: '核准天数' }, type: 'number', required: false },
-              { key: 'reason', label: { zh_cn: '请假事由' }, type: 'string', required: true },
-            ],
-          };
-        },
-      },
-    ],
-    [
-      enginePkg.ApprovalService,
-      {
-        launch: async (defId, dto) => {
-          launchedCalls.push({ defId, dto });
-          return { id: 'pi_new_1', name: dto.name || '员工请假', businessStatus: 'RUNNING' };
-        },
-      },
-    ],
-  ]);
-
-  const registrar = new BpmnToolsRegistrarService(
-    {
-      get(token) {
-        if (fakeServices.has(token)) return fakeServices.get(token);
-        throw new Error('missing');
-      },
-    },
-    fakeToolRegistry,
-    facade,
-    new TodoOverviewToolProvider(facade),
-    new TodoQueryToolProvider(facade),
-    new ApprovalDetailToolProvider(facade),
-    new ApprovalTransferTaskToolProvider(facade),
-    new ApprovalForceTerminateToolProvider(),
-    new ProcessListLaunchableToolProvider(facade),
-    new ProcessStartFormToolProvider(facade),
-    new ProcessStartToolProvider(facade),
-  );
-  await registrar.onModuleInit();
-
-  assert.deepEqual(
-    registered.map((m) => m.name).sort(),
-    [
-      'approval_detail',
-      'approval_force_terminate',
-      'approval_transfer_task',
-      'bpmn_get_process_start_form',
-      'bpmn_list_launchable_processes',
-      'bpmn_start_process',
-      'todo_overview',
-      'todo_query',
-    ],
-  );
-
-  const ctx = {
-    tenantId: 't1',
-    userId: 'm_zhangsan',
-    idempotencyKey: 'idem_launch_1',
-    extra: { rawContext: { user: { membershipId: 'm_zhangsan' } } },
-  };
-
-  // List & keyword filter (CatalogDef shape without .key must resolve procDefKey/code, never "undefined")
-  const listTool = registered.find((m) => m.name === 'bpmn_list_launchable_processes');
-  const listRes = await listTool.execute({ keyword: '请假' }, ctx);
-  assert.equal(listRes.total, 1);
-  assert.equal(listRes.items[0].key, 'leave_multi_form_demo');
-  assert.notEqual(listRes.items[0].key, 'undefined');
-
-  // Dynamic form extraction (components)
-  const formTool = registered.find((m) => m.name === 'bpmn_get_process_start_form');
-  const expenseForm = await formTool.execute({ processKeyOrId: 'expense_reimbursement_approval' }, ctx);
-  assert.equal(expenseForm.autoFilledDefaults.applicantId, 'm_zhangsan');
-  assert.equal(expenseForm.autoFilledDefaults.costDeptId, 'dept_rd');
-  assert.equal(expenseForm.autoFilledDefaults.directManagerId, 'mgr_1');
-  assert.equal(expenseForm.fields.some((f) => f.key === 'intro'), false);
-
-  // Custom form extraction (variables)
-  const leaveForm = await formTool.execute({ processKeyOrId: 'leave_multi_form_demo' }, ctx);
-  assert.equal(leaveForm.autoFilledDefaults.applicantId, 'm_zhangsan');
-  assert.equal(leaveForm.autoFilledDefaults.applicantDeptId, 'dept_rd');
-  const leaveTypeField = leaveForm.fields.find((f) => f.key === 'leaveType');
-  assert.ok(leaveTypeField?.options?.some((o) => o.value === 'annual'));
-
-  // Start process HITL mode + missing required validation + auto-fill + leaveDays sync + idempotency key
-  const startTool = registered.find((m) => m.name === 'bpmn_start_process');
-  assert.equal(startTool.executionMode, ExecutionMode.HITL_CONFIRM);
-  await assert.rejects(
-    () =>
-      startTool.execute(
-        {
-          processKeyOrId: 'leave_multi_form_demo',
-          variables: { leaveType: 'annual', startDate: '2026-12-27', endDate: '2026-12-28', requestedDays: 2 },
-        },
-        ctx,
-      ),
-    (err) => err?.code === ErrorCode.AI_TOOL_VALIDATION_FAILED && String(err?.message).includes('reason'),
-  );
-
-  const launchOut = await startTool.execute(
-    {
-      processKeyOrId: 'leave_multi_form_demo',
-      title: '张三请假申请',
-      variables: {
-        leaveType: 'annual',
-        startDate: '2026-12-27',
-        endDate: '2026-12-28',
-        requestedDays: 2,
-        reason: '家里有事',
-        handoverUserId: '李四',
-      },
-    },
-    ctx,
-  );
-  assert.equal(launchOut.success, true);
-  assert.equal(launchOut.processInstanceId, 'pi_new_1');
-  assert.equal(launchedCalls.length, 1);
-  assert.equal(launchedCalls[0].defId, 'def_leave');
-  assert.deepEqual(launchedCalls[0].dto.assignment, {
-    previewToken: 'tok_preview_1',
-    nextAssignees: [],
-    requestKey: 'idem_launch_1',
   });
-  assert.equal(launchedCalls[0].dto.variables.applicantId, 'm_zhangsan');
-  assert.equal(launchedCalls[0].dto.variables.applicantDeptId, 'dept_rd');
-  assert.equal(launchedCalls[0].dto.variables.leaveDays, 2);
-  assert.equal(launchedCalls[0].dto.variables.handoverUserId, 'm_lisi');
+
+  spiRegistry.registerAiContributor({
+    key: 'logistics',
+    getAiContribution() {
+      return {
+        tools: [
+          defineServerTool({
+            name: 'logistics_waybill_ship',
+            label: 'Ship Waybill',
+            description: 'Dispatch shipment',
+            requiredOpCode: 'logistics:waybill:ship',
+            parameters: z.object({ waybillNo: z.string() }),
+            outputSchema: z.object({ ok: z.boolean() }),
+            execute: async () => ({ ok: true }),
+          }),
+        ],
+        promptFragments: [
+          {
+            key: 'logistics:ship-guide',
+            requiredPermissions: ['logistics:waybill:ship'],
+            content: 'Always verify recipient address before shipping.',
+          },
+        ],
+        skills: [
+          {
+            id: 'logistics-assistant',
+            version: '1.0.0',
+            name: 'Logistics Assistant',
+            description: 'Handles shipments',
+            category: 'logistics',
+            triggerKeywords: ['发货'],
+            triggerExamples: ['安排发货'],
+            instructionPrompt: 'Use logistics_waybill_ship.',
+            requiredTools: ['logistics_waybill_ship'],
+            defaultEnabled: true,
+            defaultPolicy: 'optional',
+          },
+          {
+            id: 'missing-tool-skill',
+            version: '1.0.0',
+            name: 'Missing Tool Skill',
+            description: 'Should be skipped',
+            category: 'logistics',
+            triggerKeywords: ['missing'],
+            triggerExamples: ['missing'],
+            instructionPrompt: 'N/A',
+            requiredTools: ['nonexistent_tool'],
+            defaultEnabled: true,
+            defaultPolicy: 'optional',
+          },
+        ],
+        marketplaceGroups: [
+          {
+            pluginKey: 'logistics-tools',
+            name: 'Logistics Tools',
+            description: 'Shipping & tracking tools',
+            category: 'logistics',
+            managedToolNames: ['logistics_waybill_ship'],
+          },
+        ],
+      };
+    },
+  });
+
+  const bridge = new PluginAiContributorBridgeService(
+    serverToolRegistry,
+    spiRegistry,
+    skillRegistry,
+    toolMarketplace,
+  );
+  await bridge.onApplicationBootstrap();
+
+  assert.deepEqual(bridge.getBridgedContributorKeys(), ['logistics']);
+  assert.ok(serverToolRegistry.getTool('logistics_waybill_ship'));
+  assert.equal(
+    serverToolRegistry.getPromptFragmentsForPermissions(['bpmn:task:todo']).length,
+    0,
+  );
+  assert.equal(
+    serverToolRegistry.getPromptFragmentsForPermissions(['logistics:waybill:ship']).length,
+    1,
+  );
+  assert.equal(serverToolRegistry.getPromptFragmentsForPermissions(['*']).length, 1);
+  assert.equal(catalogItems.length, 1);
+  assert.equal(catalogItems[0].pluginKey, 'logistics-tools');
+  assert.ok(skillRegistry.getSkill('logistics-assistant'));
+  assert.equal(skillRegistry.getSkill('missing-tool-skill'), undefined);
+
+  // Clean teardown unregisters tools & prompt fragments
+  bridge.onModuleDestroy();
+  assert.equal(serverToolRegistry.getTool('logistics_waybill_ship'), undefined);
+  assert.equal(serverToolRegistry.getPromptFragmentsForPermissions(['*']).length, 0);
+  assert.deepEqual(bridge.getBridgedContributorKeys(), []);
 });
 
 test('UI renders HeaderAiAssistantButton + inline AiAssistantHostPanel and toggles open state via click & Ctrl+J', async () => {

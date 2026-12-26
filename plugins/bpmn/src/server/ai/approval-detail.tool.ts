@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { defineServerTool, type ServerToolManifest } from '@supertoolmarket/ai-agent-core';
+import { BPMN_PERMISSIONS } from '../../permissions.js';
 import { ApprovalCancellableQueryFacade } from './approval-cancellable-query-facade.js';
 
 export const ApprovalDetailInputSchema = z
@@ -52,7 +53,7 @@ export class ApprovalDetailToolProvider {
       label: '查询审批工单详情',
       description:
         '【数据读取】读取指定待办任务或流程实例的业务表单键值对与历史流转记录并在对话中结构化回答。当用户在聊天中询问、查询单据详情、表单字段或流转历史时优先调用。注意：若用户要求在前端界面弹出或打开工单办理抽屉，请调用 ui_open_approval_detail 客户端视口动作，不得调用本工具替代。',
-      requiredOpCode: 'bpmn:task:todo',
+      requiredOpCode: BPMN_PERMISSIONS.TASK_TODO,
       parameters: ApprovalDetailInputSchema,
       outputSchema: ApprovalDetailOutputSchema,
       execute: async (args, ctx) => {

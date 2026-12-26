@@ -15,3 +15,4 @@ export {
 } from './engine-tenant-context.js';
 export * from './form-attachment.service.js';
 export * from './guards/bpmn-auth.guard.js';
+export * from './ai/index.js';

@@ -9,18 +9,8 @@ import {
 import { AiAuditRetentionJobHandler } from './jobs/ai-audit-retention.job.js';
 import { AiSessionRetentionJobHandler } from './jobs/ai-session-retention.job.js';
 import { AiMemoryGovernanceJobHandler } from './jobs/ai-memory-governance.job.js';
-import { ApprovalCancellableQueryFacade } from './tools/approval-cancellable-query-facade.js';
-import { ApprovalDetailToolProvider } from './tools/approval-detail.tool.js';
-import { ApprovalForceTerminateToolProvider } from './tools/approval-force-terminate.tool.js';
-import { ApprovalTransferTaskToolProvider } from './tools/approval-transfer-task.tool.js';
-import { ProcessListLaunchableToolProvider } from './tools/process-list-launchable.tool.js';
-import { ProcessStartFormToolProvider } from './tools/process-start-form.tool.js';
-import { ProcessStartToolProvider } from './tools/process-start.tool.js';
-import { BpmnToolsRegistrarService } from './tools/bpmn-tools.registrar.js';
+import { PluginAiContributorBridgeService } from './bridge/plugin-ai-contributor.bridge.js';
 import { M28BuiltinToolsRegistrarService } from './tools/m28-builtin-tools.registrar.js';
-import { BuiltinSkillsRegistrarService } from './skills/approval-audit.skill.js';
-import { TodoOverviewToolProvider } from './tools/todo-overview.tool.js';
-import { TodoQueryToolProvider } from './tools/todo-query.tool.js';
 
 const SUPERADMIN_EXPANDED_OP_CODES = [
   'ai:assistant:use',
@@ -126,31 +116,22 @@ const SUPERADMIN_EXPANDED_OP_CODES = [
     AiAuditRetentionJobHandler,
     AiSessionRetentionJobHandler,
     AiMemoryGovernanceJobHandler,
-    ApprovalCancellableQueryFacade,
-    TodoOverviewToolProvider,
-    TodoQueryToolProvider,
-    ApprovalDetailToolProvider,
-    ApprovalTransferTaskToolProvider,
-    ApprovalForceTerminateToolProvider,
-    ProcessListLaunchableToolProvider,
-    ProcessStartFormToolProvider,
-    ProcessStartToolProvider,
-    BpmnToolsRegistrarService,
+    PluginAiContributorBridgeService,
     M28BuiltinToolsRegistrarService,
-    BuiltinSkillsRegistrarService,
   ],
   exports: [
     AiPostgresStorageModule,
-    ApprovalCancellableQueryFacade,
-    BpmnToolsRegistrarService,
+    PluginAiContributorBridgeService,
     M28BuiltinToolsRegistrarService,
-    BuiltinSkillsRegistrarService,
   ],
 })
 export class AiAgentPluginModule {
   constructor(
-    @Optional() @Inject(BpmnToolsRegistrarService) _bpmnRegistrar?: BpmnToolsRegistrarService,
-    @Optional() @Inject(M28BuiltinToolsRegistrarService) _m28Registrar?: M28BuiltinToolsRegistrarService,
-    @Optional() @Inject(BuiltinSkillsRegistrarService) _skillsRegistrar?: BuiltinSkillsRegistrarService,
+    @Optional()
+    @Inject(PluginAiContributorBridgeService)
+    _contributorBridge?: PluginAiContributorBridgeService,
+    @Optional()
+    @Inject(M28BuiltinToolsRegistrarService)
+    _m28Registrar?: M28BuiltinToolsRegistrarService,
   ) {}
 }

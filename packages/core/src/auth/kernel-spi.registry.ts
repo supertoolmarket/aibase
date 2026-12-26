@@ -6,6 +6,7 @@ import type {
   SudoApprovalProviderSPI,
   SudoApprovalTerminalHandler,
   PluginSampleSeederSPI,
+  PluginAiContributorSPI,
 } from '@supertoolmarket/admin-common';
 import { NoopStorageProvider, NoopOrgMembershipProvider, NoopMessageChannel, isNoopSpi } from '@supertoolmarket/admin-common';
 
@@ -24,6 +25,7 @@ export class KernelSpiRegistry {
   #sudoApprovalProvider?: SudoApprovalProviderSPI;
   #sudoApprovalTerminalHandler?: SudoApprovalTerminalHandler;
   #sampleSeeders: PluginSampleSeederSPI[] = [];
+  #aiContributors: PluginAiContributorSPI[] = [];
 
   registerOrgRoleResolver(resolver: OrgRoleResolverSPI): void {
     this.#orgRoleResolver = resolver;
@@ -148,6 +150,28 @@ export class KernelSpiRegistry {
     this.#sampleSeeders = this.#sampleSeeders.filter((item) => item.key !== key);
   }
 
+  registerAiContributor(contributor: PluginAiContributorSPI): void {
+    const idx = this.#aiContributors.findIndex((item) => item.key === contributor.key);
+    if (idx !== -1) {
+      this.#aiContributors[idx] = contributor;
+    } else {
+      this.#aiContributors.push(contributor);
+    }
+  }
+
+  getAiContributors(): PluginAiContributorSPI[] {
+    return [...this.#aiContributors];
+  }
+
+  unregisterAiContributor(contributorOrKey?: PluginAiContributorSPI | string): void {
+    if (!contributorOrKey) {
+      this.#aiContributors = [];
+      return;
+    }
+    const key = typeof contributorOrKey === 'string' ? contributorOrKey : contributorOrKey.key;
+    this.#aiContributors = this.#aiContributors.filter((item) => item.key !== key);
+  }
+
   clearRegistry(): void {
     this.#orgRoleResolver = undefined;
     this.#orgContext = undefined;
@@ -156,6 +180,7 @@ export class KernelSpiRegistry {
     this.#sudoApprovalProvider = undefined;
     this.#sudoApprovalTerminalHandler = undefined;
     this.#sampleSeeders = [];
+    this.#aiContributors = [];
   }
 }
 

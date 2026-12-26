@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { defineServerTool, type ServerToolManifest } from '@supertoolmarket/ai-agent-core';
+import { BPMN_PERMISSIONS } from '../../permissions.js';
 import { ApprovalCancellableQueryFacade } from './approval-cancellable-query-facade.js';
 
 export const TodoOverviewInputSchema = z.object({
@@ -44,7 +45,7 @@ export class TodoOverviewToolProvider {
       label: '查看待办全貌与分类统计',
       description:
         '获取当前登录人待办的全局宏观概览（包括待办总数、待审批任务数、退回待修改数、各业务分类数量分布及文字综述），Token消耗极少。当用户询问“我有哪些待办”、“待办多不多”、“有哪些急需处理的待办”时建议优先调用本工具',
-      requiredOpCode: 'bpmn:task:todo',
+      requiredOpCode: BPMN_PERMISSIONS.TASK_TODO,
       parameters: TodoOverviewInputSchema,
       outputSchema: TodoOverviewOutputSchema,
       execute: async (args, ctx) => {

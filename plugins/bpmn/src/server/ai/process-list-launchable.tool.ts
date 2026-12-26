@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { defineServerTool, type ServerToolManifest } from '@supertoolmarket/ai-agent-core';
+import { BPMN_PERMISSIONS } from '../../permissions.js';
 import { ApprovalCancellableQueryFacade } from './approval-cancellable-query-facade.js';
 
 export const ProcessListLaunchableInputSchema = z.object({
@@ -40,7 +41,7 @@ export class ProcessListLaunchableToolProvider {
       label: '查询可发起流程列表',
       description:
         '【数据读取】查询当前登录用户在当前租户下有权发起的审批流程模板列表。当用户想发起申请/请假/报销但尚未确定流程 key 时，先调用本工具匹配流程模板，再调用 bpmn_get_process_start_form 获取表单字段。',
-      requiredOpCode: 'bpmn:task:apply',
+      requiredOpCode: BPMN_PERMISSIONS.TASK_APPLY,
       parameters: ProcessListLaunchableInputSchema,
       outputSchema: ProcessListLaunchableOutputSchema,
       execute: async (args, ctx) => {
