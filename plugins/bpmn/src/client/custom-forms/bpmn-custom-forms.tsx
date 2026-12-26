@@ -261,8 +261,6 @@ const LEAVE_FORM_COPY: Record<FormLang, Record<string, string>> = {
     requestedDays: '申请天数',
     daysUnit: '天',
     daysPh: '如 1',
-    routeLong: '审批路线预览：部门经理核准 → 总监复核（超过 3 天自动加签）→ 人事备案',
-    routeShort: '审批路线预览：部门经理核准 → 人事备案（3 天以内免总监复核）',
     secReason: '事由与紧急联系',
     reason: '请假事由',
     reasonPh: '请详细说明请假事由及近期工作交接安排…',
@@ -302,8 +300,6 @@ const LEAVE_FORM_COPY: Record<FormLang, Record<string, string>> = {
     requestedDays: 'Requested Days',
     daysUnit: 'day(s)',
     daysPh: 'e.g. 1',
-    routeLong: 'Approval Route Preview: Dept Manager → Director Review (auto-added for > 3 days) → HR Reconciliation',
-    routeShort: 'Approval Route Preview: Dept Manager → HR Reconciliation (Director review skipped for ≤ 3 days)',
     secReason: 'Reason & Emergency Contact',
     reason: 'Leave Reason',
     reasonPh: 'Describe your leave reason and handover plan…',
@@ -343,8 +339,6 @@ const LEAVE_FORM_COPY: Record<FormLang, Record<string, string>> = {
     requestedDays: '申請日数',
     daysUnit: '日',
     daysPh: '例: 1',
-    routeLong: '承認ルート予測：部門マネージャー承認 → ディレクター確認（3日超で自動追加）→ 人事集計',
-    routeShort: '承認ルート予測：部門マネージャー承認 → 人事集計（3日以内はディレクター確認不要）',
     secReason: '休暇理由と緊急連絡先',
     reason: '休暇理由',
     reasonPh: '休暇の理由と業務引き継ぎ内容をご記入ください…',
@@ -518,7 +512,6 @@ export function LeaveApplyDemoForm({ context, value, readonly, onChange }: HostF
   const reqDays = formData.requestedDays != null && formData.requestedDays !== '' ? Number(formData.requestedDays) : null;
   const reason = String(formData.reason || '');
   const contactPhone = String(formData.contactPhone || '');
-  const needsDirectorReview = reqDays != null && reqDays > 3;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -720,21 +713,6 @@ export function LeaveApplyDemoForm({ context, value, readonly, onChange }: HostF
               </div>
             </div>
           )}
-        </div>
-
-        {/* Dynamic routing preview strip without internal variable names */}
-        <div
-          style={{
-            padding: '8px 12px',
-            borderRadius: 8,
-            fontSize: 12,
-            lineHeight: 1.5,
-            border: needsDirectorReview ? '1px solid rgba(217, 119, 6, 0.35)' : '1px solid rgba(37, 99, 235, 0.25)',
-            background: needsDirectorReview ? 'rgba(245, 158, 11, 0.08)' : 'rgba(59, 130, 246, 0.06)',
-            color: needsDirectorReview ? '#b45309' : '#1d4ed8',
-          }}
-        >
-          {needsDirectorReview ? copy.routeLong : copy.routeShort}
         </div>
       </div>
 
@@ -1022,7 +1000,7 @@ export async function registerAdminCustomForms(): Promise<void> {
 
   register('leave_apply_demo', {
     name: '请假申请表 (React 自定义)',
-    description: '包含发起人/部门联动、请假类型、起止日期、工作交接与动态审批路线提示',
+    description: '包含发起人/部门联动、请假类型、起止日期与工作交接',
     category: '人事行政',
     tags: ['多表单', '请假'],
     recommendedFor: ['leave_multi_form_demo'],
