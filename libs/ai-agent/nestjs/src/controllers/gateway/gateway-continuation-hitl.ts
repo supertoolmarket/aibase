@@ -1918,7 +1918,11 @@ export async function runHandleRefreshHitlTicket(
 
     const liveContext = await deps.resolveLiveExecutionContext(context, () => record, req);
     const runtimePerms = new Set(liveContext?.permissions || context.permissions || []);
-    if (toolManifest?.requiredOpCode && !runtimePerms.has(toolManifest.requiredOpCode)) {
+    if (
+      toolManifest?.requiredOpCode &&
+      !runtimePerms.has('*') &&
+      !runtimePerms.has(toolManifest.requiredOpCode)
+    ) {
       throw new BusinessException(
         ErrorCode.AI_PERMISSION_DENIED,
         `Permission denied for tool: ${pendingTool.toolName}`,

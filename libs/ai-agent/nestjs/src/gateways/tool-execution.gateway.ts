@@ -528,7 +528,7 @@ export class ToolExecutionGateway {
       throw new BusinessException(ErrorCode.UNAUTHORIZED, 'Authentication required to execute server tool');
     }
     const perms = new Set(ctx.permissions || []);
-    if (tool.requiredOpCode && !perms.has(tool.requiredOpCode)) {
+    if (tool.requiredOpCode && !perms.has('*') && !perms.has(tool.requiredOpCode)) {
       throw new BusinessException(ErrorCode.AI_PERMISSION_DENIED, `Permission denied for tool: ${tool.name}`);
     }
     if (tool.executionMode === ExecutionMode.HUMAN_ONLY) {
