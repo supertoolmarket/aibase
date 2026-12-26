@@ -69,6 +69,11 @@ export class JobReconciliationService implements OnApplicationBootstrap, OnAppli
     this.pool =
       pool ||
       new pg.Pool(resolveRestrictedPoolConfig('app'));
+    if (!pool) {
+      this.pool.on('error', (err) => {
+        console.error('[JobReconciliationService] Idle scheduler pool client error:', err?.message || err);
+      });
+    }
     this.moduleRef = moduleRef;
     this.scheduler = scheduler;
     this.registry = registry;

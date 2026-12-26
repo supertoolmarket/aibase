@@ -26,6 +26,11 @@ export class PlatformSchedulerModule {
     const restrictedPool =
       options.schedulerPool ||
       new pg.Pool(resolveRestrictedPoolConfig('app'));
+    if (isInternalPool) {
+      restrictedPool.on('error', (err) => {
+        console.error('[PlatformSchedulerModule] Idle scheduler pool client error:', err?.message || err);
+      });
+    }
 
     const extService = options.pluginExtensionService || new PluginExtensionService();
 

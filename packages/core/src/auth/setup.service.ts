@@ -316,6 +316,9 @@ export class SetupService {
     const shouldCreateDb = dto?.createDatabaseIfMissing !== false;
     const ensured = await this.ensureDatabaseReady(connStr, shouldCreateDb);
     const pool = new pg.Pool({ connectionString: connStr, connectionTimeoutMillis: 10000 });
+    pool.on('error', (err) => {
+      console.error('[SetupService] Idle setup pool client error:', err?.message || err);
+    });
     try {
       const checkRes = await pool.query(`
         SELECT EXISTS (

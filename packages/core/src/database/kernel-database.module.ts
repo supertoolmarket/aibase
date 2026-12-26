@@ -17,7 +17,7 @@ import { ensureInternalContextSecret } from './internal-security-context.js';
             '[KernelDatabaseModule] Missing required database credentials (DB_ADMIN_USER / DB_ADMIN_PASSWORD)',
           );
         }
-        return new pg.Pool({
+        const pool = new pg.Pool({
           host: process.env.DB_HOST || 'localhost',
           port: parseInt(process.env.DB_PORT || '5432', 10),
           user,
@@ -25,6 +25,10 @@ import { ensureInternalContextSecret } from './internal-security-context.js';
           database: process.env.DB_NAME || 'admin2_dev',
           max: 10,
         });
+        pool.on('error', (err) => {
+          console.error('[KernelDatabaseModule] Idle PostgreSQL client error:', err?.message || err);
+        });
+        return pool;
       },
     },
     {

@@ -775,6 +775,11 @@ export class TenantContextService implements OnModuleInit, OnModuleDestroy {
       isAuthenticPool
         ? pool
         : new pg.Pool(resolveRestrictedPoolConfig('app', { max: 20 }));
+    if (!isAuthenticPool) {
+      this.#pool.on('error', (err) => {
+        console.error('[TenantContextService] Idle app pool client error:', err?.message || err);
+      });
+    }
 
     if (schedulerPool === null) {
       this.#schedulerPool = undefined;
@@ -783,6 +788,11 @@ export class TenantContextService implements OnModuleInit, OnModuleDestroy {
         isAuthenticSchedulerPool
           ? schedulerPool
           : new pg.Pool(resolveRestrictedPoolConfig('scheduler', { max: 5 }));
+      if (!isAuthenticSchedulerPool) {
+        this.#schedulerPool.on('error', (err) => {
+          console.error('[TenantContextService] Idle scheduler pool client error:', err?.message || err);
+        });
+      }
     }
 
     Object.freeze(this);
