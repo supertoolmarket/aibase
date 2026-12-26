@@ -1470,7 +1470,7 @@
     "manualChoiceDesc": "分 5 步依次配置数据库连接、使用规模与登录方式、安全等级、管理员账号与公司信息，不导入演示数据。",
     "manualEnterBtn": "进入分步安装向导",
     "workflowExpenseLabel": "企业差旅及费用报销审批",
-    "workflowLeaveLabel": "员工请假与人事核算审批",
+    "workflowLeaveLabel": "员工请假",
     "quickCardTitle": "一步到位 · 快速生成可试用环境",
     "quickCardDesc": "选好公司规模并设置演示通用密码即可一键开启；仅当本机默认数据库配置不一致时才需要补充填写。",
     "quickScopeSingleTitle": "单公司模式（单租户）",

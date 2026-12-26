@@ -474,10 +474,10 @@ export function buildLeaveMultiFormSampleXml(tenant: SampleSeedTenantInfo): stri
   id="Definitions_LeaveMultiForm"
   targetNamespace="http://gocats.io/bpmn/hr">
 
-  <bpmn:process id="leave_multi_form_demo" name="员工请假与人事核算审批" isExecutable="true">
+  <bpmn:process id="leave_multi_form_demo" name="员工请假" isExecutable="true">
     <bpmn:documentation>填写请假类型、起止时间与交接人；超过 3 天自动升级至总监复核，终审后由人事核算年度累计假期。</bpmn:documentation>
     <bpmn:extensionElements>
-      <bpm6:i18n nameZh="员工请假与人事核算审批" nameEn="Employee Leave &amp; HR Reconciliation" nameJa="従業員休暇・人事集計承認" docZh="填写请假类型、起止时间与交接人；超过 3 天自动升级至总监复核，终审后由人事核算年度累计假期。" docEn="Submit leave type, dates, and handover colleague; leaves over 3 days escalate to the Director before final HR balance reconciliation." docJa="休暇種別・期間・引継者を入力してください。3日を超える場合はディレクター確認へ進み、最終承認後に人事が年間累計日数を集計します。" />
+      <bpm6:i18n nameZh="员工请假" nameEn="Employee Leave" nameJa="従業員休暇" docZh="填写请假类型、起止时间与交接人；超过 3 天自动升级至总监复核，终审后由人事核算年度累计假期。" docEn="Submit leave type, dates, and handover colleague; leaves over 3 days escalate to the Director before final HR balance reconciliation." docJa="休暇種別・期間・引継者を入力してください。3日を超える場合はディレクター確認へ進み、最終承認後に人事が年間累計日数を集計します。" />
     </bpmn:extensionElements>
 
     <bpmn:startEvent id="StartEvent_Leave" name="提交请假申请" flowable:initiator="starter" flowable:formKey="custom:leave_apply_demo">
@@ -706,11 +706,11 @@ export class BpmnSampleSeederService implements PluginSampleSeederSPI, OnModuleI
         if (!existingCodes.has('leave_multi_form_demo')) {
           await this.integratedPublish!.publish({
             code: 'leave_multi_form_demo',
-            name: '员工请假与人事核算审批',
+            name: '员工请假',
             i18nName: {
-              zh_cn: '员工请假与人事核算审批',
-              en_us: 'Employee Leave & HR Reconciliation',
-              ja_jp: '従業員休暇・人事集計承認',
+              zh_cn: '员工请假',
+              en_us: 'Employee Leave',
+              ja_jp: '従業員休暇',
             },
             groupCode: 'hr',
             groupName: '人事行政',

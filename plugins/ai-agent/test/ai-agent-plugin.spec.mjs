@@ -499,7 +499,7 @@ test('BpmnToolsRegistrarService registers and runs conversational process launch
     {
       id: 'def_leave',
       key: 'leave_multi_form_demo',
-      name: '员工请假与人事核算审批',
+      name: '员工请假',
       groupCode: 'hr',
       groupName: '人事行政',
       description: '员工请假流程',
@@ -582,7 +582,7 @@ test('BpmnToolsRegistrarService registers and runs conversational process launch
       {
         launch: async (defId, dto) => {
           launchedCalls.push({ defId, dto });
-          return { id: 'pi_new_1', name: dto.name || '员工请假与人事核算审批', businessStatus: 'RUNNING' };
+          return { id: 'pi_new_1', name: dto.name || '员工请假', businessStatus: 'RUNNING' };
         },
       },
     ],
