@@ -2528,7 +2528,7 @@ describe('AiAgentGatewayController Unit', () => {
 
     const filtered = await (controller as any).applyToolSearchIfEnabled(allTools, messages, {});
     expect(selectToolsForQuery).toHaveBeenCalledWith(
-      '第二轮追问',
+      '第一轮问题\n第二轮追问',
       allTools,
       expect.objectContaining({
         preserveToolNames: ['t_kept'],

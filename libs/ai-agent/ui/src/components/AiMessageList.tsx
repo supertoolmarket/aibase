@@ -122,6 +122,14 @@ export interface AiMessageListProps {
   onOpenArtifact?: (artifact: AiArtifactItem) => void;
   /** M25 消息级重新生成回调 */
   onRegenerateMessage?: (params: { messageId: string; disableWriteTools: boolean }) => void;
+  /** Reissue a fresh confirmation form forward when an HITL card has expired */
+  onReissueExpiredTool?: (params: {
+    messageId: string;
+    toolCallId: string;
+    toolName: string;
+    toolLabel?: string;
+    args?: Record<string, unknown>;
+  }) => void | Promise<unknown>;
   /** M25 助手回复版本切换回调 */
   onSwitchMessageRevision?: (messageId: string, nextIndex: number) => void;
   /** M25 用户消息编辑重发回调 */
@@ -382,6 +390,7 @@ export function AiMessageList({
   onRefreshMcpOAuth,
   onOpenArtifact,
   onRegenerateMessage,
+  onReissueExpiredTool,
   onSwitchMessageRevision,
   onSubmitFeedback,
   sessionId,
@@ -699,14 +708,24 @@ export function AiMessageList({
                                 })
                             : undefined
                         }
+                        regenerateDisabled={isLoading}
                         onRegenerate={
-                          onRegenerateMessage
+                          onReissueExpiredTool
                             ? () =>
-                                onRegenerateMessage({
+                                onReissueExpiredTool({
                                   messageId: msg.id,
-                                  disableWriteTools: hasCompletedWriteTools,
-                                })
-                            : undefined
+                                  toolCallId: inv.toolCallId,
+                                  toolName: inv.toolName || 'tool',
+                                  toolLabel: (inv as any).toolLabel,
+                                  args: parsedArgs,
+                                }) as void | Promise<void>
+                            : onRegenerateMessage
+                              ? () =>
+                                  onRegenerateMessage({
+                                    messageId: msg.id,
+                                    disableWriteTools: hasCompletedWriteTools,
+                                  })
+                              : undefined
                         }
                         onRetry={
                           status === 'error' && onRegenerateMessage

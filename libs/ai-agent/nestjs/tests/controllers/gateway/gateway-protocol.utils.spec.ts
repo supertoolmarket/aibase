@@ -57,6 +57,70 @@ describe('gateway-protocol.utils', () => {
     const out = sanitizeDanglingToolInvocations(msgs)!;
     expect(out[0]).toEqual({ role: 'user', content: 'hi' });
     expect(out[1].toolInvocations[0].state).toBe('result');
+    expect(out[1].toolInvocations[0].result.aborted).toBe(true);
+  });
+
+  it('sanitizeDanglingToolInvocations marks unconfirmed HITL tool calls as expired instead of aborted', () => {
+    const msgs = [
+      {
+        role: 'assistant',
+        toolInvocations: [
+          {
+            toolCallId: 'hitl_1',
+            toolName: 'bpmn_start_process',
+            state: 'call',
+            executionMode: ExecutionMode.HITL_CONFIRM,
+            requiresApproval: true,
+            ticketExpiresAt: Date.now() - 10_000,
+          },
+          {
+            toolCallId: 'read_1',
+            toolName: 'todo_query',
+            state: 'call',
+          },
+        ],
+        parts: [
+          {
+            type: 'tool-invocation',
+            toolInvocation: {
+              toolCallId: 'hitl_1',
+              toolName: 'bpmn_start_process',
+              state: 'call',
+              executionMode: ExecutionMode.HITL_CONFIRM,
+              requiresApproval: true,
+            },
+          },
+          {
+            type: 'tool-invocation',
+            toolInvocation: {
+              toolCallId: 'read_1',
+              toolName: 'todo_query',
+              state: 'call',
+            },
+          },
+        ],
+      },
+    ];
+
+    const out = sanitizeDanglingToolInvocations(msgs)!;
+    const hitlInv = out[0].toolInvocations[0];
+    const readInv = out[0].toolInvocations[1];
+    expect(hitlInv.state).toBe('result');
+    expect(hitlInv.result).toMatchObject({
+      status: 'expired',
+      expired: true,
+      executed: false,
+    });
+    expect(hitlInv.result.aborted).toBeUndefined();
+    expect(out[0].parts[0].toolInvocation.result).toMatchObject({
+      status: 'expired',
+      expired: true,
+      executed: false,
+    });
+
+    expect(readInv.state).toBe('result');
+    expect(readInv.result.aborted).toBe(true);
+    expect(out[0].parts[1].toolInvocation.result.aborted).toBe(true);
   });
 
   it('appendReasoningDelta, appendRedactedReasoning, appendReasoningSignature handle empty and non-empty inputs', () => {

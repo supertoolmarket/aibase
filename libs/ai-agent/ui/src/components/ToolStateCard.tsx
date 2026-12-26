@@ -75,6 +75,8 @@ export interface ToolStateCardProps extends React.HTMLAttributes<HTMLDivElement>
   onRefreshTicket?: (modifiedArgs?: Record<string, unknown>) => Promise<HitlTicketRefreshResponse | void>;
   /** Optional callback to ask the model to regenerate an expired HITL approval card */
   onRegenerate?: () => void | Promise<void>;
+  /** Disable the regenerate button while a response is already streaming */
+  regenerateDisabled?: boolean;
   /** Optional retry handler rendered on failed tool cards */
   onRetry?: () => void;
   /** Compact spacing for steps nested inside a folded timeline */
@@ -125,6 +127,7 @@ export function ToolStateCard({
   onReject,
   onRefreshTicket,
   onRegenerate,
+  regenerateDisabled = false,
   onRetry,
   compact = false,
   className = '',
@@ -654,7 +657,7 @@ export function ToolStateCard({
                     <div className="space-y-1 min-w-0">
                       <div className="font-medium text-foreground/85">审批票据已过期</div>
                       <p className="text-muted-foreground leading-relaxed">
-                        为保障高敏业务操作安全，确认票据仅在短时间内有效；超时或页面会话重置后原提案会自动失效，系统未执行任何操作。如需继续，请让 AI 重新生成新的确认卡片。
+                        该确认表单已超过有效时间，系统未执行任何操作。如需继续，请点击下方按钮让 AI 基于当前信息重新生成新的确认表单。
                       </p>
                     </div>
                   </div>
@@ -663,7 +666,7 @@ export function ToolStateCard({
                       <button
                         type="button"
                         data-testid="hitl-regenerate-btn"
-                        disabled={isSubmitting}
+                        disabled={isSubmitting || regenerateDisabled}
                         onClick={() => runAction(() => onRegenerate())}
                         className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
                       >
@@ -672,7 +675,7 @@ export function ToolStateCard({
                         ) : (
                           <RefreshCw className="w-3 h-3" />
                         )}
-                        <span>让 AI 重新生成</span>
+                        <span>重新生成确认表单</span>
                       </button>
                     </div>
                   )}

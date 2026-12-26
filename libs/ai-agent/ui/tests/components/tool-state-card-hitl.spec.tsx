@@ -4,6 +4,7 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { ErrorCode, ExecutionMode, TaskStatus } from '@supertoolmarket/ai-agent-core';
 import { ToolStateCard } from '../../src/components/ToolStateCard';
 import { AiMessageList, type AiChatMessage } from '../../src/components/AiMessageList';
+import { AgentChatPanel } from '../../src/components/AgentChatPanel';
 
 describe('M13 ToolStateCard & AiMessageList HITL 交互测试 (TC-M13-UI-001)', () => {
   beforeEach(() => {
@@ -174,6 +175,7 @@ describe('M13 ToolStateCard & AiMessageList HITL 交互测试 (TC-M13-UI-001)', 
     expect(screen.getByTestId('hitl-expired-badge').textContent).toContain('已过期');
     expect(screen.queryByTestId('hitl-approve-btn')).toBeNull();
     expect(screen.queryByTestId('hitl-refresh-ticket-btn')).toBeNull();
+    expect(screen.getByTestId('hitl-regenerate-btn').textContent).toContain('重新生成确认表单');
 
     fireEvent.click(screen.getByTestId('hitl-regenerate-btn'));
     expect(onRegenerate).toHaveBeenCalledTimes(1);
@@ -312,5 +314,51 @@ describe('M13 ToolStateCard & AiMessageList HITL 交互测试 (TC-M13-UI-001)', 
       messageId: 'm-expired',
       disableWriteTools: false,
     });
+  });
+
+  it('sends a forward continuation prompt via onSend when clicking 重新生成确认表单 in AgentChatPanel', () => {
+    const onSend = vi.fn();
+    const onRegenerateMessage = vi.fn();
+    const messages: AiChatMessage[] = [
+      { id: 'u-1', role: 'user', content: '帮我请2天年假' },
+      {
+        id: 'm-expired',
+        role: 'assistant',
+        content: '请确认发起申请：',
+        toolInvocations: [
+          {
+            state: 'call',
+            toolCallId: 'call_expired_panel',
+            toolName: 'bpmn_start_process',
+            toolLabel: '发起审批流程',
+            executionMode: ExecutionMode.HITL_CONFIRM,
+            requiresApproval: true,
+            actionTicket: 'v1.old_ticket',
+            ticketExpiresAt: Date.now() - 10_000,
+            proposalVersion: 1,
+            args: { processKeyOrId: 'leave_multi_form_demo' },
+          },
+        ],
+      },
+    ];
+
+    render(
+      <AgentChatPanel
+        messages={messages}
+        isLoading={false}
+        onSend={onSend}
+        onApproveTool={vi.fn()}
+        onRejectTool={vi.fn()}
+        onRefreshToolTicket={vi.fn()}
+        onRegenerateMessage={onRegenerateMessage}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId('hitl-regenerate-btn'));
+    expect(onRegenerateMessage).not.toHaveBeenCalled();
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(onSend).toHaveBeenCalledWith(
+      '上一次「发起审批流程」的确认表单已过期，请基于当前信息重新生成一份新的确认表单。',
+    );
   });
 });

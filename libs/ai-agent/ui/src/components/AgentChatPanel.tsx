@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { AlertCircle, Check, Copy, RefreshCw, Bot } from 'lucide-react';
 import type {
   AgentDisplayMode,
@@ -116,6 +116,14 @@ export interface AgentChatPanelProps {
   onOpenArtifact?: (artifact: AiArtifactItem) => void;
   /** M25 消息级重新生成回调（自动携带写操作防重标记） */
   onRegenerateMessage?: (params: { messageId: string; disableWriteTools: boolean }) => void;
+  /** Reissue a fresh confirmation form forward when an HITL card has expired */
+  onReissueExpiredTool?: (params: {
+    messageId: string;
+    toolCallId: string;
+    toolName: string;
+    toolLabel?: string;
+    args?: Record<string, unknown>;
+  }) => void | Promise<unknown>;
   /** M25 助手回复多版本切换回调 */
   onSwitchMessageRevision?: (messageId: string, nextIndex: number) => void;
   /** M25 用户消息编辑并重发回调 */
@@ -172,6 +180,7 @@ export function AgentChatPanel({
   draftStorageKey,
   onOpenArtifact,
   onRegenerateMessage,
+  onReissueExpiredTool,
   onSwitchMessageRevision,
   onSubmitFeedback,
   sessionId,
@@ -210,6 +219,26 @@ export function AgentChatPanel({
   const handleQuickPromptClick = (prompt: string) => {
     onSend(prompt);
   };
+
+  const handleReissueExpiredTool = useCallback(
+    (params: {
+      messageId: string;
+      toolCallId: string;
+      toolName: string;
+      toolLabel?: string;
+      args?: Record<string, unknown>;
+    }) => {
+      if (onReissueExpiredTool) {
+        return onReissueExpiredTool(params);
+      }
+      const displayName = params.toolLabel || params.toolName;
+      const prompt = isZh
+        ? `上一次「${displayName}」的确认表单已过期，请基于当前信息重新生成一份新的确认表单。`
+        : `The previous confirmation form for "${displayName}" has expired. Please generate a fresh confirmation form using the current details.`;
+      onSend(prompt);
+    },
+    [isZh, onReissueExpiredTool, onSend],
+  );
 
   const liveStatusText = error
     ? error.message || dict.error.genericTitle
@@ -270,6 +299,7 @@ export function AgentChatPanel({
         onRefreshMcpOAuth={onRefreshMcpOAuth}
         onOpenArtifact={onOpenArtifact}
         onRegenerateMessage={onRegenerateMessage}
+        onReissueExpiredTool={handleReissueExpiredTool}
         onSwitchMessageRevision={onSwitchMessageRevision}
         onSubmitFeedback={onSubmitFeedback}
         sessionId={sessionId}

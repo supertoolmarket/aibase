@@ -34,7 +34,9 @@ export {
  */
 export function settleDanglingToolInvocationsOnMessage(
   msg: any,
-  fallbackResult: Record<string, unknown>,
+  fallbackResult:
+    | Record<string, unknown>
+    | ((inv: any) => Record<string, unknown>),
   clone = false,
 ): any {
   if (!msg || msg.role !== 'assistant') return msg;
@@ -51,6 +53,9 @@ export function settleDanglingToolInvocationsOnMessage(
     );
   if (!hasDanglingInv && !hasDanglingPart) return msg;
 
+  const resolveFallback = (inv: any): Record<string, unknown> =>
+    typeof fallbackResult === 'function' ? fallbackResult(inv) : fallbackResult;
+
   const target = clone ? { ...msg } : msg;
   const settledByCallId = new Map<string, any>();
 
@@ -61,7 +66,7 @@ export function settleDanglingToolInvocationsOnMessage(
         if (inv.toolCallId) settledByCallId.set(inv.toolCallId, inv.result);
         return inv;
       }
-      const nextResult = inv.result ?? fallbackResult;
+      const nextResult = inv.result ?? resolveFallback(inv);
       if (inv.toolCallId) settledByCallId.set(inv.toolCallId, nextResult);
       return { ...inv, state: 'result', result: nextResult };
     });
@@ -82,7 +87,7 @@ export function settleDanglingToolInvocationsOnMessage(
           ? settledByCallId.get(callId)
           : undefined) ??
         p.toolInvocation.result ??
-        fallbackResult;
+        resolveFallback(p.toolInvocation);
       return {
         ...p,
         toolInvocation: {
@@ -101,12 +106,29 @@ export function sanitizeDanglingToolInvocations(
   messages: any[] | undefined,
 ): any[] | undefined {
   if (!Array.isArray(messages)) return messages;
-  const fallbackResult = {
+  const expiredHitlResult: Record<string, unknown> = {
+    status: 'expired',
+    expired: true,
+    executed: false,
+    reason:
+      'The previous confirmation form expired before user approval. No write action was executed. When the user asks to proceed or regenerate, call the tool again to issue a fresh confirmation form.',
+  };
+  const abortedResult: Record<string, unknown> = {
     aborted: true,
     error: 'Tool execution did not complete (aborted or rejected).',
   };
   return messages.map((m) =>
-    settleDanglingToolInvocationsOnMessage(m, fallbackResult, true),
+    settleDanglingToolInvocationsOnMessage(
+      m,
+      (inv: any) => {
+        const isHitl =
+          inv?.executionMode === ExecutionMode.HITL_CONFIRM ||
+          inv?.executionMode === 'hitl_confirm' ||
+          Boolean(inv?.requiresApproval);
+        return isHitl ? expiredHitlResult : abortedResult;
+      },
+      true,
+    ),
   );
 }
 
