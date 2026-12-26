@@ -124,27 +124,27 @@ export function AiReasoningCard({
       data-testid="reasoning-accordion"
       className={twMerge(
         clsx(
-          'my-2 rounded-md border border-neutral-200 dark:border-neutral-800 bg-neutral-50/80 dark:bg-neutral-900/60 overflow-hidden text-xs transition-all',
+          'group my-1 text-xs transition-colors',
           className,
         ),
       )}
     >
-      <div className="w-full flex items-center justify-between px-3 py-2 text-neutral-600 dark:text-neutral-400">
+      <div className="w-full flex items-center justify-between py-0.5 text-muted-foreground/70">
         <button
           type="button"
           data-testid="reasoning-toggle"
           onClick={handleToggle}
-          className="flex-1 flex items-center gap-1.5 font-medium hover:text-neutral-900 dark:hover:text-neutral-200 transition-colors select-none text-left cursor-pointer"
+          className="inline-flex items-center gap-1.5 font-normal hover:text-foreground transition-colors select-none text-left cursor-pointer"
           aria-expanded={isExpanded}
         >
           <Brain
             className={clsx(
-              'w-3.5 h-3.5 text-blue-500 shrink-0',
-              isActivelyReasoning && 'animate-pulse',
+              'w-3.5 h-3.5 text-muted-foreground/60 shrink-0',
+              isActivelyReasoning && 'animate-pulse text-foreground/70',
             )}
           />
           <span>{toggleLabel}</span>
-          <span className="ml-1 text-neutral-400">
+          <span className="text-muted-foreground/50">
             {isExpanded ? (
               <ChevronDown className="w-3.5 h-3.5" />
             ) : (
@@ -159,11 +159,14 @@ export function AiReasoningCard({
           onClick={handleCopy}
           title={isZh ? '复制思考过程' : 'Copy reasoning'}
           aria-label={isZh ? '复制思考过程' : 'Copy reasoning'}
-          className="ml-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-neutral-200/70 dark:hover:bg-neutral-800 text-[11px] text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200 transition-colors cursor-pointer shrink-0"
+          className={clsx(
+            'ml-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md hover:bg-muted/60 dark:hover:bg-neutral-800/70 text-[11px] text-muted-foreground/70 hover:text-foreground transition-all cursor-pointer shrink-0',
+            isExpanded ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100',
+          )}
         >
           {copied ? (
             <>
-              <Check className="w-3 h-3 text-emerald-600" />
+              <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
               <span>{isZh ? '已复制' : 'Copied'}</span>
             </>
           ) : (
@@ -178,12 +181,12 @@ export function AiReasoningCard({
       {isExpanded && (
         <div
           data-testid="reasoning-content"
-          className="px-3 pb-3 pt-1.5 border-t border-neutral-200/60 dark:border-neutral-800/60 text-neutral-600 dark:text-neutral-300 whitespace-pre-wrap leading-relaxed font-mono select-text max-h-80 overflow-y-auto"
+          className="ml-1.5 mt-1 pl-3 py-1 border-l border-border/60 dark:border-neutral-800 text-muted-foreground/85 whitespace-pre-wrap leading-relaxed font-mono text-[11px] select-text max-h-80 overflow-y-auto"
         >
           {reasoning}
           {isActivelyReasoning && (
             <span
-              className="inline-block w-1.5 h-3.5 ml-0.5 align-middle bg-blue-500/80 animate-pulse"
+              className="inline-block w-1.5 h-3 ml-0.5 align-middle bg-muted-foreground/60 animate-pulse"
               aria-hidden="true"
             />
           )}

@@ -66,7 +66,7 @@
   --stm-agent-muted-fg: var(--color-muted-foreground, hsl(var(--muted-foreground, 240, 5%, 64.9%)));
   --stm-agent-accent: var(--color-accent, hsl(var(--accent, 240, 3.7%, 15.9%)));
   --stm-agent-accent-fg: var(--color-accent-foreground, hsl(var(--accent-foreground, 0, 0%, 98%)));
-  --stm-agent-destructive: var(--color-destructive, hsl(var(--destructive, 0, 62.8%, 50%)));
+  --stm-agent-destructive: var(--color-destructive, hsl(var(--destructive, 0, 72%, 58%)));
   --stm-agent-destructive-fg: var(--color-destructive-foreground, hsl(var(--destructive-foreground, 0, 0%, 98%)));
   --stm-agent-border: var(--color-border, hsl(var(--border, 240, 3.7%, 16%)));
   --stm-agent-input: var(--color-input, hsl(var(--input, 240, 3.7%, 16%)));
@@ -130,7 +130,7 @@
   --stm-agent-muted-fg: var(--color-muted-foreground, var(--muted-foreground, #a1a1aa));
   --stm-agent-accent: var(--color-accent, var(--accent, #27272a));
   --stm-agent-accent-fg: var(--color-accent-foreground, var(--accent-foreground, #fafafa));
-  --stm-agent-destructive: var(--color-destructive, var(--destructive, #7f1d1d));
+  --stm-agent-destructive: var(--color-destructive, var(--destructive, #ef4444));
   --stm-agent-destructive-fg: var(--color-destructive-foreground, var(--destructive-foreground, #fafafa));
   --stm-agent-border: var(--color-border, var(--border, #27272a));
   --stm-agent-input: var(--color-input, var(--input, #27272a));
@@ -226,16 +226,35 @@
   color: var(--stm-agent-fg, currentColor) !important;
 }
 
-/* 行内代码 */
+/* Inline code */
 .stm-agent-root .stm-markdown-prose code:not(pre code),
 .stm-markdown-prose code:not(pre code) {
   font-size: 0.8125rem !important;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
-  background-color: var(--stm-agent-muted, rgba(148, 163, 184, 0.15)) !important;
+  background-color: var(--stm-agent-muted, rgba(148, 163, 184, 0.14)) !important;
   color: var(--stm-agent-fg, currentColor) !important;
-  padding: 0.125rem 0.375rem !important;
+  padding: 0.1rem 0.35rem !important;
   border-radius: 0.25rem !important;
-  border: 1px solid var(--stm-agent-border, rgba(148, 163, 184, 0.2)) !important;
+  border: 1px solid color-mix(in srgb, var(--stm-agent-border, rgba(148, 163, 184, 0.2)) 70%, transparent) !important;
+}
+
+/* Scoped subtle scrollbars inside AI Agent UI */
+.stm-agent-root ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.stm-agent-root ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.stm-agent-root ::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--stm-agent-muted-fg, #71717a) 28%, transparent);
+  border-radius: 9999px;
+}
+
+.stm-agent-root ::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--stm-agent-muted-fg, #71717a) 48%, transparent);
 }
 
 /* 彻底阻断任何宿主 pre/code 全局样式侵入破坏代码块 */

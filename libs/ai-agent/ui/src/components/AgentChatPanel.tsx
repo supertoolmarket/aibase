@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { AlertCircle, RefreshCw, Bot } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { AlertCircle, Check, Copy, RefreshCw, Bot } from 'lucide-react';
 import type {
   AgentDisplayMode,
   AiArtifactItem,
@@ -183,6 +183,20 @@ export function AgentChatPanel({
 }: AgentChatPanelProps) {
   const dict = getLocaleDictionary(locale, i18n);
   const isZh = !locale || locale.startsWith('zh');
+  const [copiedError, setCopiedError] = useState(false);
+
+  const handleCopyError = () => {
+    const text = error?.message
+      ? error.code !== undefined && error.code !== null
+        ? `${error.message} (${error.code})`
+        : error.message
+      : '';
+    if (!text || typeof navigator === 'undefined' || !navigator.clipboard) return;
+    void navigator.clipboard.writeText(text).then(() => {
+      setCopiedError(true);
+      setTimeout(() => setCopiedError(false), 1800);
+    });
+  };
 
   const resolvedQuickPrompts = useMemo<AiQuickPromptItem[]>(() => {
     if (quickPromptItems && quickPromptItems.length > 0) return quickPromptItems;
@@ -264,34 +278,45 @@ export function AgentChatPanel({
         onSubmitSchemaCard={onSubmitSchemaCard}
       />
 
-      {/* 弹窗内醒目 Alert 警示条 (遵循 UI 报错规范) */}
+      {/* Codex-style inline error recovery strip */}
       {Boolean(error) && (
         <div
           role="alert"
           data-testid="chat-error-alert"
-          className="mx-4 mb-2 p-3 rounded-lg border border-destructive/30 bg-destructive/10 text-destructive text-xs flex items-start justify-between gap-3 shadow-xs animate-in fade-in duration-200"
+          className="mx-4 mb-2 px-3.5 py-2.5 rounded-xl border border-red-200/90 dark:border-red-900/60 bg-red-50/75 dark:bg-red-950/35 text-red-800 dark:text-red-200 text-xs flex items-start justify-between gap-3 animate-in fade-in duration-150"
         >
           <div className="flex items-start gap-2 min-w-0">
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-destructive" />
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600 dark:text-red-400" />
             <div className="space-y-0.5 min-w-0">
-              <p className="font-semibold leading-tight">
+              <p className="font-medium leading-snug break-words">
                 {error?.message || dict.error.genericTitle}
               </p>
               {Boolean(error?.code) && (
-                <p className="text-[11px] opacity-80">
+                <p className="text-[11px] font-mono text-red-700/75 dark:text-red-300/75">
                   {dict.error.errorCodePrefix}: {error?.code}
                 </p>
               )}
             </div>
           </div>
 
-          {/* 重试控制 */}
+          {/* Copy + Retry controls */}
           <div className="shrink-0 flex items-center gap-1.5">
+            {Boolean(error?.message) && (
+              <button
+                type="button"
+                onClick={handleCopyError}
+                title={isZh ? '复制错误信息' : 'Copy error'}
+                aria-label={isZh ? '复制错误信息' : 'Copy error'}
+                className="p-1 rounded-md text-red-700/70 dark:text-red-300/70 hover:text-red-900 dark:hover:text-red-100 hover:bg-red-100/70 dark:hover:bg-red-900/40 transition-colors cursor-pointer"
+              >
+                {copiedError ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              </button>
+            )}
             {isRetryable ? (
               retryCountdown > 0 ? (
                 <span
                   data-testid="retry-countdown"
-                  className="px-2 py-0.5 rounded bg-muted text-muted-foreground text-[11px] font-medium"
+                  className="px-2 py-0.5 rounded-md bg-red-100/70 dark:bg-red-900/40 text-red-700 dark:text-red-300 text-[11px] font-medium"
                 >
                   {retryCountdown}{dict.error.retryCountdown}
                 </span>
@@ -300,7 +325,7 @@ export function AgentChatPanel({
                   type="button"
                   data-testid="retry-button"
                   onClick={onRetry}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-destructive text-destructive-foreground hover:bg-destructive/90 text-xs font-medium transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-red-300/80 dark:border-red-800/80 bg-background/90 dark:bg-neutral-900/80 text-red-700 dark:text-red-300 hover:bg-red-100/70 dark:hover:bg-red-900/50 text-xs font-medium transition-colors cursor-pointer"
                 >
                   <RefreshCw className="w-3 h-3" />
                   <span>{dict.common.retry}</span>
@@ -309,7 +334,7 @@ export function AgentChatPanel({
             ) : (
               <span
                 data-testid="non-retryable-badge"
-                className="px-2 py-0.5 rounded bg-muted/80 text-muted-foreground text-[11px] font-medium"
+                className="px-2 py-0.5 rounded-md border border-red-200/80 dark:border-red-900/60 bg-background/60 dark:bg-neutral-900/50 text-red-700/80 dark:text-red-300/80 text-[11px] font-medium"
               >
                 {dict.error.nonRetryable}
               </span>

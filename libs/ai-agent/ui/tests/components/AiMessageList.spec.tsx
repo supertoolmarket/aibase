@@ -155,4 +155,121 @@ describe('AiMessageList Component (UT-UI-12, UT-UI-13, REQ-01-03)', () => {
     fireEvent.click(copyBtn);
     expect(writeText).toHaveBeenCalledWith('请帮我查询当前的待办审批');
   });
+
+  it('folds consecutive completed preparatory tool steps into a collapsible Codex-style group while keeping final HITL card visible', () => {
+    const messages: AiChatMessage[] = [
+      { id: 'u1', role: 'user', content: '帮我发起员工请假' },
+      {
+        id: 'a1',
+        role: 'assistant',
+        content: '正在查询可发起流程列表',
+        createdAt: 1700000000000,
+        toolInvocations: [
+          {
+            state: 'result',
+            toolCallId: 'tc-list',
+            toolName: 'bpmn_list_launchable_processes',
+            toolLabel: '查询可发起流程列表',
+            result: { total: 1 },
+          },
+        ],
+      },
+      {
+        id: 'a2',
+        role: 'assistant',
+        content: '正在获取表单字段',
+        createdAt: 1700000005000,
+        toolInvocations: [
+          {
+            state: 'result',
+            toolCallId: 'tc-form',
+            toolName: 'bpmn_get_process_start_form',
+            toolLabel: '获取流程发起表单结构',
+            result: { fields: [] },
+          },
+        ],
+      },
+      {
+        id: 'a3',
+        role: 'assistant',
+        content: '必填项已齐备，请核对后批准执行。',
+        toolInvocations: [
+          {
+            state: 'call',
+            toolCallId: 'tc-start',
+            toolName: 'bpmn_start_process',
+            toolLabel: '发起审批流程',
+            executionMode: 'hitl_confirm',
+            requiresApproval: true,
+            args: { processKeyOrId: 'leave_multi_form_demo' },
+          },
+        ],
+      },
+    ];
+
+    render(
+      <AiMessageList
+        messages={messages}
+        isLoading={false}
+        onApproveTool={vi.fn()}
+        onRejectTool={vi.fn()}
+      />,
+    );
+
+    const group = screen.getByTestId('worked-steps-group');
+    expect(group).toBeDefined();
+    expect(screen.getByTestId('worked-steps-toggle').textContent).toContain('2 步操作');
+    // Default collapsed: inner steps body is hidden until toggled
+    expect(screen.queryByTestId('worked-steps-body')).toBeNull();
+    // Final HITL card remains directly visible outside the folded group
+    expect(screen.getByText('待审批确认')).toBeDefined();
+    expect(screen.getByText('发起审批流程')).toBeDefined();
+
+    // Expand folded group to inspect preparatory steps
+    fireEvent.click(screen.getByTestId('worked-steps-toggle'));
+    expect(screen.getByTestId('worked-steps-body')).toBeDefined();
+    expect(screen.getByText('查询可发起流程列表')).toBeDefined();
+    expect(screen.getByText('获取流程发起表单结构')).toBeDefined();
+  });
+
+  it('never folds failed tool calls into worked-steps-group and renders inline retry recovery', () => {
+    const onRegenerate = vi.fn();
+    const messages: AiChatMessage[] = [
+      { id: 'u1', role: 'user', content: '查待办' },
+      {
+        id: 'a-fail',
+        role: 'assistant',
+        content: '',
+        toolInvocations: [
+          {
+            state: 'result',
+            toolCallId: 'tc-err',
+            toolName: 'todo_query',
+            result: { isError: true, errorMessage: '上游服务超时' },
+          },
+        ],
+      },
+      {
+        id: 'a-final',
+        role: 'assistant',
+        content: '查询遇到了临时故障。',
+      },
+    ];
+
+    render(
+      <AiMessageList
+        messages={messages}
+        isLoading={false}
+        onRegenerateMessage={onRegenerate}
+      />,
+    );
+
+    expect(screen.queryByTestId('worked-steps-group')).toBeNull();
+    expect(screen.getByTestId('tool-error-alert').textContent).toContain('上游服务超时');
+    fireEvent.click(screen.getByTestId('tool-retry-btn'));
+    expect(onRegenerate).toHaveBeenCalledWith({
+      messageId: 'a-fail',
+      disableWriteTools: false,
+    });
+  });
 });

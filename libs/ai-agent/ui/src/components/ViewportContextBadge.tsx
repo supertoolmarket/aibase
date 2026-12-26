@@ -57,18 +57,15 @@ export function ViewportContextBadge({
         data-testid="viewport-context-badge"
         onClick={() => setIsOpen((prev) => !prev)}
         title={vpText.badgeTooltip}
-        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors cursor-pointer select-none"
+        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-normal bg-muted/50 dark:bg-neutral-800/70 text-muted-foreground hover:text-foreground border border-border/60 dark:border-neutral-700/60 hover:bg-muted/80 dark:hover:bg-neutral-800 transition-colors cursor-pointer select-none"
       >
-        <span className="relative flex h-1.5 w-1.5">
-          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-          <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
-        </span>
-        <Eye className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-        <span className="truncate max-w-[120px]">{displayTitle}</span>
+        <span className="inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500/80 shrink-0" aria-hidden="true" />
+        <Eye className="w-3 h-3 opacity-75 shrink-0" />
+        <span className="truncate max-w-[140px]">{displayTitle}</span>
         {isOpen ? (
-          <ChevronUp className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+          <ChevronUp className="w-3 h-3 opacity-70 shrink-0" />
         ) : (
-          <ChevronDown className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+          <ChevronDown className="w-3 h-3 opacity-70 shrink-0" />
         )}
       </button>
 

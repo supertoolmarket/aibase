@@ -54,14 +54,14 @@ export function TaskStatusAlert({
         data-theme-color={dataThemeAttr}
         data-testid="task-status-alert"
         data-severity="destructive"
-        className={`rounded-md border border-destructive/50 bg-destructive/10 text-destructive px-3 py-2 text-xs stm-agent-root ${className}`}
+        className={`rounded-xl border border-red-200/90 dark:border-red-900/60 bg-red-50/75 dark:bg-red-950/35 text-red-800 dark:text-red-200 px-3 py-2 text-xs stm-agent-root ${className}`}
         {...rest}
       >
         <div className="flex items-start gap-2">
-          <OctagonAlert className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+          <OctagonAlert className="w-4 h-4 shrink-0 mt-0.5 text-red-600 dark:text-red-400" aria-hidden="true" />
           <div className="min-w-0 flex-1 space-y-1">
             <div className="font-medium">存在在途未决写操作，需人工对账</div>
-            <p className="text-destructive/90 leading-relaxed">
+            <p className="text-red-700/90 dark:text-red-300/90 leading-relaxed">
               任务中止时仍有写入结果不确定的操作，系统已锁定禁止自动重试，请核查业务单据状态或联系管理员对账处理。
             </p>
             {hasConfirmedOps && (
@@ -95,7 +95,7 @@ export function TaskStatusAlert({
         data-theme-color={dataThemeAttr}
         data-testid="task-status-alert"
         data-severity="warning"
-        className={`rounded-md border border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200 px-3 py-2 text-xs stm-agent-root ${className}`}
+        className={`rounded-xl border border-amber-200/80 dark:border-amber-800/60 bg-amber-50/75 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200 px-3 py-2 text-xs stm-agent-root ${className}`}
         {...rest}
       >
         <div className="flex items-start gap-2">
@@ -135,7 +135,7 @@ export function TaskStatusAlert({
       data-theme-color={dataThemeAttr}
       data-testid="task-status-alert"
       data-severity="info"
-      className={`rounded-md border border-border/60 bg-muted/40 text-muted-foreground px-3 py-2 text-xs stm-agent-root ${className}`}
+      className={`rounded-xl border border-border/50 dark:border-neutral-800 bg-muted/35 dark:bg-neutral-900/50 text-muted-foreground px-3 py-2 text-xs stm-agent-root ${className}`}
       {...rest}
     >
       <div className="flex items-center gap-2">

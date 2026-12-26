@@ -265,11 +265,11 @@ describe('UI Style Scoping & Theme Isolation Verification (TC-UI-THEME-ISO-01)',
     expect(computedRoot.getPropertyValue('--color-amber-500')).toBeTruthy();
     expect(computedRoot.getPropertyValue('--color-emerald-500')).toBeTruthy();
 
-    // 2. 状态 Badge 带有 text-blue-500
+    // 2. Running status uses quiet neutral text without loud saturation
     const executingBadge = screen.getByText('执行中');
-    expect(executingBadge.classList.contains('text-blue-500')).toBe(true);
+    expect(executingBadge.classList.contains('text-muted-foreground/80')).toBe(true);
 
-    // 3. 待审批状态带有 text-amber-500
+    // 3. Waiting approval pill uses accessible light/dark amber tokens with a static dot
     rerender(
       <ToolStateCard
         toolName="bpm_query"
@@ -277,7 +277,22 @@ describe('UI Style Scoping & Theme Isolation Verification (TC-UI-THEME-ISO-01)',
       />,
     );
     const waitingBadge = screen.getByText('待审批确认');
-    expect(waitingBadge.classList.contains('text-amber-500')).toBe(true);
+    expect(waitingBadge.classList.contains('bg-amber-500/10')).toBe(true);
+    expect(waitingBadge.classList.contains('text-amber-700')).toBe(true);
+    expect(waitingBadge.classList.contains('dark:text-amber-300')).toBe(true);
+    expect(waitingBadge.querySelector('.bg-amber-500')).not.toBeNull();
+
+    // 4. Failed status resolves red tokens inside .stm-agent-root
+    rerender(
+      <ToolStateCard
+        toolName="bpm_query"
+        status={TaskStatus.FAILED}
+        errorMessage="Request timed out"
+      />,
+    );
+    const failedBadge = screen.getByText('执行失败');
+    expect(failedBadge.classList.contains('text-red-600')).toBe(true);
+    expect(failedBadge.classList.contains('dark:text-red-400')).toBe(true);
   });
 
   it('独立 CSS 遮罩背景验证：抽屉 Overlay (bg-black/40) 依赖的 --color-black 成功在 .stm-agent-root 作用域内解析且宿主全局不被污染', () => {

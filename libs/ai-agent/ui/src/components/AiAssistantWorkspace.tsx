@@ -251,7 +251,7 @@ export function AiAssistantWorkspace({
         testId: 'open-skill-modal-btn',
         label: '技能',
         description: '管理当前会话动态装载的 Agent 技能包',
-        icon: <Zap className="w-3.5 h-3.5 text-amber-500" />,
+        icon: <Zap className="w-3.5 h-3.5" />,
         badge: skills.length > 0 ? String(enabledSkillCount) : undefined,
         active: enabledSkillCount > 0,
         onClick: () => setSkillModalOpen(true),
@@ -270,7 +270,7 @@ export function AiAssistantWorkspace({
         testId: 'open-memory-drawer-btn',
         label: '记忆',
         description: '查看与管理跨会话长期记忆',
-        icon: <Brain className="w-3.5 h-3.5 text-primary/80" />,
+        icon: <Brain className="w-3.5 h-3.5" />,
         active: memoryDrawerOpen,
         onClick: () => setMemoryDrawerOpen(true),
       },
@@ -279,7 +279,7 @@ export function AiAssistantWorkspace({
         testId: 'open-artifacts-btn',
         label: '成果物',
         description: '查看当前会话生成的任务成果物',
-        icon: <FileOutput className="w-3.5 h-3.5 text-primary" />,
+        icon: <FileOutput className="w-3.5 h-3.5" />,
         badge: sessionArtifacts.length > 0 ? String(sessionArtifacts.length) : undefined,
         active: artifactsOpen,
         onClick: () => setArtifactsOpen(true),
@@ -289,7 +289,7 @@ export function AiAssistantWorkspace({
         testId: 'open-share-modal-btn',
         label: '导出/共享',
         description: '导出会话或生成团队只读分享链接',
-        icon: <Share2 className="w-3.5 h-3.5 text-primary" />,
+        icon: <Share2 className="w-3.5 h-3.5" />,
         active: shareModalOpen,
         onClick: () => setShareModalOpen(true),
       },
@@ -300,7 +300,7 @@ export function AiAssistantWorkspace({
               testId: 'open-devtools-btn',
               label: '探针',
               description: '开发者就地调试探针 (Prompt / Trace / Token)',
-              icon: <Bug className="w-3.5 h-3.5 text-amber-500" />,
+              icon: <Bug className="w-3.5 h-3.5" />,
               active: devToolsOpen,
               onClick: () => setDevToolsOpen(true),
             },
@@ -393,7 +393,7 @@ export function AiAssistantWorkspace({
       onSessionSidebarOpenChange={onSessionSidebarOpenChange}
       contentClassName="relative flex-1 flex flex-col min-h-0 overflow-hidden"
     >
-      <div className="px-4 py-1.5 border-b border-border/40 bg-muted/20 flex items-center justify-between gap-2 min-w-0">
+      <div className="px-4 py-1.5 border-b border-border/40 bg-transparent flex items-center justify-between gap-2 min-w-0">
         {viewport ? <ViewportContextBadge viewport={viewport} locale={locale} /> : <span />}
 
         <div className="flex items-center gap-1 shrink-0" ref={extensionsMenuRef}>
@@ -406,11 +406,9 @@ export function AiAssistantWorkspace({
               title={`${ext.label} · ${ext.description}`}
               aria-label={ext.label}
               className={`relative w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                ext.active && ext.id === 'kb'
-                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
-                  : ext.active
-                    ? 'bg-muted/80 text-foreground hover:bg-muted'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-muted/70'
+                ext.active
+                  ? 'bg-muted/80 text-foreground hover:bg-muted dark:bg-neutral-800 dark:text-neutral-100'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/60 dark:hover:bg-neutral-800/70'
               }`}
             >
               {ext.icon}

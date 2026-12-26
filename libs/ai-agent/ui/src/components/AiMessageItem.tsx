@@ -69,14 +69,14 @@ export function AiMessageItemActions({
     return (
       <div
         data-testid={`message-edit-box-${messageId}`}
-        className="mt-2 w-full max-w-md rounded-lg border border-border bg-card p-2 space-y-2"
+        className="mt-2 w-full max-w-md rounded-xl border border-border/80 dark:border-neutral-700/75 bg-card dark:bg-neutral-900/80 p-2.5 space-y-2 shadow-xs"
       >
         <textarea
           data-testid={`message-edit-textarea-${messageId}`}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           rows={2}
-          className="w-full rounded border border-input bg-background px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+          className="w-full rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-ring"
         />
         <div className="flex items-center justify-end gap-1.5">
           <button
@@ -85,7 +85,7 @@ export function AiMessageItemActions({
               setEditing(false);
               setDraft(content);
             }}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-border text-[11px] hover:bg-muted cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-border/70 text-[11px] hover:bg-muted/70 dark:hover:bg-neutral-800 cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
             <X className="w-3 h-3" />
             <span>{isZh ? '取消' : 'Cancel'}</span>
@@ -99,7 +99,7 @@ export function AiMessageItemActions({
               onEditResend?.(messageId, trimmed);
               setEditing(false);
             }}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-primary text-primary-foreground text-[11px] font-medium hover:bg-primary/90 disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-primary text-primary-foreground text-[11px] font-medium hover:bg-primary/90 disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
             <Send className="w-3 h-3" />
             <span>{isZh ? '重发' : 'Resend'}</span>
@@ -112,13 +112,13 @@ export function AiMessageItemActions({
   return (
     <div
       data-testid={`message-actions-${messageId}`}
-      className="flex flex-wrap items-center gap-1 text-[11px] text-muted-foreground"
+      className="flex flex-wrap items-center gap-0.5 text-[11px] text-muted-foreground/75"
     >
       {/* 版本切换器（如 1 / 2） */}
       {role === 'assistant' && totalRevisions > 1 && onSwitchRevision && (
         <div
           data-testid={`revision-switcher-${messageId}`}
-          className="inline-flex items-center gap-0.5 mr-1 px-1.5 py-0.5 rounded border border-border bg-muted/40 text-foreground"
+          className="inline-flex items-center gap-0.5 mr-1 px-1.5 py-0.5 rounded-md border border-border/60 bg-muted/40 dark:bg-neutral-800/60 text-foreground/85"
         >
           <button
             type="button"
@@ -126,7 +126,7 @@ export function AiMessageItemActions({
             aria-label={isZh ? '上一版本' : 'Previous version'}
             disabled={safeIdx <= 0}
             onClick={() => onSwitchRevision(messageId, safeIdx - 1)}
-            className="p-0.5 rounded hover:bg-muted disabled:opacity-30 cursor-pointer"
+            className="p-0.5 rounded hover:bg-muted dark:hover:bg-neutral-700 disabled:opacity-30 cursor-pointer"
           >
             <ChevronLeft className="w-3 h-3" />
           </button>
@@ -139,7 +139,7 @@ export function AiMessageItemActions({
             aria-label={isZh ? '下一版本' : 'Next version'}
             disabled={safeIdx >= totalRevisions - 1}
             onClick={() => onSwitchRevision(messageId, safeIdx + 1)}
-            className="p-0.5 rounded hover:bg-muted disabled:opacity-30 cursor-pointer"
+            className="p-0.5 rounded hover:bg-muted dark:hover:bg-neutral-700 disabled:opacity-30 cursor-pointer"
           >
             <ChevronRight className="w-3 h-3" />
           </button>
@@ -151,10 +151,10 @@ export function AiMessageItemActions({
         type="button"
         data-testid={`copy-msg-btn-${messageId}`}
         onClick={handleCopy}
-        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
+        className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md hover:bg-muted/60 dark:hover:bg-neutral-800/70 hover:text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         title={isZh ? '复制内容' : 'Copy'}
       >
-        {copied ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+        {copied ? <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" /> : <Copy className="w-3 h-3" />}
         <span>{copied ? (isZh ? '已复制' : 'Copied') : isZh ? '复制' : 'Copy'}</span>
       </button>
 
@@ -168,7 +168,7 @@ export function AiMessageItemActions({
             setDraft(content);
             setEditing(true);
           }}
-          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-muted hover:text-foreground disabled:opacity-40 transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md hover:bg-muted/60 dark:hover:bg-neutral-800/70 hover:text-foreground disabled:opacity-40 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           title={isZh ? '编辑并重新发送' : 'Edit & Resend'}
         >
           <Pencil className="w-3 h-3" />
@@ -188,7 +188,7 @@ export function AiMessageItemActions({
               disableWriteTools: hasCompletedWriteTools,
             })
           }
-          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-muted hover:text-foreground disabled:opacity-40 transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md hover:bg-muted/60 dark:hover:bg-neutral-800/70 hover:text-foreground disabled:opacity-40 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           title={
             hasCompletedWriteTools
               ? isZh
@@ -211,7 +211,7 @@ export function AiMessageItemActions({
           data-testid={`fork-msg-btn-${messageId}`}
           disabled={disabled}
           onClick={() => onForkFromMessage(messageId)}
-          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-muted hover:text-foreground disabled:opacity-40 transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md hover:bg-muted/60 dark:hover:bg-neutral-800/70 hover:text-foreground disabled:opacity-40 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           title={isZh ? '从此处分叉新建独立分支会话' : 'Fork conversation from here'}
         >
           <GitBranch className="w-3 h-3" />

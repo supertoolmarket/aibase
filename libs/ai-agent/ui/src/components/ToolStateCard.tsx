@@ -15,6 +15,7 @@ import {
   ChevronRight,
   Copy,
   Check,
+  RefreshCw,
 } from 'lucide-react';
 import { useAgentTheme, type AgentThemeColorMode } from './AgentThemeContext';
 import { extractErrorMessage } from '../utils/error';
@@ -71,6 +72,10 @@ export interface ToolStateCardProps extends React.HTMLAttributes<HTMLDivElement>
   onReject?: (reason?: string) => void | Promise<void>;
   /** M13: 刷新或参数微调后换绑新防伪票据 */
   onRefreshTicket?: (modifiedArgs?: Record<string, unknown>) => Promise<HitlTicketRefreshResponse | void>;
+  /** Optional retry handler rendered on failed tool cards */
+  onRetry?: () => void;
+  /** Compact spacing for steps nested inside a folded timeline */
+  compact?: boolean;
   /** 自定义类名 */
   className?: string;
   /** 主题颜色模式：'full' (直接继承 OKLCH/十六进制原生值) | 'hsl' (HSL 三元组) | 'auto' */
@@ -116,6 +121,8 @@ export function ToolStateCard({
   onApprove,
   onReject,
   onRefreshTicket,
+  onRetry,
+  compact = false,
   className = '',
   themeColor,
   defaultExpanded = true,
@@ -163,6 +170,7 @@ export function ToolStateCard({
   const [isExpanded, setIsExpanded] = useState<boolean>(initialExpanded);
   const [copiedArgs, setCopiedArgs] = useState(false);
   const [copiedResult, setCopiedResult] = useState(false);
+  const [copiedError, setCopiedError] = useState(false);
   const [isFullResultView, setIsFullResultView] = useState(false);
 
   useEffect(() => {
@@ -279,17 +287,53 @@ export function ToolStateCard({
     [result],
   );
 
+  const handleCopyError = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      if (!errorMessage) return;
+      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        navigator.clipboard.writeText(errorMessage).then(() => {
+          setCopiedError(true);
+          setTimeout(() => setCopiedError(false), 2000);
+        });
+      }
+    },
+    [errorMessage],
+  );
+
+  const isTicketLikeError = Boolean(
+    actionError && /票据|ticket|过期|expired/i.test(actionError),
+  );
+
+  const containerClass = isWaitingApproval
+    ? 'rounded-xl border border-border/80 dark:border-neutral-700/75 bg-card dark:bg-neutral-900/75 shadow-xs'
+    : isError
+      ? 'rounded-xl border border-red-200/90 dark:border-red-900/60 bg-red-50/40 dark:bg-red-950/25'
+      : 'rounded-md border border-transparent bg-transparent';
+
+  const headerClass = isWaitingApproval
+    ? 'px-3 py-2 rounded-t-xl hover:bg-muted/30 dark:hover:bg-neutral-800/40'
+    : isError
+      ? 'px-3 py-2 rounded-t-xl hover:bg-red-50/70 dark:hover:bg-red-950/40'
+      : compact
+        ? 'px-1 py-0.5 rounded-md hover:bg-muted/40 dark:hover:bg-neutral-800/50 text-muted-foreground/75 hover:text-foreground'
+        : 'px-1.5 py-1 rounded-md hover:bg-muted/40 dark:hover:bg-neutral-800/50 text-muted-foreground/75 hover:text-foreground';
+
+  const detailsClass = isWaitingApproval || isError
+    ? 'px-3 pb-3 pt-2 space-y-2 border-t border-border/40 dark:border-neutral-800/80'
+    : 'ml-2 pl-3 pb-1.5 pt-1 space-y-2 border-l border-border/50 dark:border-neutral-800';
+
   return (
     <div
       data-theme-color={dataThemeAttr}
-      className={`rounded-md border border-border/50 bg-muted/15 text-card-foreground text-xs stm-agent-root transition-all ${className}`}
+      className={`${containerClass} text-card-foreground text-xs stm-agent-root transition-colors ${className}`}
       data-testid="tool-state-card"
       {...rest}
     >
-      {/* 头部标题与状态 Badge */}
+      {/* Header row with quiet Codex-style hierarchy */}
       <div
-        className={`flex items-center justify-between px-2.5 py-1.5 text-xs select-none transition-colors ${
-          hasDetails ? 'cursor-pointer hover:bg-muted/30' : ''
+        className={`flex items-center justify-between text-xs select-none transition-colors ${headerClass} ${
+          hasDetails ? 'cursor-pointer' : ''
         }`}
         onClick={() => {
           if (hasDetails) setIsExpanded((prev) => !prev);
@@ -306,72 +350,82 @@ export function ToolStateCard({
         <div className="flex items-center gap-1.5 min-w-0">
           {hasDetails && (
             isExpanded ? (
-              <ChevronDown className="w-3.5 h-3.5 text-muted-foreground/70 shrink-0" />
+              <ChevronDown className="w-3.5 h-3.5 text-muted-foreground/55 shrink-0" />
             ) : (
-              <ChevronRight className="w-3.5 h-3.5 text-muted-foreground/70 shrink-0" />
+              <ChevronRight className="w-3.5 h-3.5 text-muted-foreground/55 shrink-0" />
             )
           )}
 
-          {/* 前端/后端工具区分徽标 */}
+          {/* Monochrome subtle executor tag */}
           {effectiveExecutor === 'client' ? (
             <span
               data-testid="tool-executor-client"
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-blue-500/10 text-blue-600 dark:text-blue-400 shrink-0"
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-normal bg-muted/45 dark:bg-neutral-800/65 text-muted-foreground/65 shrink-0"
             >
-              <Monitor className="w-3 h-3 shrink-0" />
+              <Monitor className="w-2.5 h-2.5 shrink-0 opacity-75" />
               前端动作
             </span>
           ) : (
             <span
               data-testid="tool-executor-server"
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 shrink-0"
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-normal bg-muted/45 dark:bg-neutral-800/65 text-muted-foreground/65 shrink-0"
             >
-              <Server className="w-3 h-3 shrink-0" />
+              <Server className="w-2.5 h-2.5 shrink-0 opacity-75" />
               后端服务
             </span>
           )}
 
-          {/* 友好中文名称：永不折断，优先完整阅读 */}
-          <span className="font-medium text-foreground shrink-0 whitespace-nowrap">
+          {/* Friendly display label */}
+          <span
+            className={`shrink-0 whitespace-nowrap ${
+              isWaitingApproval
+                ? 'font-medium text-foreground'
+                : isError
+                  ? 'font-medium text-red-700 dark:text-red-300'
+                  : isRunning
+                    ? 'font-normal text-foreground/85'
+                    : 'font-normal text-foreground/75'
+            }`}
+          >
             {displayName}
           </span>
 
-          {/* 技术名称：允许在极窄视口自适应省略 */}
+          {/* Technical tool name */}
           {displayName !== toolName && (
-            <span className="font-mono text-[11px] text-muted-foreground/60 min-w-0 truncate">
+            <span className="font-mono text-[11px] text-muted-foreground/45 min-w-0 truncate">
               (<span>{toolName}</span>)
             </span>
           )}
         </div>
 
-        {/* 状态徽标 */}
+        {/* Status indicator */}
         <div className="flex items-center gap-1 shrink-0 ml-1.5">
           {isRunning && (
-            <span className="flex items-center gap-1 text-blue-500 text-[11px] font-medium">
-              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+            <span className="flex items-center gap-1 text-muted-foreground/80 text-[11px] font-normal">
+              <Loader2 className="w-3 h-3 animate-spin shrink-0" />
               执行中
             </span>
           )}
           {isSuccess && (
-            <span className="flex items-center gap-1 text-emerald-500 text-[11px] font-medium">
-              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+            <span className="flex items-center gap-1 text-muted-foreground/55 text-[11px] font-normal">
+              <CheckCircle2 className="w-3 h-3 text-muted-foreground/50 shrink-0" />
               执行完成
             </span>
           )}
           {isError && (
-            <span className="flex items-center gap-1 text-destructive text-[11px] font-medium">
+            <span className="flex items-center gap-1 text-red-600 dark:text-red-400 text-[11px] font-medium">
               <XCircle className="w-3.5 h-3.5 shrink-0" />
               执行失败
             </span>
           )}
           {isWaitingApproval && (
-            <span className="flex items-center gap-1 text-amber-500 text-[11px] font-medium animate-pulse">
-              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20 text-[11px] font-medium">
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" aria-hidden="true" />
               待审批确认
             </span>
           )}
           {isRejected && (
-            <span className="text-muted-foreground text-[11px] font-medium">
+            <span className="text-muted-foreground/60 text-[11px] font-normal">
               已拒绝
             </span>
           )}
@@ -379,25 +433,22 @@ export function ToolStateCard({
       </div>
 
       {isExpanded && (
-        <div className="px-2.5 pb-2.5 pt-1.5 space-y-2 border-t border-border/30">
+        <div className={detailsClass}>
           {/* 调用入参 */}
           {hasArgs && (
             <div className="space-y-1">
-              <div className="flex items-center justify-between text-[11px] text-muted-foreground font-medium">
-                <span className="flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground/40" />
-                  调用入参
-                </span>
+              <div className="flex items-center justify-between text-[11px] text-muted-foreground/80 font-medium">
+                <span>调用入参</span>
                 <button
                   type="button"
                   onClick={handleCopyArgs}
-                  className="flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground transition-colors cursor-pointer select-none px-1.5 py-0.5 rounded hover:bg-muted/60"
+                  className="flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground transition-colors cursor-pointer select-none px-1.5 py-0.5 rounded hover:bg-muted/60 dark:hover:bg-neutral-800/70"
                   title="复制入参"
                 >
                   {copiedArgs ? (
                     <>
-                      <Check className="w-3 h-3 text-emerald-500" />
-                      <span className="text-emerald-500 font-medium">已复制</span>
+                      <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                      <span className="text-emerald-600 dark:text-emerald-400 font-medium">已复制</span>
                     </>
                   ) : (
                     <>
@@ -407,19 +458,58 @@ export function ToolStateCard({
                   )}
                 </button>
               </div>
-              <div className="rounded border border-border/40 bg-background/70 overflow-hidden">
-                <pre className="p-2 font-mono text-[11px] leading-relaxed overflow-x-auto overflow-y-auto max-h-28 select-text text-foreground/80 whitespace-pre">
+              <div className="rounded-lg border border-border/50 dark:border-neutral-800 bg-muted/35 dark:bg-neutral-950/60 overflow-hidden">
+                <pre className="p-2.5 font-mono text-[11px] leading-relaxed overflow-x-auto overflow-y-auto max-h-28 select-text text-foreground/80 whitespace-pre">
                   {typeof args === 'string' ? args : JSON.stringify(args, null, 2)}
                 </pre>
               </div>
             </div>
           )}
 
-          {/* 错误提示 */}
+          {/* Isolated failure alert with copy and retry recovery */}
           {errorMessage && (
-            <div className="p-2 rounded bg-destructive/10 text-destructive text-[11px] flex items-start gap-1.5 border border-destructive/20 font-medium">
-              <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-              <span>{errorMessage}</span>
+            <div
+              role="alert"
+              data-testid="tool-error-alert"
+              className="p-2.5 rounded-lg bg-red-50/80 dark:bg-red-950/45 text-red-700 dark:text-red-300 text-[11px] border border-red-200/80 dark:border-red-900/60 space-y-2"
+            >
+              <div className="flex items-start gap-1.5">
+                <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0 text-red-600 dark:text-red-400" />
+                <span className="leading-relaxed break-words select-text">{errorMessage}</span>
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-1 border-t border-red-200/60 dark:border-red-900/40">
+                <button
+                  type="button"
+                  onClick={handleCopyError}
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] text-red-700/80 dark:text-red-300/80 hover:text-red-900 dark:hover:text-red-100 hover:bg-red-100/70 dark:hover:bg-red-900/40 transition-colors cursor-pointer"
+                >
+                  {copiedError ? (
+                    <>
+                      <Check className="w-3 h-3" />
+                      <span>已复制</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3 h-3" />
+                      <span>复制错误</span>
+                    </>
+                  )}
+                </button>
+                {onRetry && (
+                  <button
+                    type="button"
+                    data-testid="tool-retry-btn"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onRetry();
+                    }}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-red-300/80 dark:border-red-800/80 bg-background/90 dark:bg-neutral-900/80 text-red-700 dark:text-red-300 hover:bg-red-100/70 dark:hover:bg-red-900/50 text-[11px] font-medium transition-colors cursor-pointer"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    <span>重试</span>
+                  </button>
+                )}
+              </div>
             </div>
           )}
 
@@ -427,19 +517,19 @@ export function ToolStateCard({
           {isHumanOnlyResult && manualActionGuide && (
             <div
               data-testid="human-only-guide-alert"
-              className="p-2 rounded bg-amber-500/10 text-amber-700 dark:text-amber-300 text-[11px] flex items-start gap-1.5 border border-amber-500/30 font-medium"
+              className="p-2.5 rounded-lg bg-amber-50/75 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200 text-[11px] flex items-start gap-1.5 border border-amber-200/80 dark:border-amber-800/60 font-medium"
             >
-              <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+              <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
               <div className="space-y-0.5">
                 <div className="font-semibold">仅限人工操作（安全策略已物理剥离 AI 执行权）</div>
-                <div>{manualActionGuide}</div>
+                <div className="font-normal opacity-90">{manualActionGuide}</div>
               </div>
             </div>
           )}
 
           {/* 已拒绝原因提示 */}
           {isRejected && deniedReason && (
-            <div className="p-2 rounded bg-muted/40 text-muted-foreground text-[11px] flex items-start gap-1.5 border border-border/40">
+            <div className="p-2 rounded-lg bg-muted/40 dark:bg-neutral-800/50 text-muted-foreground text-[11px] flex items-start gap-1.5 border border-border/50 dark:border-neutral-800">
               <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
               <span>拒绝原因：{deniedReason}</span>
             </div>
@@ -448,11 +538,8 @@ export function ToolStateCard({
           {/* 执行结果 */}
           {result !== undefined && (
             <div className="space-y-1">
-              <div className="flex items-center justify-between text-[11px] text-muted-foreground font-medium">
-                <span className="flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500/70" />
-                  执行结果
-                </span>
+              <div className="flex items-center justify-between text-[11px] text-muted-foreground/80 font-medium">
+                <span>执行结果</span>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
@@ -460,20 +547,20 @@ export function ToolStateCard({
                       e.stopPropagation();
                       setIsFullResultView((prev) => !prev);
                     }}
-                    className="text-[10px] text-muted-foreground hover:text-foreground transition-colors cursor-pointer select-none px-1.5 py-0.5 rounded hover:bg-muted/60"
+                    className="text-[10px] text-muted-foreground hover:text-foreground transition-colors cursor-pointer select-none px-1.5 py-0.5 rounded hover:bg-muted/60 dark:hover:bg-neutral-800/70"
                   >
                     {isFullResultView ? '收起高度' : '展开全部'}
                   </button>
                   <button
                     type="button"
                     onClick={handleCopyResult}
-                    className="flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground transition-colors cursor-pointer select-none px-1.5 py-0.5 rounded hover:bg-muted/60"
+                    className="flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground transition-colors cursor-pointer select-none px-1.5 py-0.5 rounded hover:bg-muted/60 dark:hover:bg-neutral-800/70"
                     title="复制结果"
                   >
                     {copiedResult ? (
                       <>
-                        <Check className="w-3 h-3 text-emerald-500" />
-                        <span className="text-emerald-500 font-medium">已复制</span>
+                        <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                        <span className="text-emerald-600 dark:text-emerald-400 font-medium">已复制</span>
                       </>
                     ) : (
                       <>
@@ -484,9 +571,9 @@ export function ToolStateCard({
                   </button>
                 </div>
               </div>
-              <div className="rounded border border-border/40 bg-background/70 overflow-hidden">
+              <div className="rounded-lg border border-border/50 dark:border-neutral-800 bg-muted/35 dark:bg-neutral-950/60 overflow-hidden">
                 <pre
-                  className={`p-2 font-mono text-[11px] leading-relaxed overflow-x-auto overflow-y-auto select-text text-foreground/90 whitespace-pre transition-all duration-200 ${
+                  className={`p-2.5 font-mono text-[11px] leading-relaxed overflow-x-auto overflow-y-auto select-text text-foreground/85 whitespace-pre transition-all duration-200 ${
                     isFullResultView ? 'max-h-none' : 'max-h-96'
                   }`}
                 >
@@ -650,19 +737,37 @@ export function ToolStateCard({
                 </div>
               )}
 
-              {/* 卡片内局部错误信息 Alert（遵循弹窗/卡片内部 Alert 展示原则） */}
+              {/* Inline error alert inside HITL decision card */}
               {actionError && (
                 <div
                   role="alert"
                   data-testid="hitl-card-error-alert"
-                  className="p-2 rounded bg-destructive/10 text-destructive text-[11px] flex items-start gap-1.5 border border-destructive/30 font-medium"
+                  className="p-2.5 rounded-lg bg-red-50/75 dark:bg-red-950/35 text-red-700 dark:text-red-300 text-[11px] flex items-center justify-between gap-2 border border-red-200/90 dark:border-red-900/60 font-medium"
                 >
-                  <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-                  <span>{actionError}</span>
+                  <div className="flex items-start gap-1.5 min-w-0">
+                    <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0 text-red-600 dark:text-red-400" />
+                    <span className="break-words">{actionError}</span>
+                  </div>
+                  {isTicketLikeError && onRefreshTicket && (
+                    <button
+                      type="button"
+                      disabled={isSubmitting}
+                      onClick={() =>
+                        runAction(async () => {
+                          const finalArgs = resolveEffectiveDraftArgs();
+                          await onRefreshTicket(finalArgs);
+                        })
+                      }
+                      className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-red-300/80 dark:border-red-800/80 bg-background/90 dark:bg-neutral-900/80 text-red-700 dark:text-red-300 hover:bg-red-100/70 dark:hover:bg-red-900/50 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                      <span>刷新票据</span>
+                    </button>
+                  )}
                 </div>
               )}
 
-              {/* 拒绝理由输入框 + 操作按钮栏 */}
+              {/* Reject reason input + action buttons */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 {onReject && (
                   <input
@@ -672,7 +777,7 @@ export function ToolStateCard({
                     onChange={(e) => setRejectReason(e.target.value)}
                     placeholder="拒绝原因（可选）"
                     disabled={isSubmitting}
-                    className="flex-1 min-w-[140px] rounded border border-border/60 bg-background px-2 py-1 text-[11px] text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:ring-1 focus:ring-primary"
+                    className="flex-1 min-w-[140px] rounded-md border border-border/60 dark:border-neutral-700/70 bg-background/90 dark:bg-neutral-950/60 px-2.5 py-1.5 text-[11px] text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-1 focus:ring-ring"
                   />
                 )}
                 <div className="flex items-center gap-2 ml-auto">
@@ -687,7 +792,7 @@ export function ToolStateCard({
                           onReject(rejectReason.trim() ? rejectReason.trim() : undefined),
                         )
                       }
-                      className="px-2.5 py-1 rounded bg-secondary text-secondary-foreground hover:bg-secondary/80 font-medium text-xs transition-colors cursor-pointer disabled:opacity-50"
+                      className="px-2.5 py-1 rounded-md border border-border/70 dark:border-neutral-700 bg-background hover:bg-muted/70 dark:bg-neutral-900 dark:hover:bg-neutral-800 text-foreground/85 font-medium text-xs transition-colors cursor-pointer disabled:opacity-50"
                     >
                       拒绝
                     </button>
@@ -704,7 +809,7 @@ export function ToolStateCard({
                           return onApprove(finalArgs);
                         })
                       }
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-primary text-primary-foreground hover:bg-primary/90 font-medium text-xs transition-colors cursor-pointer disabled:opacity-50"
+                      className="inline-flex items-center gap-1 px-3 py-1 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 font-medium text-xs transition-colors cursor-pointer disabled:opacity-50"
                     >
                       {isSubmitting && <Loader2 className="w-3 h-3 animate-spin" />}
                       批准执行

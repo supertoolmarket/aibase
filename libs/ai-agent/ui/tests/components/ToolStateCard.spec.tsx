@@ -176,5 +176,31 @@ describe('ToolStateCard Component', () => {
     expect(screen.getByText('{"keyword":"财务"}')).toBeDefined();
     expect(screen.getByText('OK')).toBeDefined();
   });
+
+  it('renders copy-error and retry recovery controls on failed tool cards', () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+      writable: true,
+    });
+    const onRetry = vi.fn();
+
+    render(
+      <ToolStateCard
+        toolName="todo_query"
+        status={TaskStatus.FAILED}
+        errorMessage="数据库连接超时"
+        onRetry={onRetry}
+      />,
+    );
+
+    expect(screen.getByTestId('tool-error-alert').textContent).toContain('数据库连接超时');
+    fireEvent.click(screen.getByText('复制错误'));
+    expect(writeText).toHaveBeenCalledWith('数据库连接超时');
+
+    fireEvent.click(screen.getByTestId('tool-retry-btn'));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
 });
 
