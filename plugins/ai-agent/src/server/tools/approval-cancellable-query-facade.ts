@@ -880,22 +880,27 @@ export class ApprovalCancellableQueryFacade {
       const profile = await this.resolveStarterProfile(actorId, ctx.tenantId!);
       const rawList = await this.approvalDefs.listLaunchable(args.groupCode, profile.memberGroups);
       const kw = args.keyword?.trim().toLowerCase();
+      const resolveDefKey = (def: any): string =>
+        String(def?.procDefKey || def?.code || def?.key || def?.id || '');
       const filtered = (Array.isArray(rawList) ? rawList : []).filter((def: any) => {
         if (!kw) return true;
-        return [def.name, def.key, def.description, def.groupName]
+        return [def.name, def.procDefKey, def.code, def.key, def.description, def.groupName]
           .filter(Boolean)
           .some((val) => String(val).toLowerCase().includes(kw));
       });
-      const items = filtered.map((def: any) => ({
-        id: String(def.id),
-        key: String(def.key),
-        name: String(def.name || def.key),
-        groupCode: def.groupCode ? String(def.groupCode) : undefined,
-        groupName: def.groupName ? String(def.groupName) : undefined,
-        description: def.description ? String(def.description) : undefined,
-        startFormKey: def.startFormKey ? String(def.startFormKey) : undefined,
-        version: typeof def.version === 'number' ? def.version : undefined,
-      }));
+      const items = filtered.map((def: any) => {
+        const defKey = resolveDefKey(def);
+        return {
+          id: String(def.id),
+          key: defKey,
+          name: String(def.name || defKey),
+          groupCode: def.groupCode ? String(def.groupCode) : undefined,
+          groupName: def.groupName ? String(def.groupName) : undefined,
+          description: def.description ? String(def.description) : undefined,
+          startFormKey: def.startFormKey ? String(def.startFormKey) : undefined,
+          version: typeof def.version === 'number' ? def.version : undefined,
+        };
+      });
       return { total: items.length, items };
     });
   }
@@ -918,10 +923,11 @@ export class ApprovalCancellableQueryFacade {
       }
       const startCtx = await this.formService.startContext(def.id, 'apply');
       const { fields, autoFilledDefaults } = this.extractStartFormFields(startCtx, profile);
+      const defKey = String(def.procDefKey || def.code || def.key || def.id || '');
       return {
         procDefId: String(def.id),
-        processKey: String(def.key),
-        processName: String(def.name || def.key),
+        processKey: defKey,
+        processName: String(def.name || defKey),
         description: def.description ? String(def.description) : undefined,
         formKey: startCtx?.formKey ?? def.startFormKey ?? null,
         currentDate: new Date().toISOString().slice(0, 10),
@@ -1042,13 +1048,14 @@ export class ApprovalCancellableQueryFacade {
         assignment,
       });
 
+      const defKey = String(def.procDefKey || def.code || def.key || def.id || '');
       return {
         success: true,
         processInstanceId: String(result.id),
         processDefinitionId: String(def.id),
-        processDefinitionKey: String(def.key),
-        processName: String(def.name || def.key),
-        title: String(result.name || args.title?.trim() || def.name || def.key),
+        processDefinitionKey: defKey,
+        processName: String(def.name || defKey),
+        title: String(result.name || args.title?.trim() || def.name || defKey),
         businessStatus: String(result.businessStatus || 'RUNNING'),
         submittedVariables: mergedVariables,
         idempotencyKey: ctx.idempotencyKey,

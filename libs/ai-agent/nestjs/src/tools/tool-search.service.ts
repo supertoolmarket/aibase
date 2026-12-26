@@ -9,8 +9,8 @@ import {
   type ToolSearchScoreItem,
 } from '@supertoolmarket/ai-agent-core';
 
-const DEFAULT_TOP_K = 5;
-const DEFAULT_THRESHOLD = 8;
+const DEFAULT_TOP_K = 15;
+const DEFAULT_THRESHOLD = 24;
 const BM25_K1 = 1.5;
 const BM25_B = 0.75;
 

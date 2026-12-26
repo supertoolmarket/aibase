@@ -741,7 +741,7 @@ export class BpmnSampleSeederService implements PluginSampleSeederSPI, OnModuleI
                   { key: 'requestedDays', label: { zh_cn: '申请天数', en_us: 'Requested Days', ja_jp: '申請日数' }, type: 'number', required: true },
                   { key: 'reason', label: { zh_cn: '请假事由', en_us: 'Leave Reason', ja_jp: '休暇理由' }, type: 'string', required: true },
                   { key: 'contactPhone', label: { zh_cn: '紧急联系电话', en_us: 'Emergency Contact', ja_jp: '緊急連絡先' }, type: 'string' },
-                  { key: 'leaveDays', label: { zh_cn: '最终核准天数', en_us: 'Approved Days', ja_jp: '最終承認日数' }, type: 'number', required: true },
+                  { key: 'leaveDays', label: { zh_cn: '核准天数', en_us: 'Approved Days', ja_jp: '承認日数' }, type: 'number' },
                 ],
               },
               {

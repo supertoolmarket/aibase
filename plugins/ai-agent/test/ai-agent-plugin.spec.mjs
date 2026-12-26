@@ -498,7 +498,8 @@ test('BpmnToolsRegistrarService registers and runs conversational process launch
     },
     {
       id: 'def_leave',
-      key: 'leave_multi_form_demo',
+      code: 'leave_multi_form_demo',
+      procDefKey: 'leave_multi_form_demo',
       name: '员工请假',
       groupCode: 'hr',
       groupName: '人事行政',
@@ -530,7 +531,8 @@ test('BpmnToolsRegistrarService registers and runs conversational process launch
       enginePkg.ApprovalDefsService,
       {
         listLaunchable: async () => defs,
-        getLaunchableDef: async (keyOrId) => defs.find((d) => d.key === keyOrId || d.id === keyOrId) ?? null,
+        getLaunchableDef: async (keyOrId) =>
+          defs.find((d) => (d.procDefKey || d.code || d.key) === keyOrId || d.id === keyOrId) ?? null,
       },
     ],
     [
@@ -570,7 +572,7 @@ test('BpmnToolsRegistrarService registers and runs conversational process launch
               { key: 'startDate', label: { zh_cn: '开始日期' }, type: 'string', required: true },
               { key: 'endDate', label: { zh_cn: '结束日期' }, type: 'string', required: true },
               { key: 'requestedDays', label: { zh_cn: '申请天数' }, type: 'number', required: true },
-              { key: 'leaveDays', label: { zh_cn: '最终核准天数' }, type: 'number', required: true },
+              { key: 'leaveDays', label: { zh_cn: '核准天数' }, type: 'number', required: false },
               { key: 'reason', label: { zh_cn: '请假事由' }, type: 'string', required: true },
             ],
           };
@@ -629,11 +631,12 @@ test('BpmnToolsRegistrarService registers and runs conversational process launch
     extra: { rawContext: { user: { membershipId: 'm_zhangsan' } } },
   };
 
-  // List & keyword filter
+  // List & keyword filter (CatalogDef shape without .key must resolve procDefKey/code, never "undefined")
   const listTool = registered.find((m) => m.name === 'bpmn_list_launchable_processes');
   const listRes = await listTool.execute({ keyword: '请假' }, ctx);
   assert.equal(listRes.total, 1);
   assert.equal(listRes.items[0].key, 'leave_multi_form_demo');
+  assert.notEqual(listRes.items[0].key, 'undefined');
 
   // Dynamic form extraction (components)
   const formTool = registered.find((m) => m.name === 'bpmn_get_process_start_form');

@@ -635,12 +635,21 @@ export class AiAgentGatewayControllerBase {
     }
     try {
       const msgList = Array.isArray(messages) ? messages : [];
-      const lastUserText =
-        [...msgList].reverse().find((m: any) => m?.role === 'user')?.content ||
-        body?.prompt ||
-        '';
+      const recentUserTexts = msgList
+        .filter((m: any) => m?.role === 'user')
+        .slice(-3)
+        .map((m: any) =>
+          typeof m?.content === 'string' ? m.content : JSON.stringify(m?.content ?? ''),
+        )
+        .filter(Boolean);
+      const fallbackPrompt =
+        typeof body?.prompt === 'string'
+          ? body.prompt
+          : body?.prompt
+            ? JSON.stringify(body.prompt)
+            : '';
       const queryText =
-        typeof lastUserText === 'string' ? lastUserText : JSON.stringify(lastUserText);
+        recentUserTexts.length > 0 ? recentUserTexts.join('\n') : fallbackPrompt;
       const preserveToolNames = this.extractRecentToolNames(msgList, 2);
       const searchRes = await this.toolSearchService.selectToolsForQuery(queryText, tools, {
         topK: body?.toolSearch?.topK,

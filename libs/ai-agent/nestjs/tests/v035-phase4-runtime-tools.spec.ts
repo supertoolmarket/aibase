@@ -1034,7 +1034,7 @@ Page 2 ---
       const searchRes = await toolSearch.selectToolsForQuery('query', candidateMap, {
         preserveToolNames: ['preservedTool'],
         topK: 5,
-        threshold: 5,
+        autoActivateThreshold: 5,
       });
       expect(searchRes.result.activated).toBe(true);
       expect(searchRes.result.selectedNames).toContain('pinnedTool');

@@ -11,9 +11,20 @@ import { createWebSearchTool } from '../../src/tools/built-in/web-search.tool';
 import { SafeFetchService } from '../../src/security/safe-fetch';
 
 describe('M28 动态工具检索、固化工作流、安全 HTTP 与实时搜索', () => {
-  it('1. ToolSearchService 在 60 个工具下动态裁剪至 Top-5，Schema 体积减少 70%+', async () => {
+  it('1. ToolSearchService 在 60 个工具下动态裁剪至 Top-15，Schema 体积减少 70%+，24 个以内全量保留', async () => {
     const searchService = new ToolSearchService();
     const toolsMap: Record<string, any> = {};
+
+    const smallToolsMap: Record<string, any> = {};
+    for (let i = 0; i < 24; i++) {
+      smallToolsMap[`small_tool_${i}`] = {
+        label: `常规工具 ${i}`,
+        description: `常规业务操作 ${i}`,
+      };
+    }
+    const smallRes = await searchService.selectToolsForQuery('常规业务', smallToolsMap);
+    expect(smallRes.result.activated).toBe(false);
+    expect(smallRes.result.selectedNames).toHaveLength(24);
 
     for (let i = 0; i < 58; i++) {
       toolsMap[`mock_tool_${i}`] = {
@@ -37,7 +48,7 @@ describe('M28 动态工具检索、固化工作流、安全 HTTP 与实时搜索
 
     const icRes = await searchService.selectToolsForQuery('查询某公司最新工商信息', toolsMap);
     expect(icRes.result.activated).toBe(true);
-    expect(icRes.result.selectedNames).toHaveLength(5);
+    expect(icRes.result.selectedNames).toHaveLength(15);
     expect(icRes.result.selectedNames).toContain('enterprise_ic_query');
 
     const prunedSchemaSize = JSON.stringify(icRes.tools).length;

@@ -817,6 +817,33 @@ describe('Batch F: Gateway Core 100% Statements & Branches Coverage', () => {
       expect(res).toBe(tools);
     });
 
+    it('applyToolSearchIfEnabled aggregates the last 3 user turns for short follow-ups', async () => {
+      const controller = Object.create(AiAgentGatewayController.prototype);
+      controller.logger = new Logger('TestGatewayController');
+      const selectToolsForQuery = vi.fn().mockResolvedValue({
+        tools: { bpmn_start_process: {} },
+        result: { activated: true, selectedNames: ['bpmn_start_process'], scores: [], totalCandidates: 30, prunedCount: 29 },
+      });
+      controller.toolSearchService = { selectToolsForQuery };
+
+      const messages = [
+        { role: 'user', content: 'old turn 1' },
+        { role: 'assistant', content: 'reply 1' },
+        { role: 'user', content: '帮我发起员工请假' },
+        { role: 'assistant', content: '请确认天数' },
+        { role: 'user', content: '年假' },
+        { role: 'assistant', content: '请确认是否2天' },
+        { role: 'user', content: '是2天处理吧' },
+      ];
+      const tools = { bpmn_start_process: {}, other_tool: {} };
+      const res = await (controller as any).applyToolSearchIfEnabled(tools, messages, {});
+      expect(selectToolsForQuery).toHaveBeenCalledTimes(1);
+      const queryArg = selectToolsForQuery.mock.calls[0][0];
+      expect(queryArg).toBe('帮我发起员工请假\n年假\n是2天处理吧');
+      expect(queryArg).not.toContain('old turn 1');
+      expect(res).toEqual({ bpmn_start_process: {} });
+    });
+
     it('processToolCallMetadataAndTicket parses parameters using Zod safeParse (lines 847-854)', () => {
       const controller = Object.create(AiAgentGatewayController.prototype);
       controller.logger = new Logger('TestGatewayController');
