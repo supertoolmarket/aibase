@@ -16,6 +16,7 @@ import {
   Copy,
   Check,
   RefreshCw,
+  Clock,
 } from 'lucide-react';
 import { useAgentTheme, type AgentThemeColorMode } from './AgentThemeContext';
 import { extractErrorMessage } from '../utils/error';
@@ -72,6 +73,8 @@ export interface ToolStateCardProps extends React.HTMLAttributes<HTMLDivElement>
   onReject?: (reason?: string) => void | Promise<void>;
   /** M13: 刷新或参数微调后换绑新防伪票据 */
   onRefreshTicket?: (modifiedArgs?: Record<string, unknown>) => Promise<HitlTicketRefreshResponse | void>;
+  /** Optional callback to ask the model to regenerate an expired HITL approval card */
+  onRegenerate?: () => void | Promise<void>;
   /** Optional retry handler rendered on failed tool cards */
   onRetry?: () => void;
   /** Compact spacing for steps nested inside a folded timeline */
@@ -121,6 +124,7 @@ export function ToolStateCard({
   onApprove,
   onReject,
   onRefreshTicket,
+  onRegenerate,
   onRetry,
   compact = false,
   className = '',
@@ -199,7 +203,41 @@ export function ToolStateCard({
     isRejected && result && typeof result === 'object'
       ? ((result as any).reason as string | undefined)
       : undefined;
-  const isTicketExpired = Boolean(ticketExpiresAt !== undefined && ticketExpiresAt <= Date.now());
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [serverInvalidated, setServerInvalidated] = useState<boolean>(false);
+
+  // Reset server invalidation whenever a fresh ticket or proposalVersion arrives
+  useEffect(() => {
+    setServerInvalidated(false);
+    setNowMs(Date.now());
+  }, [actionTicket, ticketExpiresAt, proposalVersion]);
+
+  // Automatically flip the card to expired as soon as ticketExpiresAt passes
+  useEffect(() => {
+    if (!isWaitingApproval || ticketExpiresAt === undefined) return;
+    const remaining = ticketExpiresAt - Date.now();
+    if (remaining <= 0) {
+      setNowMs(Date.now());
+      return;
+    }
+    const timer = setTimeout(() => {
+      setNowMs(Date.now());
+    }, remaining + 50);
+    return () => clearTimeout(timer);
+  }, [isWaitingApproval, ticketExpiresAt]);
+
+  const isTicketExpired = Boolean(
+    isWaitingApproval &&
+      (serverInvalidated || (ticketExpiresAt !== undefined && ticketExpiresAt <= nowMs)),
+  );
+
+  // Clear stale edit state and inline errors as soon as the proposal expires
+  useEffect(() => {
+    if (isTicketExpired) {
+      setIsEditingArgs(false);
+      setActionError(null);
+    }
+  }, [isTicketExpired]);
 
   const hasDetails = Boolean(
     hasArgs ||
@@ -223,10 +261,16 @@ export function ToolStateCard({
           }
         }
       } catch (err: any) {
-        setActionError(extractErrorMessage(err, '操作失败，请重试'));
+        const msg = extractErrorMessage(err, '操作失败，请重试');
+        if (isWaitingApproval && /task\s+\S+\s+not\s+found|票据已过期|ticket\s+expired/i.test(msg)) {
+          setServerInvalidated(true);
+          setActionError(null);
+          return;
+        }
+        setActionError(msg);
       }
     },
-    [isSubmitting],
+    [isSubmitting, isWaitingApproval],
   );
 
   const handleToggleEditArgs = useCallback(() => {
@@ -306,7 +350,9 @@ export function ToolStateCard({
   );
 
   const containerClass = isWaitingApproval
-    ? 'rounded-xl border border-border/80 dark:border-neutral-700/75 bg-card dark:bg-neutral-900/75 shadow-xs'
+    ? isTicketExpired
+      ? 'rounded-xl border border-border/60 dark:border-neutral-800 bg-muted/20 dark:bg-neutral-900/45'
+      : 'rounded-xl border border-border/80 dark:border-neutral-700/75 bg-card dark:bg-neutral-900/75 shadow-xs'
     : isError
       ? 'rounded-xl border border-red-200/90 dark:border-red-900/60 bg-red-50/40 dark:bg-red-950/25'
       : 'rounded-md border border-transparent bg-transparent';
@@ -379,7 +425,9 @@ export function ToolStateCard({
           <span
             className={`shrink-0 whitespace-nowrap ${
               isWaitingApproval
-                ? 'font-medium text-foreground'
+                ? isTicketExpired
+                  ? 'font-medium text-foreground/75'
+                  : 'font-medium text-foreground'
                 : isError
                   ? 'font-medium text-red-700 dark:text-red-300'
                   : isRunning
@@ -418,12 +466,21 @@ export function ToolStateCard({
               执行失败
             </span>
           )}
-          {isWaitingApproval && (
-            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20 text-[11px] font-medium">
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" aria-hidden="true" />
-              待审批确认
-            </span>
-          )}
+          {isWaitingApproval &&
+            (isTicketExpired ? (
+              <span
+                data-testid="hitl-expired-badge"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-muted/70 dark:bg-neutral-800/80 text-muted-foreground border border-border/60 dark:border-neutral-700/70 text-[11px] font-normal"
+              >
+                <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                已过期
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20 text-[11px] font-medium">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" aria-hidden="true" />
+                待审批确认
+              </span>
+            ))}
           {isRejected && (
             <span className="text-muted-foreground/60 text-[11px] font-normal">
               已拒绝
@@ -586,37 +643,68 @@ export function ToolStateCard({
           {/* 人在回路审批操作区 (M13 HITL) */}
           {isWaitingApproval && (
             <div className="space-y-2 pt-2 border-t border-border/30" data-tool-call-id={toolCallId}>
-              {/* 票据状态与微调参数切换栏 */}
-              {(actionTicket || proposalVersion !== undefined || parsedObjectArgs || onRefreshTicket) && (
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                  <div className="flex items-center gap-2">
-                    {proposalVersion !== undefined && (
-                      <span className="px-1.5 py-0.5 rounded bg-muted/60 font-mono text-[10px]">
-                        提案 v{proposalVersion}
-                      </span>
-                    )}
-                    {isTicketExpired && (
-                      <span className="text-amber-600 dark:text-amber-400 font-medium">
-                        审批票据已过期
-                      </span>
-                    )}
-                    {onRefreshTicket && (
+              {isTicketExpired ? (
+                <div
+                  role="status"
+                  data-testid="hitl-expired-notice"
+                  className="rounded-lg border border-border/60 dark:border-neutral-800 bg-background/80 dark:bg-neutral-950/50 px-3 py-2.5 text-[11px] space-y-2"
+                >
+                  <div className="flex items-start gap-2">
+                    <Clock className="w-3.5 h-3.5 mt-0.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <div className="space-y-1 min-w-0">
+                      <div className="font-medium text-foreground/85">审批票据已过期</div>
+                      <p className="text-muted-foreground leading-relaxed">
+                        为保障高敏业务操作安全，确认票据仅在短时间内有效；超时或页面会话重置后原提案会自动失效，系统未执行任何操作。如需继续，请让 AI 重新生成新的确认卡片。
+                      </p>
+                    </div>
+                  </div>
+                  {onRegenerate && (
+                    <div className="flex items-center justify-end pt-1 border-t border-border/40 dark:border-neutral-800/80">
                       <button
                         type="button"
-                        data-testid="hitl-refresh-ticket-btn"
+                        data-testid="hitl-regenerate-btn"
                         disabled={isSubmitting}
-                        onClick={() =>
-                          runAction(async () => {
-                            const finalArgs = resolveEffectiveDraftArgs();
-                            await onRefreshTicket(finalArgs);
-                          })
-                        }
-                        className="underline hover:text-foreground transition-colors cursor-pointer disabled:opacity-50"
+                        onClick={() => runAction(() => onRegenerate())}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
                       >
-                        刷新票据
+                        {isSubmitting ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <RefreshCw className="w-3 h-3" />
+                        )}
+                        <span>让 AI 重新生成</span>
                       </button>
-                    )}
-                  </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <>
+                  {/* 票据状态与微调参数切换栏 */}
+                  {(actionTicket || proposalVersion !== undefined || parsedObjectArgs || onRefreshTicket) && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                      <div className="flex items-center gap-2">
+                        {proposalVersion !== undefined && (
+                          <span className="px-1.5 py-0.5 rounded bg-muted/60 font-mono text-[10px]">
+                            提案 v{proposalVersion}
+                          </span>
+                        )}
+                        {onRefreshTicket && (
+                          <button
+                            type="button"
+                            data-testid="hitl-refresh-ticket-btn"
+                            disabled={isSubmitting}
+                            onClick={() =>
+                              runAction(async () => {
+                                const finalArgs = resolveEffectiveDraftArgs();
+                                await onRefreshTicket(finalArgs);
+                              })
+                            }
+                            className="underline hover:text-foreground transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            刷新票据
+                          </button>
+                        )}
+                      </div>
 
                   {parsedObjectArgs && (
                     <div className="flex items-center gap-2">
@@ -817,6 +905,8 @@ export function ToolStateCard({
                   )}
                 </div>
               </div>
+                </>
+              )}
             </div>
           )}
         </div>

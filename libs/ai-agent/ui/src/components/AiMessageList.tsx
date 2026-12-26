@@ -699,6 +699,15 @@ export function AiMessageList({
                                 })
                             : undefined
                         }
+                        onRegenerate={
+                          onRegenerateMessage
+                            ? () =>
+                                onRegenerateMessage({
+                                  messageId: msg.id,
+                                  disableWriteTools: hasCompletedWriteTools,
+                                })
+                            : undefined
+                        }
                         onRetry={
                           status === 'error' && onRegenerateMessage
                             ? () =>
