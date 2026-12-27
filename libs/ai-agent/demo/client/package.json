@@ -13,22 +13,22 @@
     "@supertoolmarket/ai-agent-core": "workspace:*",
     "@supertoolmarket/ai-agent-react": "workspace:*",
     "@supertoolmarket/ai-agent-ui": "workspace:*",
-    "@radix-ui/react-dialog": "^1.1.6",
-    "@radix-ui/react-visually-hidden": "^1.1.2",
+    "@radix-ui/react-dialog": "^1.3.8",
+    "@radix-ui/react-visually-hidden": "^1.2.19",
     "@tailwindcss/vite": "^4.1.13",
     "clsx": "^2.1.1",
-    "lucide-react": "^0.475.0",
-    "react": "^19.2.6",
-    "react-dom": "^19.2.6",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "tailwind-merge": "^3.0.1",
     "tailwindcss": "^4.1.13",
-    "zod": "^3.24.2"
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.1",
     "typescript": "~6.0.2",
-    "vite": "^8.0.12"
+    "vite": "^8.4.6"
   }
 }

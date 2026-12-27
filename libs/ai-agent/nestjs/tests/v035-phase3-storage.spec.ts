@@ -82,7 +82,7 @@ describe('v0.35 Phase 3: PG Storage Adapters & Utilities Full Coverage', () => {
               if (Array.isArray(r)) return r;
               return cols.map((col: string) => {
                 const camel = col.replace(/_([a-z])/g, (_, g) => g.toUpperCase());
-                return r[col] !== undefined ? r[col] : r[camel];
+                return r[col] !== undefined ? r[col] : (r[camel] !== undefined ? r[camel] : null);
               });
             });
             return { ...res, rows: arrayRows };

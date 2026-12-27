@@ -74,7 +74,7 @@ function getAuthHeaders(): HeadersInit {
 
 export function resolveAuditActionTitle(
   item: Pick<AuditLogItem, 'action' | 'detail'>,
-  t: (key: string, defaultValue?: any) => string,
+  t: (...args: any[]) => any,
   i18n?: { exists?: (key: string) => boolean },
 ): string {
   const rawPath: string = typeof item.detail?.path === 'string' ? item.detail.path : '';

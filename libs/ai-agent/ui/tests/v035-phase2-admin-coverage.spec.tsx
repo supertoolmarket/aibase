@@ -273,10 +273,10 @@ describe('v0.35 Phase 2: Full Admin Coverage', () => {
 
       // 9. Delete provider
       await waitFor(() => {
-        const trashIcons = document.querySelectorAll('.lucide-trash2');
+        const trashIcons = document.querySelectorAll('.lucide-trash-2, .lucide-trash2');
         expect(trashIcons.length).toBeGreaterThan(0);
       });
-      const deleteBtn = document.querySelectorAll('.lucide-trash2')[0].closest('button')!;
+      const deleteBtn = document.querySelectorAll('.lucide-trash-2, .lucide-trash2')[0].closest('button')!;
       fireEvent.click(deleteBtn);
 
       await waitFor(() => {

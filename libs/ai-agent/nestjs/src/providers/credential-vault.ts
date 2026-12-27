@@ -1,4 +1,4 @@
-import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, Optional, type OnModuleInit } from '@nestjs/common';
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 import { BusinessException, ErrorCode } from '@supertoolmarket/ai-agent-core';
 
@@ -25,7 +25,7 @@ export class AesGcmCredentialVault implements OnModuleInit {
   private readonly masterKey: Buffer;
   public readonly keyVersion = VAULT_CIPHERTEXT_PREFIX;
 
-  constructor(customMasterKey?: string) {
+  constructor(@Optional() customMasterKey?: string) {
     const rawSeed =
       customMasterKey ||
       process.env.AI_PROVIDER_MASTER_KEY ||

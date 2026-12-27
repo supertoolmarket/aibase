@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 
 export interface ProviderCacheEntryMeta {
   tenantId?: string;
@@ -30,7 +30,7 @@ export class ProviderCacheManager {
   private misses = 0;
   private evictions = 0;
 
-  constructor(options?: { maxEntries?: number; ttlMs?: number }) {
+  constructor(@Optional() options?: { maxEntries?: number; ttlMs?: number }) {
     this.maxEntries = Math.max(1, options?.maxEntries ?? 128);
     this.ttlMs = Math.max(1000, options?.ttlMs ?? 30 * 60 * 1000);
   }

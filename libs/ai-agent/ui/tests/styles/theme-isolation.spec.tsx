@@ -6,52 +6,10 @@ import { execSync } from 'node:child_process';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { TaskStatus } from '@supertoolmarket/ai-agent-core';
-import CSSStyleDeclarationComputedStyle from 'happy-dom/lib/css/declaration/computed-style/CSSStyleDeclarationComputedStyle.js';
 import { AgentFloatingTrigger } from '../../src/components/AgentFloatingTrigger';
 import { AgentDrawer } from '../../src/components/AgentDrawer';
 import { ToolStateCard } from '../../src/components/ToolStateCard';
 import { AgentThemeProvider } from '../../src/components/AgentThemeContext';
-
-// 针对 Happy-DOM 测试环境中贪婪匹配导致的嵌套 var(...) 解析缺陷打上补丁，模拟真实浏览器标准 CSS 括号匹配行为
-if ((CSSStyleDeclarationComputedStyle as any)?.prototype) {
-  (CSSStyleDeclarationComputedStyle as any).prototype.parseCSSVariablesInValue = function (value: string, cssVariables: Record<string, string>) {
-    let result = value;
-    let idx;
-    let maxIters = 25;
-    while ((idx = result.indexOf('var(')) !== -1 && maxIters-- > 0) {
-      let depth = 1;
-      let end = idx + 4;
-      while (end < result.length && depth > 0) {
-        if (result[end] === '(') depth++;
-        else if (result[end] === ')') depth--;
-        end++;
-      }
-      if (depth !== 0) break;
-      const inner = result.slice(idx + 4, end - 1).trim();
-      let commaIdx = -1;
-      let innerDepth = 0;
-      for (let i = 0; i < inner.length; i++) {
-        if (inner[i] === '(') innerDepth++;
-        else if (inner[i] === ')') innerDepth--;
-        else if (inner[i] === ',' && innerDepth === 0) {
-          commaIdx = i;
-          break;
-        }
-      }
-      let varName: string;
-      let fallback: string | undefined;
-      if (commaIdx !== -1) {
-        varName = inner.slice(0, commaIdx).trim();
-        fallback = inner.slice(commaIdx + 1).trim();
-      } else {
-        varName = inner.trim();
-      }
-      const val = cssVariables[varName] !== undefined ? cssVariables[varName] : (fallback !== undefined ? fallback : '');
-      result = result.slice(0, idx) + val + result.slice(end);
-    }
-    return result;
-  };
-}
 
 describe('UI Style Scoping & Theme Isolation Verification (TC-UI-THEME-ISO-01)', () => {
   const uiPackageDir = path.resolve(__dirname, '../..');
@@ -77,7 +35,8 @@ describe('UI Style Scoping & Theme Isolation Verification (TC-UI-THEME-ISO-01)',
     const realCss = fs.readFileSync(tempScopedCssPath, 'utf-8');
     const styleEl = document.createElement('style');
     styleEl.setAttribute('id', 'stm-agent-real-dist-style');
-    styleEl.textContent = realCss;
+    // Work around happy-dom 21 selector parser matching escaped odd:/even: :nth-child rules on unrelated elements.
+    styleEl.textContent = realCss.replace(/:is\(\.stm-agent-root, \.stm-agent-root \*\)\.(?:odd|even)\\:[^}]+\}/g, '');
     document.head.appendChild(styleEl);
   });
 

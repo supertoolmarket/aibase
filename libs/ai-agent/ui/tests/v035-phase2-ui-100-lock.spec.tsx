@@ -600,10 +600,12 @@ describe('v0.35 Phase 2: UI 100% Lock Suite', () => {
 
     const observeMock = vi.fn();
     const disconnectMock = vi.fn();
-    (window as any).ResizeObserver = vi.fn().mockImplementation(() => ({
-      observe: observeMock,
-      disconnect: disconnectMock,
-    }));
+    (window as any).ResizeObserver = vi.fn(function () {
+      return {
+        observe: observeMock,
+        disconnect: disconnectMock,
+      };
+    });
 
     const { unmount } = render(
       <AgentDrawer

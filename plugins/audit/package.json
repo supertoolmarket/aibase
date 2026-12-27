@@ -33,9 +33,9 @@
     "@supertoolmarket/admin-ui": "workspace:*",
     "@supertoolmarket/pg-scheduler": "0.8.1",
     "@supertoolmarket/pg-scheduler-nestjs": "0.8.1",
-    "lucide-react": "^1.16.0",
+    "lucide-react": "^1.96.0",
     "pg": "^8.13.1",
-    "react": "^19.0.0",
+    "react": "^19.3.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1"
   },
