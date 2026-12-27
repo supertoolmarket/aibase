@@ -5,7 +5,10 @@ import { z } from 'zod';
 import { zodToJsonSchema } from 'zod-to-json-schema';
 import { BusinessException, ErrorCode } from '@supertoolmarket/ai-agent-core';
 
-export type JSONSchema7 = Parameters<typeof jsonSchema>[0];
+export type JSONSchema7 = Exclude<
+  Parameters<typeof jsonSchema>[0],
+  PromiseLike<any> | ((...args: any[]) => any)
+>;
 export const SINGLE_PASS_ADAPTER_SYMBOL = Symbol.for('@supertoolmarket/ai-agent/single-pass-zod-adapter');
 
 export interface SchemaValidationDiagnostic {

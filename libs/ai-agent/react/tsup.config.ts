@@ -8,6 +8,6 @@ export default defineConfig({
   sourcemap: true,
   target: 'es2022',
   splitting: false,
-  external: ['react', 'react-dom', 'ai', '@ai-sdk/react'],
+  external: ['react', 'react-dom'],
 });
 

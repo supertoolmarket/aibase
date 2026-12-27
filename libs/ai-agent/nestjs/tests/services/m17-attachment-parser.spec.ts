@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import * as zlib from 'node:zlib';
-import { MockLanguageModelV1 } from 'ai/test';
+import { createMockModelV4 } from '../_helpers/mock-model-v4';
 import { ErrorCode, MAX_ATTACHMENT_SIZE_BYTES } from '@supertoolmarket/ai-agent-core';
 import {
   AttachmentParserService,
@@ -223,7 +223,7 @@ describe('M17 AttachmentParserService 多模态与文档附件解析', () => {
       rawCall: { rawPrompt: null, rawSettings: {} },
     }));
 
-    const mockModel = new MockLanguageModelV1({
+    const mockModel = createMockModelV4({
       doStream: doStreamSpy,
     });
 

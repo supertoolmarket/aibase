@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
-import { MockLanguageModelV1 } from 'ai/test';
+import { createMockModelV4 } from '../_helpers/mock-model-v4';
 import {
   AiAgentModule,
   type AiAgentModelFactory,
@@ -50,7 +50,7 @@ class ContextAwareModelFactory implements AiAgentModelFactory {
   async createModel(body: any, context?: AiAgentChatContext) {
     this.lastObservedContext = context;
 
-    return new MockLanguageModelV1({
+    return createMockModelV4({
       doStream: async () => ({
         stream: new ReadableStream({
           start(controller) {

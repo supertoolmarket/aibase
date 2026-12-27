@@ -207,7 +207,7 @@ describe('gateway-protocol.utils', () => {
       if (done) break;
       chunks.push(value);
     }
-    expect(chunks.some((c) => c.type === 'text-delta' && String(c.textDelta).includes('<think>'))).toBe(true);
+    expect(chunks.some((c) => c.type === 'text-delta' && String(c.delta ?? c.textDelta).includes('<think>'))).toBe(true);
 
     expect(resolveStructuredOutputSpec({ response_format: { type: 'json_object' } })).toBeTruthy();
     expect(buildStructuredOutputOptions({ response_format: { type: 'json_object' } })).toBeDefined();

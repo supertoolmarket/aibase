@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { InvalidToolArgumentsError, NoSuchToolError, jsonSchema, streamText } from 'ai';
-import { MockLanguageModelV1 } from 'ai/test';
+import { InvalidToolInputError, NoSuchToolError, jsonSchema, streamText } from 'ai';
+import { createMockModelV4 } from '../_helpers/mock-model-v4';
 import { z } from 'zod';
 import {
   BusinessException,
@@ -47,11 +47,11 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     const legacyTools = {
       search_logs: {
         description: 'legacy search logs',
-        parameters: jsonSchema(rawSchema as any),
+        inputSchema: jsonSchema(rawSchema as any),
         execute: oldExecute,
       },
     };
-    const legacyModel = new MockLanguageModelV1({
+    const legacyModel = createMockModelV4({
       doStream: async () => ({
         stream: new ReadableStream({
           start(c) {
@@ -75,7 +75,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     }
     expect(oldExecute).toHaveBeenCalledWith({ keyword: 'err', limit: '20' }, expect.anything());
 
-    // 2. 新版拦截组：经 normalizeToolsForAiSdk 注入 strict Ajv，且不挂修复 -> fullStream 产出 InvalidToolArgumentsError，无 tool-call 与 execute
+    // 2. 新版拦截组：经 normalizeToolsForAiSdk 注入 strict Ajv，且不挂修复 -> fullStream 产出 InvalidToolInputError，无 tool-call 与 execute
     const newNoRepairExec = vi.fn();
     const onErrorSpy = vi.fn();
     const upgradedTools = normalizeToolsForAiSdk({
@@ -85,7 +85,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
         execute: newNoRepairExec,
       },
     })!;
-    const blockModel = new MockLanguageModelV1({
+    const blockModel = createMockModelV4({
       doStream: async () => ({
         stream: new ReadableStream({
           start(c) {
@@ -113,11 +113,11 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     for await (const part of blockStream.fullStream) {
       blockParts.push(part);
     }
-    expect(blockParts.some((p) => p.type === 'tool-call')).toBe(false);
-    const errPart = blockParts.find((p) => p.type === 'error');
-    expect(errPart).toBeDefined();
-    expect(InvalidToolArgumentsError.isInstance(errPart.error)).toBe(true);
-    expect(onErrorSpy).toHaveBeenCalled();
+    expect(blockParts.some((p) => p.type === 'tool-call' && !p.invalid)).toBe(false);
+    const invalidCallPart = blockParts.find((p) => p.type === 'tool-call' && p.invalid);
+    expect(invalidCallPart).toBeDefined();
+    expect(InvalidToolInputError.isInstance(invalidCallPart.error)).toBe(true);
+    expect(blockParts.some((p) => p.type === 'tool-error')).toBe(true);
     expect(newNoRepairExec).toHaveBeenCalledTimes(0);
 
     // 3. 新版自愈组：挂载 Stage-1 修复器 -> doGenerate === 0 且产出修正数字 limit: 20
@@ -128,7 +128,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
       usage: { promptTokens: 1, completionTokens: 1 },
       rawCall: { rawPrompt: null, rawSettings: {} },
     }));
-    const healModel = new MockLanguageModelV1({
+    const healModel = createMockModelV4({
       doStream: async () => ({
         stream: new ReadableStream({
           start(c) {
@@ -156,18 +156,18 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
         },
       })!,
       prompt: 'test',
-      experimental_repairToolCall: gateway.createAiSdkToolCallRepair({ model: healModel }),
+      repairToolCall: gateway.createAiSdkToolCallRepair({ model: healModel }),
     });
     for await (const part of healStream.fullStream) {
       if (part.type === 'tool-call') healedCalls.push(part);
     }
     expect(repairSpy).toHaveBeenCalledTimes(0);
     expect(healedCalls).toHaveLength(1);
-    expect(healedCalls[0].args).toEqual({ keyword: 'err', limit: 20 });
+    expect(healedCalls[0].input).toEqual({ keyword: 'err', limit: 20 });
 
     // 子用例 B: 外围包装与语法畸形 (<think> + ```json + 尾逗号) 零 Token 修复
     const wrappedCalls: any[] = [];
-    const dirtyModel = new MockLanguageModelV1({
+    const dirtyModel = createMockModelV4({
       doStream: async () => ({
         stream: new ReadableStream({
           start(c) {
@@ -192,17 +192,17 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
         search_logs: { description: 'search logs', parameters: rawSchema },
       })!,
       prompt: 'test',
-      experimental_repairToolCall: gateway.createAiSdkToolCallRepair({ model: dirtyModel }),
+      repairToolCall: gateway.createAiSdkToolCallRepair({ model: dirtyModel }),
     });
     for await (const part of dirtyStream.fullStream) {
       if (part.type === 'tool-call') wrappedCalls.push(part);
     }
     expect(repairSpy).toHaveBeenCalledTimes(0);
-    expect(wrappedCalls[0].args).toEqual({ keyword: 'warn', limit: 5 });
+    expect(wrappedCalls[0].input).toEqual({ keyword: 'warn', limit: 5 });
 
     // 子用例 C: NoSuchToolError 唯一规范化命中 vs 真歧义升级 Stage-2
     const uniqueOut: any[] = [];
-    const uniqueModel = new MockLanguageModelV1({
+    const uniqueModel = createMockModelV4({
       doStream: async () => ({
         stream: new ReadableStream({
           start(c) {
@@ -228,7 +228,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
         search_logs: { description: 'logs', parameters: rawSchema },
       })!,
       prompt: 'test',
-      experimental_repairToolCall: gateway.createAiSdkToolCallRepair({ model: uniqueModel }),
+      repairToolCall: gateway.createAiSdkToolCallRepair({ model: uniqueModel }),
     });
     for await (const part of uniqueStream.fullStream) {
       if (part.type === 'tool-call') uniqueOut.push(part);
@@ -244,7 +244,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
       rawCall: { rawPrompt: null, rawSettings: {} },
     }));
     const ambigOut: any[] = [];
-    const ambigModel = new MockLanguageModelV1({
+    const ambigModel = createMockModelV4({
       doStream: async () => ({
         stream: new ReadableStream({
           start(c) {
@@ -270,7 +270,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
         'get-weather': { description: 'w2', parameters: { type: 'object', properties: { city: { type: 'string' } }, required: ['city'] } },
       })!,
       prompt: 'test',
-      experimental_repairToolCall: gateway.createAiSdkToolCallRepair({ model: ambigModel }),
+      repairToolCall: gateway.createAiSdkToolCallRepair({ model: ambigModel }),
     });
     for await (const part of ambigStream.fullStream) {
       if (part.type === 'tool-call') ambigOut.push(part);
@@ -314,7 +314,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
 
     let reflectRound = 0;
     const usageEvents: any[] = [];
-    const multiRoundModel = new MockLanguageModelV1({
+    const multiRoundModel = createMockModelV4({
       doStream: async () => ({
         stream: new ReadableStream({
           start(c) {
@@ -357,12 +357,13 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
       tools: {
         create_leave: {
           description: 'create leave',
+          inputSchema: leaveParams,
           parameters: leaveParams,
           execute: leaveExecSpy,
         },
       },
       prompt: 'apply leave',
-      experimental_repairToolCall: gateway.createAiSdkToolCallRepair({
+      repairToolCall: gateway.createAiSdkToolCallRepair({
         model: multiRoundModel,
         maxModelRepairAttempts: 99, // 测试钳制
         onRepairUsage: (u, meta) => usageEvents.push({ u, meta }),
@@ -405,7 +406,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
       usage: { promptTokens: 5, completionTokens: 5 },
       rawCall: { rawPrompt: null, rawSettings: {} },
     }));
-    const secModel = new MockLanguageModelV1({
+    const secModel = createMockModelV4({
       doStream: async () => ({
         stream: new ReadableStream({
           start(c) {
@@ -429,7 +430,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
       model: secModel,
       tools: exposedTools,
       prompt: 'drop db',
-      experimental_repairToolCall: gateway.createAiSdkToolCallRepair({
+      repairToolCall: gateway.createAiSdkToolCallRepair({
         model: secModel,
         maxModelRepairAttempts: 1,
       }),
@@ -439,7 +440,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     }
     expect(whitelistTools).toEqual({});
     expect(dangerousExec).toHaveBeenCalledTimes(0);
-    expect(secParts.some((p) => p.type === 'error')).toBe(true);
+    expect(secParts.some((p) => p.type === 'tool-error' || p.type === 'error' || (p.type === 'tool-call' && p.invalid))).toBe(true);
   });
 
   it('UT-M07-GW-03: 每轮重算预算超限零上游调用、AbortSignal 中止、executeTool 直调单次转换兼顾权限与 HITL', async () => {
@@ -461,7 +462,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
 
     const gateway = new ToolExecutionGateway(parser, registry, capRegistry);
     const overBudgetSpy = vi.fn();
-    const budgetModel = new MockLanguageModelV1({
+    const budgetModel = createMockModelV4({
       doGenerate: overBudgetSpy,
     });
 
@@ -475,11 +476,10 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     const repaired = await repairFn({
       system: 'sys',
       messages: [{ role: 'user', content: 'A'.repeat(2600) }],
-      toolCall: {
-        toolCallType: 'function',
+      toolCall: { type: 'tool-call',
         toolCallId: 'c_budget',
         toolName: 'search_logs',
-        args: '{}',
+        input: '{}',
       },
       tools: normalizeToolsForAiSdk({
         search_logs: {
@@ -491,14 +491,14 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
           },
         },
       })!,
-      parameterSchema: () => ({
+      inputSchema: () => ({
         type: 'object',
         required: ['keyword'],
         properties: { keyword: { type: 'string', description: 'D'.repeat(2400) } },
       }),
-      error: new InvalidToolArgumentsError({
+      error: new InvalidToolInputError({
         toolName: 'search_logs',
-        toolArgs: '{}',
+        toolInput: '{}',
         cause: new Error('missing keyword'),
       }),
     });
@@ -512,10 +512,10 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
       gateway.createAiSdkToolCallRepair({ model: budgetModel, abortSignal: ac.signal })({
         system: undefined,
         messages: [],
-        toolCall: { toolCallType: 'function', toolCallId: 'c_ab', toolName: 'search_logs', args: '{}' },
+        toolCall: { type: 'tool-call', toolCallId: 'c_ab', toolName: 'search_logs', input: '{}' },
         tools: {},
-        parameterSchema: () => ({ type: 'object' }),
-        error: new InvalidToolArgumentsError({ toolName: 'search_logs', toolArgs: '{}', cause: new Error('e') }),
+        inputSchema: () => ({ type: 'object' }),
+        error: new InvalidToolInputError({ toolName: 'search_logs', toolInput: '{}', cause: new Error('e') }),
       }),
     ).rejects.toThrow();
 
@@ -590,7 +590,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     // executeTool 直调支持 Stage-2 模型反思自愈 + 未知 usage 标记 + 耗尽抛出 AI_TOOL_VALIDATION_FAILED
     let directRound = 0;
     const directUsageLog: any[] = [];
-    const directRepairModel = new MockLanguageModelV1({
+    const directRepairModel = createMockModelV4({
       doGenerate: async () => {
         directRound += 1;
         if (directRound === 1) {
@@ -616,7 +616,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     expect(repairedDirect).toEqual({ finalCount: 17 });
     expect(directUsageLog[0].hasUnknownStep).toBe(true);
 
-    const alwaysBadDirect = new MockLanguageModelV1({
+    const alwaysBadDirect = createMockModelV4({
       doGenerate: async () => ({
         text: '{"count":"bad"}',
         finishReason: 'stop',
@@ -633,7 +633,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
 
     // Stage-2 反思遇到非 JSON 字符串、缺失 arguments 信封与模型异常中止边界
     let strangeAttempt = 0;
-    const strangeModel = new MockLanguageModelV1({
+    const strangeModel = createMockModelV4({
       doGenerate: async () => {
         strangeAttempt += 1;
         if (strangeAttempt === 1) {
@@ -668,25 +668,25 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
       messages: [
         { role: 'assistant', content: [{ type: 'text', text: 'checking' }, { type: 'tool-call', toolCallId: 'x', toolName: 'search_logs', args: {} }] },
       ],
-      toolCall: { toolCallType: 'function', toolCallId: 'c_str', toolName: 'search_logs', args: '{}' },
+      toolCall: { type: 'tool-call', toolCallId: 'c_str', toolName: 'search_logs', input: '{}' },
       tools: normalizeToolsForAiSdk({
         search_logs: {
           description: 'logs',
           parameters: { type: 'object', required: ['keyword'], properties: { keyword: { type: 'string' } } },
         },
       })!,
-      parameterSchema: () => ({
+      inputSchema: () => ({
         type: 'object',
         required: ['keyword'],
         properties: { keyword: { type: 'string' } },
       }),
-      error: new InvalidToolArgumentsError({ toolName: 'search_logs', toolArgs: '{}', cause: new Error('missing') }),
+      error: new InvalidToolInputError({ toolName: 'search_logs', toolInput: '{}', cause: new Error('missing') }),
     });
-    expect(strangeOut?.args).toBe('{"keyword":"fixed"}');
+    expect(strangeOut?.input).toBe('{"keyword":"fixed"}');
 
     // Stage-2 generateText 抛出网络异常时记 unknown usage 并优雅返回 null
     const errUsageSpy = vi.fn();
-    const throwingModel = new MockLanguageModelV1({
+    const throwingModel = createMockModelV4({
       doGenerate: async () => {
         throw new Error('upstream 500');
       },
@@ -697,12 +697,12 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     })({
       system: undefined,
       messages: [],
-      toolCall: { toolCallType: 'function', toolCallId: 'c_th', toolName: 'search_logs', args: '{}' },
+      toolCall: { type: 'tool-call', toolCallId: 'c_th', toolName: 'search_logs', input: '{}' },
       tools: normalizeToolsForAiSdk({
         search_logs: { parameters: { type: 'object', required: ['keyword'], properties: { keyword: { type: 'string' } } } },
       })!,
-      parameterSchema: () => ({ type: 'object', required: ['keyword'], properties: { keyword: { type: 'string' } } }),
-      error: new InvalidToolArgumentsError({ toolName: 'search_logs', toolArgs: '{}', cause: new Error('missing') }),
+      inputSchema: () => ({ type: 'object', required: ['keyword'], properties: { keyword: { type: 'string' } } }),
+      error: new InvalidToolInputError({ toolName: 'search_logs', toolInput: '{}', cause: new Error('missing') }),
     });
     expect(nullRes).toBeNull();
     expect(errUsageSpy.mock.calls[0][0].hasUnknownStep).toBe(true);
@@ -741,7 +741,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     })!;
 
     // 1. 同流两个不同 toolCallId (call_1, call_2) 均缺失 count 触发修复，且修复引擎产出相同合法 JSON
-    const stream1Model = new MockLanguageModelV1({
+    const stream1Model = createMockModelV4({
       doStream: async () => ({
         stream: new ReadableStream({
           start(c) {
@@ -777,7 +777,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
       model: stream1Model,
       tools,
       prompt: 'run two calls',
-      experimental_repairToolCall: gateway.createAiSdkToolCallRepair({ model: stream1Model }),
+      repairToolCall: gateway.createAiSdkToolCallRepair({ model: stream1Model }),
     });
     for await (const _ of res1.fullStream) {
       // drain
@@ -790,7 +790,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
 
     // 2. 故障场景 1 (修复期 .refine() 失败) + 故障场景 2 (成功写槽后异常退出) 后紧跟 call_next
     // 故障场景 1: call_fail 反思仍不满足 rawTag.startsWith('ok:')
-    const failRefineModel = new MockLanguageModelV1({
+    const failRefineModel = createMockModelV4({
       doStream: async () => ({
         stream: new ReadableStream({
           start(c) {
@@ -818,7 +818,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
       model: failRefineModel,
       tools,
       prompt: 'fail refine',
-      experimental_repairToolCall: gateway.createAiSdkToolCallRepair({
+      repairToolCall: gateway.createAiSdkToolCallRepair({
         model: failRefineModel,
         maxModelRepairAttempts: 1,
       }),
@@ -828,7 +828,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     }
 
     // 故障场景 2: 写槽完成瞬间注入异常中止 (onAfterSlotCommitted throw)，阻止常规返回消费该槽位
-    const abortAfterSlotModel = new MockLanguageModelV1({
+    const abortAfterSlotModel = createMockModelV4({
       doStream: async () => ({
         stream: new ReadableStream({
           start(c) {
@@ -856,7 +856,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
       model: abortAfterSlotModel,
       tools,
       prompt: 'abort after commit',
-      experimental_repairToolCall: gateway.createAiSdkToolCallRepair({
+      repairToolCall: gateway.createAiSdkToolCallRepair({
         model: abortAfterSlotModel,
         onAfterSlotCommitted: () => {
           throw new Error('Injected fault right after handoff slot commit');
@@ -870,7 +870,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     // 紧随其后 call_next 使用一模一样参数 { count: 1, rawTag: 'ok:same' }：校验调用次数严格 +1 且 traceId === 该次新生成值
     const beforeNextCalls = postTransformSpy.mock.calls.length;
     const execCountBeforeNext = executedArgs.length;
-    const nextModel = new MockLanguageModelV1({
+    const nextModel = createMockModelV4({
       doStream: async () => ({
         stream: new ReadableStream({
           start(c) {
@@ -892,7 +892,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
       model: nextModel,
       tools,
       prompt: 'next clean call',
-      experimental_repairToolCall: gateway.createAiSdkToolCallRepair({ model: nextModel }),
+      repairToolCall: gateway.createAiSdkToolCallRepair({ model: nextModel }),
     });
     for await (const _ of nextStream.fullStream) {
       // drain
@@ -929,17 +929,16 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     })({
       system: 's',
       messages: [],
-      toolCall: {
-        toolCallType: 'function',
+      toolCall: { type: 'tool-call',
         toolCallId: 's1',
         toolName: 'functions.searchDocs',
-        args: '```json\n{"q":"ok",}\n```',
+        input: '```json\n{"q":"ok",}\n```',
       },
       tools,
-      parameterSchema: () => schema,
+      inputSchema: () => schema,
       error: new NoSuchToolError({ toolName: 'functions.searchDocs', availableTools: ['search_docs'] }),
     });
-    expect(s1).toMatchObject({ toolName: 'search_docs', args: '{"q":"ok"}' });
+    expect(s1).toMatchObject({ toolName: 'search_docs', input: '{"q":"ok"}' });
     expect(attempts.some((e) => e.stage === 'deterministic' && e.success)).toBe(true);
 
     // 2. maxModelRepairAttempts=0 + NoSuchToolError 无可用匹配 -> 触发 Stage-1 diagnostics 并直接返回 null
@@ -949,21 +948,20 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     })({
       system: 's',
       messages: [],
-      toolCall: {
-        toolCallType: 'function',
+      toolCall: { type: 'tool-call',
         toolCallId: 's1_nomatch',
         toolName: 'unknown_tool',
-        args: '{}',
+        input: '{}',
       },
       tools,
-      parameterSchema: () => schema,
+      inputSchema: () => schema,
       error: new NoSuchToolError({ toolName: 'unknown_tool', availableTools: ['search_docs'] }),
     });
     expect(s1NoMatch).toBeNull();
 
     // 3. Stage-2 越权选择白名单外工具 -> 触发 tool_outside_whitelist 反馈 -> 第2轮选回合法工具成功；且覆盖长消息/长参数裁剪
     let wlAttempt = 0;
-    const wlModel = new MockLanguageModelV1({
+    const wlModel = createMockModelV4({
       doGenerate: async () => {
         wlAttempt += 1;
         if (wlAttempt === 1) {
@@ -995,17 +993,16 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     })({
       system: 's',
       messages: longMsgs as any,
-      toolCall: {
-        toolCallType: 'function',
+      toolCall: { type: 'tool-call',
         toolCallId: 'wl_1',
         toolName: 'search_docs',
-        args: `{"bad":"${'x'.repeat(5000)}"}`,
+        input: `{"bad":"${'x'.repeat(5000)}"}`,
       },
       tools,
-      parameterSchema: () => schema,
-      error: new InvalidToolArgumentsError({ toolName: 'search_docs', toolArgs: '{}', cause: new Error('missing') }),
+      inputSchema: () => schema,
+      error: new InvalidToolInputError({ toolName: 'search_docs', toolInput: '{}', cause: new Error('missing') }),
     });
-    expect(wlRes?.args).toBe('{"q":"fixed"}');
+    expect(wlRes?.input).toBe('{"q":"fixed"}');
     expect(attempts.some((e) => e.reason === 'tool_outside_whitelist')).toBe(true);
 
     // 4. Stage-2 超小上下文窗口 (qwen-max 32k) 触发预算溢出裁剪并零上游请求返回 null (context_budget_exceeded)
@@ -1020,7 +1017,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     })!;
     const budgetDoGenerate = vi.fn();
     const budgetNull = await gateway.createAiSdkToolCallRepair({
-      model: new MockLanguageModelV1({ doGenerate: budgetDoGenerate }),
+      model: createMockModelV4({ doGenerate: budgetDoGenerate }),
       modelId: 'qwen-max',
       providerId: 'dashscope-proxy',
       repairMaxTokens: 512,
@@ -1028,10 +1025,10 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     })({
       system: 's',
       messages: [{ role: 'user', content: 'H'.repeat(30000) }],
-      toolCall: { toolCallType: 'function', toolCallId: 'b_ov', toolName: 'search_docs', args: '{}' },
+      toolCall: { type: 'tool-call', toolCallId: 'b_ov', toolName: 'search_docs', input: '{}' },
       tools: hugeTools,
-      parameterSchema: () => hugeSchema,
-      error: new InvalidToolArgumentsError({ toolName: 'search_docs', toolArgs: '{}', cause: new Error('err') }),
+      inputSchema: () => hugeSchema,
+      error: new InvalidToolInputError({ toolName: 'search_docs', toolInput: '{}', cause: new Error('err') }),
     });
     expect(budgetNull).toBeNull();
     expect(budgetDoGenerate).not.toHaveBeenCalled();
@@ -1047,14 +1044,14 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
       })({
         system: 's',
         messages: [],
-        toolCall: { toolCallType: 'function', toolCallId: 'ab_1', toolName: 'search_docs', args: '{}' },
+        toolCall: { type: 'tool-call', toolCallId: 'ab_1', toolName: 'search_docs', input: '{}' },
         tools,
-        parameterSchema: () => schema,
-        error: new InvalidToolArgumentsError({ toolName: 'search_docs', toolArgs: '{}', cause: new Error('err') }),
+        inputSchema: () => schema,
+        error: new InvalidToolInputError({ toolName: 'search_docs', toolInput: '{}', cause: new Error('err') }),
       }),
     ).rejects.toMatchObject({ name: 'AbortError' });
 
-    const abortInModel = new MockLanguageModelV1({
+    const abortInModel = createMockModelV4({
       doGenerate: async () => {
         const err = new Error('aborted during network');
         err.name = 'AbortError';
@@ -1065,16 +1062,16 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
       gateway.createAiSdkToolCallRepair({ model: abortInModel })({
         system: 's',
         messages: [],
-        toolCall: { toolCallType: 'function', toolCallId: 'ab_2', toolName: 'search_docs', args: '{}' },
+        toolCall: { type: 'tool-call', toolCallId: 'ab_2', toolName: 'search_docs', input: '{}' },
         tools,
-        parameterSchema: () => schema,
-        error: new InvalidToolArgumentsError({ toolName: 'search_docs', toolArgs: '{}', cause: new Error('err') }),
+        inputSchema: () => schema,
+        error: new InvalidToolInputError({ toolName: 'search_docs', toolInput: '{}', cause: new Error('err') }),
       }),
     ).rejects.toMatchObject({ name: 'AbortError' });
 
     // 6. parameterSchema 抛错兜底走 aiSdkSchema & Stage-2 参数反思失败后触发多轮裁剪 (repairConversation.length > 1)
     let multiTurn = 0;
-    const multiFailModel = new MockLanguageModelV1({
+    const multiFailModel = createMockModelV4({
       doGenerate: async () => {
         multiTurn += 1;
         if (multiTurn === 1) {
@@ -1103,14 +1100,14 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     })({
       system: 's',
       messages: [],
-      toolCall: { toolCallType: 'function', toolCallId: 'p_err', toolName: 'search_docs', args: '{}' },
+      toolCall: { type: 'tool-call', toolCallId: 'p_err', toolName: 'search_docs', input: '{}' },
       tools,
-      parameterSchema: () => {
+      inputSchema: () => {
         throw new Error('param lookup failed');
       },
-      error: new InvalidToolArgumentsError({ toolName: 'search_docs', toolArgs: '{}', cause: new Error('err') }),
+      error: new InvalidToolInputError({ toolName: 'search_docs', toolInput: '{}', cause: new Error('err') }),
     });
-    expect(paramThrowOut?.args).toBe('{"q":"ok_on_2"}');
+    expect(paramThrowOut?.input).toBe('{"q":"ok_on_2"}');
 
     // 7. executeTool 服务端直调入口：无 registry 报错、pre-aborted 阻断与 Stage-2 自愈执行成功
     await expect(new ToolExecutionGateway(parser).executeTool('any', {}, ctx)).rejects.toMatchObject({
@@ -1140,7 +1137,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     const directRepairUsage: any[] = [];
     const directAttempts: any[] = [];
     const sumRes = await directGw.executeTool('direct_calc', '{"a":1}', ctx, {
-      model: new MockLanguageModelV1({
+      model: createMockModelV4({
         doGenerate: async () => ({
           text: '{"a":1,"b":2}',
           finishReason: 'stop',
@@ -1163,7 +1160,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     const plainGw = new ToolExecutionGateway(parser, directReg);
     await expect(
       plainGw.executeTool('direct_calc', '{"a":1}', ctx, {
-        model: new MockLanguageModelV1({
+        model: createMockModelV4({
           doGenerate: async () => ({
             text: '{"a":1}',
             finishReason: 'stop',
@@ -1181,10 +1178,10 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     })({
       system: 's',
       messages: [],
-      toolCall: { toolCallType: 'function', toolCallId: 'nt', toolName: 'x', args: { raw: 1 } as any },
+      toolCall: { type: 'tool-call', toolCallId: 'nt', toolName: 'x', input: { raw: 1 } as any },
       tools: undefined as any,
-      parameterSchema: () => ({}),
-      error: new InvalidToolArgumentsError({ toolName: 'x', toolArgs: '{}', cause: new Error('e') }),
+      inputSchema: () => ({}),
+      error: new InvalidToolInputError({ toolName: 'x', toolInput: '{}', cause: new Error('e') }),
     });
     expect(nullToolsRes).toBeNull();
 
@@ -1219,7 +1216,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     // (b) Stage-2 修复模型（AI SDK 回调与直调 executeTool）遇到 AbortError / 网络失败时均先登记未知用量再上抛
     const aiSdkAbortUsages: any[] = [];
     const aiSdkAbortCtrl = new AbortController();
-    const abortMidRepairModel = new MockLanguageModelV1({
+    const abortMidRepairModel = createMockModelV4({
       doGenerate: async () => {
         aiSdkAbortCtrl.abort('repair_aborted');
         const e = new Error('repair aborted');
@@ -1235,15 +1232,15 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
       })({
         system: 's',
         messages: [],
-        toolCall: { toolCallType: 'function', toolCallId: 'ab_u', toolName: 'direct_calc', args: '{}' },
+        toolCall: { type: 'tool-call', toolCallId: 'ab_u', toolName: 'direct_calc', input: '{}' },
         tools: normalizeToolsForAiSdk({
           direct_calc: {
             description: 'd',
             parameters: { type: 'object', required: ['a'], properties: { a: { type: 'number' } } },
           },
         })!,
-        parameterSchema: () => ({ type: 'object', required: ['a'], properties: { a: { type: 'number' } } }),
-        error: new InvalidToolArgumentsError({ toolName: 'direct_calc', toolArgs: '{}', cause: new Error('e') }),
+        inputSchema: () => ({ type: 'object', required: ['a'], properties: { a: { type: 'number' } } }),
+        error: new InvalidToolInputError({ toolName: 'direct_calc', toolInput: '{}', cause: new Error('e') }),
       }),
     ).rejects.toMatchObject({ name: 'AbortError' });
     expect(aiSdkAbortUsages).toHaveLength(1);
@@ -1251,7 +1248,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
 
     const directAbortUsages: any[] = [];
     const directAbortCtrl = new AbortController();
-    const directNetErrModel = new MockLanguageModelV1({
+    const directNetErrModel = createMockModelV4({
       doGenerate: async () => {
         directAbortCtrl.abort('direct_repair_abort');
         const e = new Error('direct aborted');
@@ -1315,7 +1312,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
         },
       }),
     );
-    const dagModel = new MockLanguageModelV1({
+    const dagModel = createMockModelV4({
       doStream: async () => ({
         stream: new ReadableStream({
           start(c) {
@@ -1343,7 +1340,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
       model: dagModel,
       tools: dagReg.toAiSdkTools(ctx),
       prompt: 'test shared dag repair',
-      experimental_repairToolCall: gateway.createAiSdkToolCallRepair({
+      repairToolCall: gateway.createAiSdkToolCallRepair({
         model: dagModel,
         maxModelRepairAttempts: 2,
       }),
@@ -1376,7 +1373,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
       );
 
       const repairAttempts: any[] = [];
-      const slowModel = new MockLanguageModelV1({
+      const slowModel = createMockModelV4({
         doStream: async () => ({
           stream: new ReadableStream({
             start(c) {
@@ -1406,7 +1403,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
         tools: slowReg.toAiSdkTools(ctx),
         prompt: 'slow abort check',
         abortSignal: slowAbortCtrl.signal,
-        experimental_repairToolCall: gateway.createAiSdkToolCallRepair({
+        repairToolCall: gateway.createAiSdkToolCallRepair({
           model: slowModel,
           abortSignal: slowAbortCtrl.signal,
           onRepairAttempt: (ev) => repairAttempts.push(ev),
@@ -1436,11 +1433,11 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
       })({
         system: 's',
         messages: [],
-        toolCall: { toolCallType: 'function', toolCallId: 'cb_ab', toolName: 'functions.calcX', args: '{"n":1}' },
+        toolCall: { type: 'tool-call', toolCallId: 'cb_ab', toolName: 'functions.calcX', input: '{"n":1}' },
         tools: normalizeToolsForAiSdk({
           calcX: { description: 'x', parameters: { type: 'object', properties: { n: { type: 'number' } } } },
         })!,
-        parameterSchema: () => ({ type: 'object', properties: { n: { type: 'number' } } }),
+        inputSchema: () => ({ type: 'object', properties: { n: { type: 'number' } } }),
         error: new NoSuchToolError({ toolName: 'functions.calcX', availableTools: ['calcX'] }),
       }),
     ).rejects.toMatchObject({ name: 'AbortError' });
@@ -1473,7 +1470,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
 
     await expect(
       directSlowGw.executeTool('direct_slow_tool', '{"a":1}', ctx, {
-        model: new MockLanguageModelV1({
+        model: createMockModelV4({
           doGenerate: async () => {
             throw new Error('network_502');
           },
@@ -1508,9 +1505,9 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
             ] as any,
           },
         ],
-        toolCall: { toolCallType: 'function', toolCallId: 't_pre', toolName: 'calc', args: { num: 1 } },
+        toolCall: { type: 'tool-call', toolCallId: 't_pre', toolName: 'calc', input: { num: 1 } },
         tools: {},
-        parameterSchema: () => {
+        inputSchema: () => {
           throw new Error('schema_missing');
         },
         error: new NoSuchToolError({ toolName: 'calc', availableTools: [] }),
@@ -1521,7 +1518,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     let repairStep = 0;
     const repairAttempts: any[] = [];
     const repairUsages: any[] = [];
-    const mockRepairModel = new MockLanguageModelV1({
+    const mockRepairModel = createMockModelV4({
       doGenerate: async () => {
         repairStep += 1;
         if (repairStep === 1) {
@@ -1572,17 +1569,16 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
           ] as any,
         },
       ],
-      toolCall: {
-        toolCallType: 'function',
+      toolCall: { type: 'tool-call',
         toolCallId: 'c_multi',
         toolName: 'target_tool',
-        args: 'invalid_raw',
+        input: 'invalid_raw',
       },
       tools: targetTools,
-      parameterSchema: () => targetToolSchema as any,
-      error: new InvalidToolArgumentsError({
+      inputSchema: () => targetToolSchema as any,
+      error: new InvalidToolInputError({
         toolName: 'target_tool',
-        toolArgs: 'invalid_raw',
+        toolInput: 'invalid_raw',
         cause: new Error('Bad json'),
       }),
     });
@@ -1594,7 +1590,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     // 2b. Whitelist & missing arguments envelope
     let repairStepB = 0;
     const repairAttemptsB: any[] = [];
-    const mockRepairModelB = new MockLanguageModelV1({
+    const mockRepairModelB = createMockModelV4({
       doGenerate: async () => {
         repairStepB += 1;
         if (repairStepB === 1) {
@@ -1631,10 +1627,10 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     })({
       system: 'system prompt',
       messages: [],
-      toolCall: { toolCallType: 'function', toolCallId: 'c_multi_b', toolName: 'target_tool', args: 'invalid' },
+      toolCall: { type: 'tool-call', toolCallId: 'c_multi_b', toolName: 'target_tool', input: 'invalid' },
       tools: targetTools,
-      parameterSchema: () => targetToolSchema as any,
-      error: new InvalidToolArgumentsError({ toolName: 'target_tool', toolArgs: 'invalid', cause: new Error('Bad') }),
+      inputSchema: () => targetToolSchema as any,
+      error: new InvalidToolInputError({ toolName: 'target_tool', toolInput: 'invalid', cause: new Error('Bad') }),
     });
     expect(multiRepairResB).toBeDefined();
     expect(repairAttemptsB.some((a) => a.reason === 'tool_outside_whitelist')).toBe(true);
@@ -1644,7 +1640,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     // 3. Repair generateText throwing error with complete usage
     const errUsageAttempts: any[] = [];
     const errUsages: any[] = [];
-    const errModel = new MockLanguageModelV1({
+    const errModel = createMockModelV4({
       doGenerate: async () => {
         const err: any = new Error('Upstream overloaded');
         err.usage = { promptTokens: 25, completionTokens: 10 };
@@ -1659,10 +1655,10 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     })({
       system: 's',
       messages: [],
-      toolCall: { toolCallType: 'function', toolCallId: 'c_err', toolName: 'target_tool', args: '{}' },
+      toolCall: { type: 'tool-call', toolCallId: 'c_err', toolName: 'target_tool', input: '{}' },
       tools: targetTools,
-      parameterSchema: () => targetToolSchema as any,
-      error: new InvalidToolArgumentsError({ toolName: 'target_tool', toolArgs: '{}', cause: new Error('Bad') }),
+      inputSchema: () => targetToolSchema as any,
+      error: new InvalidToolInputError({ toolName: 'target_tool', toolInput: '{}', cause: new Error('Bad') }),
     });
     expect(errRepairRes).toBeNull();
     expect(errUsages[0].u.promptTokens).toBe(25);
@@ -1670,7 +1666,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
 
     // 4. Abort between generateText and JSON parse in reflection loop
     const postGenAbortCtrl = new AbortController();
-    const abortAfterGenModel = new MockLanguageModelV1({
+    const abortAfterGenModel = createMockModelV4({
       doGenerate: async () => {
         postGenAbortCtrl.abort('aborted_after_generate');
         return {
@@ -1688,16 +1684,16 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
       })({
         system: 's',
         messages: [],
-        toolCall: { toolCallType: 'function', toolCallId: 'c_post_ab', toolName: 'target_tool', args: '{}' },
+        toolCall: { type: 'tool-call', toolCallId: 'c_post_ab', toolName: 'target_tool', input: '{}' },
         tools: targetTools,
-        parameterSchema: () => targetToolSchema as any,
-        error: new InvalidToolArgumentsError({ toolName: 'target_tool', toolArgs: '{}', cause: new Error('Bad') }),
+        inputSchema: () => targetToolSchema as any,
+        error: new InvalidToolInputError({ toolName: 'target_tool', toolInput: '{}', cause: new Error('Bad') }),
       }),
     ).rejects.toMatchObject({ name: 'AbortError' });
 
     // 5. Budget exceed compaction: round 1 fails, round 2 budget not allowed with length > 1
     let budgetStep = 0;
-    const budgetCompactionModel = new MockLanguageModelV1({
+    const budgetCompactionModel = createMockModelV4({
       doGenerate: async () => {
         budgetStep += 1;
         return {
@@ -1724,10 +1720,10 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     })({
       system: 's',
       messages: [{ role: 'user', content: 'test msg' }],
-      toolCall: { toolCallType: 'function', toolCallId: 'c_bg', toolName: 'target_tool', args: '{}' },
+      toolCall: { type: 'tool-call', toolCallId: 'c_bg', toolName: 'target_tool', input: '{}' },
       tools: targetTools,
-      parameterSchema: () => targetToolSchema as any,
-      error: new InvalidToolArgumentsError({ toolName: 'target_tool', toolArgs: '{}', cause: new Error('Bad') }),
+      inputSchema: () => targetToolSchema as any,
+      error: new InvalidToolInputError({ toolName: 'target_tool', toolInput: '{}', cause: new Error('Bad') }),
     });
     expect(budgetRes).toBeNull();
 
@@ -1735,7 +1731,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     const loopAbortCtrl = new AbortController();
     await expect(
       gateway.createAiSdkToolCallRepair({
-        model: new MockLanguageModelV1({
+        model: createMockModelV4({
           doGenerate: async () => ({
             text: 'invalid json {{{{',
             finishReason: 'stop' as const,
@@ -1751,15 +1747,15 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
       })({
         system: 's',
         messages: [],
-        toolCall: { toolCallType: 'function', toolCallId: 'c_loop_ab', toolName: 'target_tool', args: '{}' },
+        toolCall: { type: 'tool-call', toolCallId: 'c_loop_ab', toolName: 'target_tool', input: '{}' },
         tools: targetTools,
-        parameterSchema: () => targetToolSchema as any,
-        error: new InvalidToolArgumentsError({ toolName: 'target_tool', toolArgs: '{}', cause: new Error('Bad') }),
+        inputSchema: () => targetToolSchema as any,
+        error: new InvalidToolInputError({ toolName: 'target_tool', toolInput: '{}', cause: new Error('Bad') }),
       }),
     ).rejects.toMatchObject({ name: 'AbortError' });
 
     // 5c. Proposal without toolName fallback to toolCall.toolName (L401) and unknown fallback to '' (L402)
-    const noToolNameModel = new MockLanguageModelV1({
+    const noToolNameModel = createMockModelV4({
       doGenerate: async () => ({
         text: JSON.stringify({ arguments: { val: 42 } }),
         finishReason: 'stop' as const,
@@ -1773,10 +1769,10 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     })({
       system: 's',
       messages: [],
-      toolCall: { toolCallType: 'function', toolCallId: 'c_no_tn', toolName: 'target_tool', args: '{}' },
+      toolCall: { type: 'tool-call', toolCallId: 'c_no_tn', toolName: 'target_tool', input: '{}' },
       tools: targetTools,
-      parameterSchema: () => targetToolSchema as any,
-      error: new InvalidToolArgumentsError({ toolName: 'target_tool', toolArgs: '{}', cause: new Error('Bad') }),
+      inputSchema: () => targetToolSchema as any,
+      error: new InvalidToolInputError({ toolName: 'target_tool', toolInput: '{}', cause: new Error('Bad') }),
     });
     expect(noToolNameRes).toBeDefined();
     expect(noToolNameRes?.toolName).toBe('target_tool');
@@ -1790,9 +1786,9 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     })({
       system: 's',
       messages: [],
-      toolCall: { toolCallType: 'function', toolCallId: 'c_unk', toolName: 'unknown_tool', args: '{}' },
+      toolCall: { type: 'tool-call', toolCallId: 'c_unk', toolName: 'unknown_tool', input: '{}' },
       tools: targetTools,
-      parameterSchema: () => targetToolSchema as any,
+      inputSchema: () => targetToolSchema as any,
       error: new NoSuchToolError({ toolName: 'unknown_tool', availableTools: ['target_tool'] }),
     });
     expect(unknownToolAttempts.some((a) => a.reason === 'tool_outside_whitelist')).toBe(true);
@@ -1807,7 +1803,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     };
     const schemaFallbackAttempts: any[] = [];
     await gateway.createAiSdkToolCallRepair({
-      model: new MockLanguageModelV1({
+      model: createMockModelV4({
         doGenerate: async () => ({
           text: JSON.stringify({ toolName: 'ai_sdk_tool', arguments: { num: 99 } }),
           finishReason: 'stop' as const,
@@ -1820,12 +1816,12 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     })({
       system: 's',
       messages: [],
-      toolCall: { toolCallType: 'function', toolCallId: 'c_ai_sdk', toolName: 'ai_sdk_tool', args: '{}' },
+      toolCall: { type: 'tool-call', toolCallId: 'c_ai_sdk', toolName: 'ai_sdk_tool', input: '{}' },
       tools: aiSdkTools as any,
-      parameterSchema: () => {
+      inputSchema: () => {
         throw new Error('param_schema_boom');
       },
-      error: new InvalidToolArgumentsError({ toolName: 'ai_sdk_tool', toolArgs: '{}', cause: new Error('Bad') }),
+      error: new InvalidToolInputError({ toolName: 'ai_sdk_tool', toolInput: '{}', cause: new Error('Bad') }),
     });
     expect(schemaFallbackAttempts.some((a) => a.success === true)).toBe(true);
 
@@ -1915,7 +1911,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
 
     // Direct repair error with complete usage
     const directUsages: any[] = [];
-    const directErrModel = new MockLanguageModelV1({
+    const directErrModel = createMockModelV4({
       doGenerate: async () => {
         const err: any = new Error('Direct repair model failure');
         err.usage = { promptTokens: 30, completionTokens: 15 };
@@ -1949,7 +1945,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
         { count: -1 },
         ctx,
         {
-          model: new MockLanguageModelV1({
+          model: createMockModelV4({
             doGenerate: async () => ({
               text: '{}',
               finishReason: 'stop' as const,
@@ -2016,7 +2012,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
         {
           abortSignal: loopSignal,
           maxModelRepairAttempts: 2,
-          model: new MockLanguageModelV1({ doGenerate: async () => ({ text: '{}' } as any) }),
+          model: createMockModelV4({ doGenerate: async () => ({ text: '{}' } as any) }),
         },
       ),
     ).rejects.toMatchObject({ message: 'direct_loop_abort_check' });
@@ -2029,7 +2025,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
         { count: -1 },
         ctx,
         {
-          model: new MockLanguageModelV1({
+          model: createMockModelV4({
             doGenerate: async () => {
               directPostGenAbort.abort('direct_post_gen_abort');
               return {
@@ -2048,7 +2044,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
 
     // 8e. Truncate recent messages edge cases (part type fallback & non-array content)
     const complexMsgRepair = gateway.createAiSdkToolCallRepair({
-      model: new MockLanguageModelV1({
+      model: createMockModelV4({
         doGenerate: async () => ({
           text: JSON.stringify({ toolName: 'target_tool', arguments: { val: 1 } }),
           finishReason: 'stop' as const,
@@ -2073,16 +2069,16 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
           content: { complex: 'object' } as any,
         },
       ],
-      toolCall: { toolCallType: 'function', toolCallId: 'c_cx', toolName: 'target_tool', args: '{}' },
+      toolCall: { type: 'tool-call', toolCallId: 'c_cx', toolName: 'target_tool', input: '{}' },
       tools: targetTools,
-      parameterSchema: () => targetToolSchema as any,
-      error: new InvalidToolArgumentsError({ toolName: 'target_tool', toolArgs: '{}', cause: new Error('Bad') }),
+      inputSchema: () => targetToolSchema as any,
+      error: new InvalidToolInputError({ toolName: 'target_tool', toolInput: '{}', cause: new Error('Bad') }),
     });
     expect(complexMsgRes).toBeDefined();
 
-    // 8f. Object toolCall.args & undefined role in messages & fallback schema
+    // 8f. Object toolCall.input & undefined role in messages & fallback schema
     const objArgsRepair = gateway.createAiSdkToolCallRepair({
-      model: new MockLanguageModelV1({
+      model: createMockModelV4({
         doGenerate: async () => ({
           text: JSON.stringify({ toolName: 'target_tool', arguments: { val: 2 } }),
           finishReason: 'stop' as const,
@@ -2095,7 +2091,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     const objArgsRes = await objArgsRepair({
       system: 's',
       messages: [{ role: undefined as any, content: undefined as any }],
-      toolCall: { toolCallType: 'function', toolCallId: 'c_obj', toolName: 'target_tool', args: { val: -1 } },
+      toolCall: { type: 'tool-call', toolCallId: 'c_obj', toolName: 'target_tool', input: { val: -1 } },
       tools: {
         target_tool: {
           description: 'target tool',
@@ -2103,10 +2099,10 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
           execute: async () => {},
         },
       },
-      parameterSchema: () => {
+      inputSchema: () => {
         throw new Error('schema_err');
       },
-      error: new InvalidToolArgumentsError({ toolName: 'target_tool', toolArgs: '{}', cause: new Error('') }),
+      error: new InvalidToolInputError({ toolName: 'target_tool', toolInput: '{}', cause: new Error('') }),
     });
     expect(objArgsRes).toBeDefined();
 
@@ -2125,7 +2121,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     // 8i. Error message fallbacks and abort reasons
     const rawErrAttempts: any[] = [];
     const abortDuringGenCtrl = new AbortController();
-    const rawErrModel = new MockLanguageModelV1({
+    const rawErrModel = createMockModelV4({
       doGenerate: async () => {
         abortDuringGenCtrl.abort('aborted_inside_doGenerate');
         throw new Error('normal_error_during_abort');
@@ -2143,9 +2139,9 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
       })({
         system: 's',
         messages: [],
-        toolCall: { toolCallType: 'function', toolCallId: 'c_raw_err', toolName: 'target_tool', args: '{}' },
+        toolCall: { type: 'tool-call', toolCallId: 'c_raw_err', toolName: 'target_tool', input: '{}' },
         tools: targetTools,
-        parameterSchema: () => targetToolSchema as any,
+        inputSchema: () => targetToolSchema as any,
         error: noMsgError,
       }),
     ).rejects.toThrow('normal_error_during_abort');
@@ -2154,7 +2150,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     // AiSdk tool repair with raw string error thrown (non-Error branch)
     const rawStringAisdkAttempts: any[] = [];
     const rawStringAisdkRes = await gateway.createAiSdkToolCallRepair({
-      model: new MockLanguageModelV1({
+      model: createMockModelV4({
         doGenerate: async () => {
           throw 'raw_string_aisdk_error';
         },
@@ -2164,10 +2160,10 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     })({
       system: 's',
       messages: [],
-      toolCall: { toolCallType: 'function', toolCallId: 'c_raw_str', toolName: 'target_tool', args: '{}' },
+      toolCall: { type: 'tool-call', toolCallId: 'c_raw_str', toolName: 'target_tool', input: '{}' },
       tools: targetTools,
-      parameterSchema: () => targetToolSchema as any,
-      error: new InvalidToolArgumentsError({ toolName: 'target_tool', toolArgs: '{}', cause: new Error('Bad') }),
+      inputSchema: () => targetToolSchema as any,
+      error: new InvalidToolInputError({ toolName: 'target_tool', toolInput: '{}', cause: new Error('Bad') }),
     });
     expect(rawStringAisdkRes).toBeNull();
     expect(rawStringAisdkAttempts.some((a) => a.reason === 'raw_string_aisdk_error')).toBe(true);
@@ -2180,7 +2176,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
         { count: -1 },
         ctx,
         {
-          model: new MockLanguageModelV1({
+          model: createMockModelV4({
             doGenerate: async () => {
               throw 'raw_string_direct_error';
             },
@@ -2200,7 +2196,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
         { count: -1 },
         ctx,
         {
-          model: new MockLanguageModelV1({
+          model: createMockModelV4({
             doGenerate: async () => {
               throw new Error('direct_model_overloaded');
             },
@@ -2220,7 +2216,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
         { count: -1 },
         ctx,
         {
-          model: new MockLanguageModelV1({
+          model: createMockModelV4({
             doGenerate: async () => {
               directAbortGenCtrl.abort('direct_aborted_during_generate');
               throw new Error('direct_normal_err');
@@ -2248,10 +2244,10 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     })({
       system: 's',
       messages: [],
-      toolCall: { toolCallType: 'function', toolCallId: 'c_sb', toolName: 'target_tool', args: '{}' },
+      toolCall: { type: 'tool-call', toolCallId: 'c_sb', toolName: 'target_tool', input: '{}' },
       tools: targetTools,
-      parameterSchema: () => targetToolSchema as any,
-      error: new InvalidToolArgumentsError({ toolName: 'target_tool', toolArgs: '{}', cause: new Error('Bad') }),
+      inputSchema: () => targetToolSchema as any,
+      error: new InvalidToolInputError({ toolName: 'target_tool', toolInput: '{}', cause: new Error('Bad') }),
     });
 
     // 9. Direct execution abort right after repair succeeds (L719)
@@ -2262,7 +2258,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
         { count: -1 },
         ctx,
         {
-          model: new MockLanguageModelV1({
+          model: createMockModelV4({
             doGenerate: async () => ({
               text: JSON.stringify({ count: 88 }),
               finishReason: 'stop' as const,
@@ -2321,7 +2317,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     expect(formatDiagnosticsInline([{ path: 'param', message: 'is required' }])).toBe('[param]: is required');
     const noSuchErr = new NoSuchToolError({ toolName: 'ghost_tool' });
     expect(formatToolFailurePrompt(noSuchErr, [])).toBe(noSuchErr.message);
-    const invalidArgsErr = new InvalidToolArgumentsError({ toolName: 't', toolArgs: '{}', cause: new Error('Bad') });
+    const invalidArgsErr = new InvalidToolInputError({ toolName: 't', toolInput: '{}', cause: new Error('Bad') });
     expect(formatToolFailurePrompt(invalidArgsErr, [{ path: 'p', message: 'err' }])).toBe('- [p]: err');
     expect(resolveUniqueCanonicalToolName('', ['a', 'b'])).toBeUndefined();
 
@@ -2334,7 +2330,7 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
       },
     };
     await gateway.createAiSdkToolCallRepair({
-      model: new MockLanguageModelV1({
+      model: createMockModelV4({
         doGenerate: async () => ({
           text: JSON.stringify({ toolName: 'plain_tool', arguments: {} }),
           finishReason: 'stop' as const,
@@ -2346,12 +2342,12 @@ describe('ToolExecutionGateway & Real streamText Repair (UT-M07-GW-01 ~ GW-04)',
     })({
       system: 's',
       messages: [],
-      toolCall: { toolCallType: 'function', toolCallId: 'c_plain', toolName: 'plain_tool', args: '{}' },
+      toolCall: { type: 'tool-call', toolCallId: 'c_plain', toolName: 'plain_tool', input: '{}' },
       tools: nonAiSdkTools as any,
-      parameterSchema: () => {
+      inputSchema: () => {
         throw new Error('boom');
       },
-      error: new InvalidToolArgumentsError({ toolName: 'plain_tool', toolArgs: '{}', cause: new Error('Bad') }),
+      error: new InvalidToolInputError({ toolName: 'plain_tool', toolInput: '{}', cause: new Error('Bad') }),
     });
   });
 });

@@ -3,8 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import type { Response } from 'express';
-import { type LanguageModelV1StreamPart } from 'ai';
-import { MockLanguageModelV1 } from 'ai/test';
+import { createMockModelV4 } from '../_helpers/mock-model-v4';
 import { BusinessException, ErrorCode } from '@supertoolmarket/ai-agent-core';
 import {
   AiAgentModule,
@@ -110,9 +109,9 @@ class TestScenarioModelFactory implements AiAgentModelFactory {
           ? new Error('底层网络连接意外断开')
           : undefined;
 
-    return new MockLanguageModelV1({
+    return createMockModelV4({
       doStream: async () => ({
-        stream: new ReadableStream<LanguageModelV1StreamPart>({
+        stream: new ReadableStream<any>({
           pull: async (controller) => {
             if (pullCount === 0) {
               controller.enqueue({

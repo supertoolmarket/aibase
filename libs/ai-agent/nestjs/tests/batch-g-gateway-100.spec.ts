@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { z } from 'zod';
 import { Logger } from '@nestjs/common';
-import { MockLanguageModelV1 } from 'ai/test';
+import { createMockModelV4 } from './_helpers/mock-model-v4';
 import { TaskStatus, ErrorCode, BusinessException } from '@supertoolmarket/ai-agent-core';
 import { AiAgentGatewayController } from '../src/controllers/ai-agent-gateway.controller';
 import {
@@ -116,18 +116,19 @@ function createMockGatewayController(overrides: Record<string, any> = {}): any {
     upsertMessages: vi.fn().mockResolvedValue({ success: true }),
   };
   controller.modelFactory = {
-    createModel: vi.fn().mockResolvedValue({
-      specificationVersion: 'v1',
-      modelId: 'deepseek-chat',
-      doStream: vi.fn().mockResolvedValue({
-        stream: new ReadableStream({
-          start(ctrl) {
-            ctrl.enqueue({ type: 'finish', finishReason: 'stop', usage: { promptTokens: 10, completionTokens: 20 } });
-            ctrl.close();
-          },
+    createModel: vi.fn().mockResolvedValue(
+      createMockModelV4({
+        modelId: 'deepseek-chat',
+        doStream: vi.fn().mockResolvedValue({
+          stream: new ReadableStream({
+            start(ctrl) {
+              ctrl.enqueue({ type: 'finish', finishReason: 'stop', usage: { promptTokens: 10, completionTokens: 20 } });
+              ctrl.close();
+            },
+          }),
         }),
       }),
-    }),
+    ),
   };
 
   Object.assign(controller, overrides);
@@ -852,10 +853,11 @@ describe('Batch G: Gateway 100% Statements & Branches Coverage', () => {
 
       const deps: any = {
         modelFactory: {
-          createModel: vi.fn().mockResolvedValue({
-            specificationVersion: 'v1',
-            modelId: 'test-model',
-          }),
+          createModel: vi.fn().mockResolvedValue(
+            createMockModelV4({
+              modelId: 'test-model',
+            }),
+          ),
         },
         chunkBuffer: { append: vi.fn() },
         aggregation: null,
@@ -1282,7 +1284,7 @@ describe('Batch G: Gateway 100% Statements & Branches Coverage', () => {
       const deps1: any = {
         modelFactory: {
           resolveModelWithMeta: vi.fn().mockResolvedValue({
-            model: new MockLanguageModelV1({
+            model: createMockModelV4({
               doStream: async () => ({
                 stream: new ReadableStream({
                   start(ctrl) {
@@ -1335,7 +1337,7 @@ describe('Batch G: Gateway 100% Statements & Branches Coverage', () => {
       const deps2: any = {
         modelFactory: {
           resolveModelWithMeta: vi.fn().mockResolvedValue({
-            model: new MockLanguageModelV1({
+            model: createMockModelV4({
               doStream: async () => ({
                 stream: new ReadableStream({
                   start(ctrl) {

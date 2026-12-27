@@ -46,24 +46,71 @@ export function isUsageValidAndAvailable(usage?: any): boolean {
 }
 
 /**
- * 判断单步用量是否完整有效
+ * Resolve input/output/total token fields from either internal prompt/completion
+ * usage or AI SDK v7 inputTokens/outputTokens usage without coercing NaN/undefined to 0.
+ */
+function readUsageTokens(usage: any): {
+  prompt: unknown;
+  completion: unknown;
+  total: unknown;
+  cacheHit?: number;
+  cacheMiss?: number;
+} {
+  if (!usage || typeof usage !== 'object') {
+    return { prompt: undefined, completion: undefined, total: undefined };
+  }
+  let prompt: unknown;
+  let completion: unknown;
+  let cacheHit: number | undefined;
+  let cacheMiss: number | undefined;
+
+  if (usage.inputTokens && typeof usage.inputTokens === 'object') {
+    prompt = usage.inputTokens.total;
+    completion =
+      usage.outputTokens && typeof usage.outputTokens === 'object'
+        ? usage.outputTokens.total
+        : undefined;
+    if (isValidTokenNumber(usage.inputTokens.cacheRead)) cacheHit = usage.inputTokens.cacheRead;
+    if (isValidTokenNumber(usage.inputTokens.noCache)) cacheMiss = usage.inputTokens.noCache;
+  } else if ('inputTokens' in usage || 'outputTokens' in usage) {
+    prompt = usage.inputTokens;
+    completion = usage.outputTokens;
+    if (isValidTokenNumber(usage.inputTokenDetails?.cacheReadTokens)) {
+      cacheHit = usage.inputTokenDetails.cacheReadTokens;
+    }
+    if (isValidTokenNumber(usage.inputTokenDetails?.noCacheTokens)) {
+      cacheMiss = usage.inputTokenDetails.noCacheTokens;
+    }
+  } else {
+    prompt = usage.promptTokens;
+    completion = usage.completionTokens;
+  }
+
+  return {
+    prompt,
+    completion,
+    total: usage.totalTokens,
+    cacheHit: cacheHit ?? (isValidTokenNumber(usage.promptCacheHitTokens) ? usage.promptCacheHitTokens : undefined),
+    cacheMiss: cacheMiss ?? (isValidTokenNumber(usage.promptCacheMissTokens) ? usage.promptCacheMissTokens : undefined),
+  };
+}
+
+/**
+ * Determine whether a single step's token usage is complete and valid.
  */
 export function isStepUsageComplete(usage: any): boolean {
   if (!usage || typeof usage !== 'object') return false;
-  if (
-    Number.isNaN(usage.promptTokens) ||
-    Number.isNaN(usage.completionTokens) ||
-    Number.isNaN(usage.totalTokens)
-  ) {
+  const { prompt, completion, total } = readUsageTokens(usage);
+  if (Number.isNaN(prompt) || Number.isNaN(completion) || Number.isNaN(total)) {
     return false;
   }
-  const hasPrompt = isValidTokenNumber(usage.promptTokens);
-  const hasCompletion = isValidTokenNumber(usage.completionTokens);
-  const hasTotal = isValidTokenNumber(usage.totalTokens);
+  const hasPrompt = isValidTokenNumber(prompt);
+  const hasCompletion = isValidTokenNumber(completion);
+  const hasTotal = isValidTokenNumber(total);
   if (hasPrompt && hasCompletion) return true;
   if (hasTotal && (hasPrompt || hasCompletion)) {
-    const existing = hasPrompt ? usage.promptTokens : usage.completionTokens;
-    return usage.totalTokens >= existing;
+    const existing = (hasPrompt ? prompt : completion) as number;
+    return total >= existing;
   }
   return false;
 }
@@ -107,15 +154,17 @@ export function accumulateUsage(
   const stepHasUnknown = stepUsage !== undefined && !isStepUsageComplete(stepUsage);
   const hasUnknownStep = prevHasUnknown || stepHasUnknown;
 
-  let stepPrompt = step.promptTokens;
-  let stepCompletion = step.completionTokens;
-  if (isValidTokenNumber(step.promptTokens) && !isValidTokenNumber(step.completionTokens)) {
-    if (isValidTokenNumber(step.totalTokens) && step.totalTokens >= step.promptTokens) {
-      stepCompletion = step.totalTokens - step.promptTokens;
+  const stepFields = readUsageTokens(step);
+  let stepPrompt = stepFields.prompt;
+  let stepCompletion = stepFields.completion;
+  const stepTotal = stepFields.total;
+  if (isValidTokenNumber(stepPrompt) && !isValidTokenNumber(stepCompletion)) {
+    if (isValidTokenNumber(stepTotal) && stepTotal >= stepPrompt) {
+      stepCompletion = stepTotal - stepPrompt;
     }
-  } else if (!isValidTokenNumber(step.promptTokens) && isValidTokenNumber(step.completionTokens)) {
-    if (isValidTokenNumber(step.totalTokens) && step.totalTokens >= step.completionTokens) {
-      stepPrompt = step.totalTokens - step.completionTokens;
+  } else if (!isValidTokenNumber(stepPrompt) && isValidTokenNumber(stepCompletion)) {
+    if (isValidTokenNumber(stepTotal) && stepTotal >= stepCompletion) {
+      stepPrompt = stepTotal - stepCompletion;
     }
   }
 
@@ -123,10 +172,10 @@ export function accumulateUsage(
   const completionTokens = addTokenValue(prev.completionTokens, stepCompletion);
 
   let totalTokens: number | undefined;
-  if (isValidTokenNumber(prev.totalTokens) || isValidTokenNumber(step.totalTokens)) {
+  if (isValidTokenNumber(prev.totalTokens) || isValidTokenNumber(stepTotal)) {
     totalTokens =
       (isValidTokenNumber(prev.totalTokens) ? prev.totalTokens : 0) +
-      (isValidTokenNumber(step.totalTokens) ? step.totalTokens : 0);
+      (isValidTokenNumber(stepTotal) ? stepTotal : 0);
   } else if (promptTokens !== undefined || completionTokens !== undefined) {
     totalTokens = (promptTokens || 0) + (completionTokens || 0);
   } else {
@@ -136,7 +185,7 @@ export function accumulateUsage(
   const prevHit = isValidTokenNumber(prev.promptCacheHitTokens) ? prev.promptCacheHitTokens : 0;
   const stepHitVal =
     stepCache?.promptCacheHitTokens ??
-    step.promptCacheHitTokens ??
+    stepFields.cacheHit ??
     (step as any)?.cachedPromptTokens;
   const hasHit = isValidTokenNumber(stepHitVal) || isValidTokenNumber(prev.promptCacheHitTokens);
   const promptCacheHitTokens = hasHit
@@ -146,7 +195,7 @@ export function accumulateUsage(
   const prevMiss = isValidTokenNumber(prev.promptCacheMissTokens) ? prev.promptCacheMissTokens : 0;
   const stepMissVal =
     stepCache?.promptCacheMissTokens ??
-    step.promptCacheMissTokens;
+    stepFields.cacheMiss;
   const hasMiss = isValidTokenNumber(stepMissVal) || isValidTokenNumber(prev.promptCacheMissTokens);
   const promptCacheMissTokens = hasMiss
     ? prevMiss + (isValidTokenNumber(stepMissVal) ? stepMissVal : 0)

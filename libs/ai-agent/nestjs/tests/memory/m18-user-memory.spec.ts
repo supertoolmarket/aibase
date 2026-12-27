@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { MockLanguageModelV1 } from 'ai/test';
+import { createMockModelV4 } from '../_helpers/mock-model-v4';
 import { ErrorCode } from '@supertoolmarket/ai-agent-core';
 import {
   InMemoryAiMemoryProvider,
@@ -23,7 +23,7 @@ describe('M18 跨会话长期记忆沉淀与基础治理', () => {
     );
 
     const capturedSystemPrompts: string[] = [];
-    const mockModel = new MockLanguageModelV1({
+    const mockModel = createMockModelV4({
       doStream: async (options) => {
         const sysMsg = options.prompt.find((p: any) => p.role === 'system');
         if (sysMsg && typeof sysMsg.content === 'string') {

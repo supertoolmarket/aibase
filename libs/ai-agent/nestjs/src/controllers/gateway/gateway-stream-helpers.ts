@@ -24,6 +24,7 @@ import {
   appendRedactedReasoning,
   settleDanglingToolInvocationsOnMessage,
 } from './gateway-protocol.utils';
+import { normalizeV7Usage } from '../../utils/ai-sdk-bridge';
 
 export interface StepUsageCacheMeta {
   promptCacheHitTokens?: number;
@@ -43,11 +44,12 @@ export function commitStepUsageOnTaskRecord(
   taskRecordData.settledSteps = taskRecordData.settledSteps || new Set<string>();
   if (taskRecordData.settledSteps.has(stepKey)) return;
   taskRecordData.settledSteps.add(stepKey);
-  taskRecordData.usage = accumulateUsage(taskRecordData.usage, usage, cacheMeta);
+  const normalizedUsage = normalizeV7Usage(usage) ?? usage;
+  taskRecordData.usage = accumulateUsage(taskRecordData.usage, normalizedUsage, cacheMeta);
 }
 
 /**
- * 从 AI SDK onFinish 事件的 providerMetadata 中提取 DeepSeek / OpenAI 提示词缓存命中指标
+ * Extract DeepSeek / OpenAI prompt cache metrics from AI SDK providerMetadata or v7 usage details.
  */
 export function extractProviderCacheTokens(event: any): StepUsageCacheMeta {
   const meta = (event?.providerMetadata || event?.experimental_providerMetadata) as any;
@@ -59,6 +61,13 @@ export function extractProviderCacheTokens(event: any): StepUsageCacheMeta {
   } else if (meta?.openai) {
     hit = meta.openai.cachedPromptTokens;
   }
+  const usageDetails = event?.usage?.inputTokenDetails;
+  if (hit === undefined && typeof usageDetails?.cacheReadTokens === 'number') {
+    hit = usageDetails.cacheReadTokens;
+  }
+  if (miss === undefined && typeof usageDetails?.noCacheTokens === 'number') {
+    miss = usageDetails.noCacheTokens;
+  }
   return {
     promptCacheHitTokens: hit,
     promptCacheMissTokens: miss,
@@ -66,7 +75,7 @@ export function extractProviderCacheTokens(event: any): StepUsageCacheMeta {
 }
 
 /**
- * 统一结算 streamText onFinish 事件中的用量、缓存命中指标及预算追踪器
+ * Settle token usage, cache hit metrics, and budget tracker from streamText onFinish events.
  */
 export function settleStepUsageOnFinish(params: {
   taskRecordData: any;
@@ -77,6 +86,7 @@ export function settleStepUsageOnFinish(params: {
 }): StepUsageCacheMeta {
   const { taskRecordData, stepKey, event, budgetTracker, requestId } = params;
   const cacheMeta = extractProviderCacheTokens(event);
+  const normalizedUsage = normalizeV7Usage(event?.usage);
   if (taskRecordData) {
     if (cacheMeta.promptCacheHitTokens !== undefined) {
       taskRecordData.promptCacheHitTokens =
@@ -86,35 +96,47 @@ export function settleStepUsageOnFinish(params: {
       taskRecordData.promptCacheMissTokens =
         (taskRecordData.promptCacheMissTokens ?? 0) + cacheMeta.promptCacheMissTokens;
     }
-    if (event?.usage) {
-      commitStepUsageOnTaskRecord(taskRecordData, stepKey, event.usage, cacheMeta);
+    if (normalizedUsage) {
+      commitStepUsageOnTaskRecord(taskRecordData, stepKey, normalizedUsage, cacheMeta);
     }
   }
-  if (budgetTracker && event?.usage) {
-    budgetTracker.settle(requestId, event.usage);
+  if (budgetTracker && normalizedUsage) {
+    budgetTracker.settle(requestId, normalizedUsage as any);
   }
   return cacheMeta;
 }
 
 /**
- * 为 AI SDK streamText 返回的伴随 Promise 挂载兜底 catch，防止流异常时触发 Node UnhandledPromiseRejection
+ * Attach catch handlers to all Promise-like properties on AI SDK v7 StreamTextResult
+ * to prevent unhandled rejections when streams abort or end without a finish chunk.
  */
 export function attachStreamSafePromiseCatchers(result: any): void {
   if (!result) return;
-  if (result.text && typeof result.text.catch === 'function') {
-    result.text.catch(() => {});
-  }
-  if (result.finishReason && typeof result.finishReason.catch === 'function') {
-    result.finishReason.catch(() => {});
-  }
-  if (result.warnings && typeof result.warnings.catch === 'function') {
-    result.warnings.catch(() => {});
-  }
-  if (result.usage && typeof result.usage.catch === 'function') {
-    result.usage.catch(() => {});
-  }
-  if (result.response && typeof result.response.catch === 'function') {
-    result.response.catch(() => {});
+  const promiseProps = [
+    'text',
+    'finishReason',
+    'rawFinishReason',
+    'warnings',
+    'usage',
+    'totalUsage',
+    'response',
+    'request',
+    'steps',
+    'content',
+    'reasoning',
+    'reasoningText',
+    'sources',
+    'files',
+    'toolCalls',
+    'toolResults',
+    'providerMetadata',
+    'output',
+  ];
+  for (const prop of promiseProps) {
+    const val = result[prop];
+    if (val && typeof val.then === 'function') {
+      Promise.resolve(val).catch(() => {});
+    }
   }
 }
 

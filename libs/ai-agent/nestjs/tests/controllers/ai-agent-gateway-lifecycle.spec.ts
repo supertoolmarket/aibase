@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { createMockModelV4 } from '../_helpers/mock-model-v4';
 import {
   AiAgentGatewayControllerBase,
   type AiAgentModelFactory,
@@ -239,11 +240,9 @@ describe('Gateway Lifecycle (GW-LC-01 ~ GW-LC-02)', () => {
     };
 
     let closureTaskRecord: any;
-    const mockModel: any = {
-      specificationVersion: 'v1',
+    const mockModel: any = createMockModelV4({
       modelId: 'test-model',
       provider: 'mock',
-      defaultObjectGenerationMode: 'json',
       doStream: async () => {
         closureTaskRecord = taskRegistry.getTask('task-timeout-test')?.record;
         if (closureTaskRecord?.data) {
@@ -261,10 +260,9 @@ describe('Gateway Lifecycle (GW-LC-01 ~ GW-LC-02)', () => {
               controller.close();
             },
           }),
-          rawCall: { rawPrompt: null, rawSettings: {} },
         };
       },
-    };
+    });
     const mockQuotaService = {
       checkAndReserve: vi.fn().mockResolvedValue({ allowed: true, quota: {} }),
       settleUsage: vi.fn().mockResolvedValue({}),

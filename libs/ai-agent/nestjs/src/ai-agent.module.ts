@@ -16,7 +16,7 @@ import {
   PROPERTY_DEPS_METADATA,
 } from '@nestjs/common/constants.js';
 import { ModuleRef, REQUEST } from '@nestjs/core';
-import type { LanguageModelV1 } from 'ai';
+import type { LanguageModel } from 'ai';
 import type { Pool } from 'pg';
 import {
   AI_SECURITY_CONTEXT_RESOLVER,
@@ -125,12 +125,12 @@ function normalizeEndpoint(endpoint?: string): string {
 }
 
 /**
- * 函数式模型工厂契约签名：接收请求入参与已认证/解析的上下文，返回 LanguageModelV1 实例
+ * Functional model factory contract returning a LanguageModel instance.
  */
 export type AiAgentFunctionalModelFactory = (
   body: any,
   context?: AiAgentChatContext,
-) => LanguageModelV1 | Promise<LanguageModelV1>;
+) => LanguageModel | Promise<LanguageModel>;
 
 /**
  * 模型工厂配置类型：支持实例、类构造函数、自定义 Provider、或纯函数式工厂
@@ -361,7 +361,7 @@ export interface AiAgentModuleOptions {
  */
 export interface AiAgentAsyncFactoryOptions {
   /**
-   * 自定义模型工厂实例、单例工厂类构造函数或纯函数式工厂 (body, context) => LanguageModelV1
+   * Custom model factory instance, singleton factory class, or functional factory (body, context) => LanguageModel
    * （注：若模型工厂依赖 Scope.REQUEST 或注入 REQUEST，请在顶层 options.modelFactory 声明，由 Nest 容器原生管理请求生命周期）
    */
   modelFactory?:

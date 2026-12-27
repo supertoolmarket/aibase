@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { TypeValidationError, NoObjectGeneratedError } from 'ai';
-import { MockLanguageModelV1 } from 'ai/test';
+import { createMockModelV4 } from '../_helpers/mock-model-v4';
 import { z } from 'zod';
 import { BusinessException, ErrorCode } from '@supertoolmarket/ai-agent-core';
 import { RobustJsonParser } from '../../src/parsers/robust-json.parser';
@@ -51,7 +51,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
 
     const service = new StructuredOutputService(undefined, undefined, capRegistry, parser);
     const callSpy = vi.fn();
-    const dummyModel = new MockLanguageModelV1({
+    const dummyModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doGenerate: callSpy,
     });
@@ -83,7 +83,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     // 3. deepseek-reasoner 自动协商 mode === 'json' + Tier-1 repairText 零额外 LLM 调用修复 <think> 与尾逗号
     let doGenCount = 0;
     const tier1TransformSpy = vi.fn();
-    const tier1Model = new MockLanguageModelV1({
+    const tier1Model = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doGenerate: async () => {
         doGenCount += 1;
@@ -117,7 +117,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     let round = 0;
     const usageLog: any[] = [];
     const postRefineSpy = vi.fn();
-    const reflectModel = new MockLanguageModelV1({
+    const reflectModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doGenerate: async () => {
         round += 1;
@@ -159,7 +159,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     expect(usageLog).toHaveLength(2);
 
     // 5. 耗尽重试后统一抛出 AI_STRUCTURED_OUTPUT_FAILED
-    const alwaysBadModel = new MockLanguageModelV1({
+    const alwaysBadModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doGenerate: async () => ({
         text: 'not json at all',
@@ -194,7 +194,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     });
 
     // 非流式 1: 标准 {"elements":[...]}
-    const wrapModel = new MockLanguageModelV1({
+    const wrapModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doGenerate: async () => ({
         text: '{"elements":[{"title":"Launch","dateStr":"2026-11-11T00:00:00.000Z"}]}',
@@ -217,7 +217,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
 
     // 非流式 2: 模型异常返回裸数组 [...] -> 自动包装修复并单次转换
     elTransformSpy.mockClear();
-    const bareArrModel = new MockLanguageModelV1({
+    const bareArrModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doGenerate: async () => ({
         text: '[{"title":"Bare","dateStr":"2026-11-12T00:00:00.000Z"}]',
@@ -240,7 +240,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
 
     // 流式 array: 多分片 delta 下 sdkDriverSchema 屏蔽 SDK 增量重复转换，仅按索引各转换 1 次
     elTransformSpy.mockClear();
-    const streamModel = new MockLanguageModelV1({
+    const streamModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doStream: async () => ({
         stream: new ReadableStream({
@@ -284,7 +284,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
 
     // 1. 正常成功流: finishReason + 唯一 initial onUsage
     const okUsageSpy = vi.fn();
-    const okModel = new MockLanguageModelV1({
+    const okModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doStream: async () => ({
         stream: new ReadableStream({
@@ -314,7 +314,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     );
 
     // 2. fullStream 中途 error 分片 -> 所有流显式 .error() 终止，全部 Promise 收口不挂起，未知用量保真
-    const errModel = new MockLanguageModelV1({
+    const errModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doStream: async () => ({
         stream: new ReadableStream({
@@ -352,7 +352,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     expect(isUsageValidAndAvailable(errUsage)).toBe(false);
 
     // 3. 异常无 finish EOF (完全无有效文本，不可抢救) -> 不永久 pending
-    const eofModel = new MockLanguageModelV1({
+    const eofModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doStream: async () => ({
         stream: new ReadableStream({
@@ -375,7 +375,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
 
     // 4. AbortSignal 中止立即收口且保留未知用量
     const ac = new AbortController();
-    const abortModel = new MockLanguageModelV1({
+    const abortModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doStream: async () => ({
         stream: new ReadableStream({
@@ -412,7 +412,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     const service = new StructuredOutputService(undefined, undefined, capRegistry, parser);
 
     // 1. Object 流尾帧含 <think> + 缺括号导致原生 objectPromise 拒绝 -> Tier-1 零额外 LLM 抢救并通过 partial + eventStream 交付
-    const objRescueModel = new MockLanguageModelV1({
+    const objRescueModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doStream: async () => ({
         stream: new ReadableStream({
@@ -454,7 +454,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
         return s.toUpperCase();
       }),
     });
-    const arrAppendModel = new MockLanguageModelV1({
+    const arrAppendModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doStream: async () => ({
         stream: new ReadableStream({
@@ -493,7 +493,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     expect((await arrAppendRes.usage).totalTokens).toBe(43);
 
     // 3. Array 前缀篡改冲突 -> 已下发 el0 ("bad1") 后，恢复修改为 ("fixed1")，elementStream 必须 .error() 阻断不混淆！
-    const divModel = new MockLanguageModelV1({
+    const divModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doStream: async () => ({
         stream: new ReadableStream({
@@ -574,7 +574,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
 
     // extractObject messages 参数 + 模型反思首轮仍给无效 JSON、第 2 轮给正确 JSON
     let refAttempt = 0;
-    const msgModel = new MockLanguageModelV1({
+    const msgModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doGenerate: async () => {
         refAttempt += 1;
@@ -628,7 +628,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
       service.extractObject({
         modelId: 'gpt-4o',
         providerId: 'openai-direct',
-        model: new MockLanguageModelV1({ defaultObjectGenerationMode: 'json', doGenerate: authSpy }),
+        model: createMockModelV4({ defaultObjectGenerationMode: 'json', doGenerate: authSpy }),
         schema: z.object({ k: z.string() }),
         prompt: 'auth fail',
       }),
@@ -678,7 +678,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     ).rejects.toMatchObject({ code: ErrorCode.MODEL_CAPABILITY_MISMATCH });
 
     // 2. extractObject 通过 defaultProviderFactory 解析 + experimental_repairText 确定性直修成功 (不耗费 Stage-2)
-    const detRepairModel = new MockLanguageModelV1({
+    const detRepairModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doGenerate: async () => ({
         text: '<think>reasoning</think>\n```json\n{"title":"repaired", "count": 7,}\n```',
@@ -706,7 +706,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     expect(detOut.repairMeta).toEqual({ deterministicRepaired: true, modelRepairAttempts: 0 });
 
     // 3. maxRepairAttempts=0 且语法不可直修时直接抛出 AI_STRUCTURED_OUTPUT_FAILED
-    const badOnceModel = new MockLanguageModelV1({
+    const badOnceModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doGenerate: async () => ({
         text: 'completely broken non json',
@@ -728,7 +728,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
 
     // 4. extractObject post-transform .refine() 失败后自动带 rawText + diagnostics 进入 Stage-2 并重投成功
     let extractPostAttempt = 0;
-    const extractPostModel = new MockLanguageModelV1({
+    const extractPostModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doGenerate: async () => {
         extractPostAttempt += 1;
@@ -763,7 +763,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     expect(postExtractRes.repairMeta.modelRepairAttempts).toBe(1);
 
     // 5. streamStructuredObject output='array' 前缀中途被修改触发 elementStream prefix diverged 错误
-    const divergeModel = new MockLanguageModelV1({
+    const divergeModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doStream: async () => ({
         stream: new ReadableStream({
@@ -779,7 +779,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
       }),
     });
     // 为覆盖 prefixIntact=false，模拟流先发出 {"id":"a1"} 后在最终大 JSON 里退回到更短数组 []
-    const shrinkModel = new MockLanguageModelV1({
+    const shrinkModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doStream: async () => ({
         stream: new ReadableStream({
@@ -814,7 +814,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
 
     // 6. streamStructuredObject mid-stream AbortSignal 中止，触发 phase='abort' 清理所有通道
     const midAbort = new AbortController();
-    const abortModel = new MockLanguageModelV1({
+    const abortModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doStream: async () => ({
         stream: new ReadableStream({
@@ -841,7 +841,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
 
     // 7. 异常无 finish 截断流 EOF + Stage-2 反思第1轮语义未过继续第2轮成功
     let refCallCount = 0;
-    const streamRescueRetryModel = new MockLanguageModelV1({
+    const streamRescueRetryModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doStream: async () => ({
         stream: new ReadableStream({
@@ -881,7 +881,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     expect(refCallCount).toBe(2);
 
     // 8. output='array' mid-stream 元素 post-refine 触发冻结 (elementStreamFrozen=true) + 终态 prefix 不一致报错
-    const frozenDivModel = new MockLanguageModelV1({
+    const frozenDivModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doStream: async () => ({
         stream: new ReadableStream({
@@ -925,7 +925,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     expect(await frozenDivStream.object).toEqual([{ id: 'rewritten' }]);
 
     // 9. Stage-2 反思阶段模型抛错（如限流）及大上下文压缩重试
-    const rateErrModel = new MockLanguageModelV1({
+    const rateErrModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doGenerate: vi
         .fn()
@@ -963,7 +963,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
 
     // 10. extractObject output='array' post-refine 失败触发 Stage-2 并按 {elements} 纠偏 + streamStructuredObject mode='json' / warnings / no capRegistry
     let arrExtractAttempt = 0;
-    const arrPostModel = new MockLanguageModelV1({
+    const arrPostModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doGenerate: async () => {
         arrExtractAttempt += 1;
@@ -996,7 +996,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     expect(arrPostRes.repairMeta.modelRepairAttempts).toBe(1);
 
     // streamObject 到达 finish 后终态 post-refine 失败 -> 转 Stage-2 重生并收口
-    const streamPostFinishFailModel = new MockLanguageModelV1({
+    const streamPostFinishFailModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doStream: async () => ({
         stream: new ReadableStream({
@@ -1037,7 +1037,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     const boomSchema = z.object({ x: z.string() }).transform(() => {
       throw new Error('user transform exploded');
     });
-    const boomStreamModel = new MockLanguageModelV1({
+    const boomStreamModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doStream: async () => ({
         stream: new ReadableStream({
@@ -1074,7 +1074,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     // (b) extractObject 初轮与反思轮已发起上游请求遇到 AbortError 时，必须先记录未知用量再上抛 AbortError
     const abortCtrlInit = new AbortController();
     const initAbortUsages: any[] = [];
-    const abortDuringGenerateModel = new MockLanguageModelV1({
+    const abortDuringGenerateModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doGenerate: async () => {
         abortCtrlInit.abort('mid_flight_abort');
@@ -1100,7 +1100,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
 
     const abortCtrlReflect = new AbortController();
     const reflectAbortUsages: any[] = [];
-    const abortDuringReflectModel = new MockLanguageModelV1({
+    const abortDuringReflectModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doGenerate: vi
         .fn()
@@ -1140,7 +1140,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
       await new Promise((r) => setTimeout(r, 80));
       return v;
     });
-    const slowModelExtract = new MockLanguageModelV1({
+    const slowModelExtract = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doGenerate: async () => ({
         text: '{"k":"ok"}',
@@ -1165,7 +1165,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     expect(slowExtractUsages[0].u.totalTokens).toBe(9);
 
     const slowAsyncCtrlStream = new AbortController();
-    const slowStreamModel = new MockLanguageModelV1({
+    const slowStreamModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doStream: async () => ({
         stream: new ReadableStream({
@@ -1207,7 +1207,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     expect(seenEvents.some((e) => e.type === 'final')).toBe(false);
 
     // 13. output='array' 显式 JSON Schema wireSchema (含 z.preprocess) + runOuterStructuredReflectionLoop 多轮压缩截断预算保护
-    const preArrayModel = new MockLanguageModelV1({
+    const preArrayModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doGenerate: async () => ({
         text: '{"elements":[{"id":"10"}]}',
@@ -1235,7 +1235,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
 
     // attempt 1 通过预算并输出超长非 JSON，使 reflectionMessages.length > 1 且轮次 2 触发渐进压缩并最终成功
     const hugeDesc = 'D'.repeat(56500);
-    const compactModel = new MockLanguageModelV1({
+    const compactModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doGenerate: vi
         .fn()
@@ -1270,7 +1270,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     expect(compactedRes.repairMeta.modelRepairAttempts).toBe(2);
 
     // Stream initialization error handling (network / abort)
-    const failInitModel = new MockLanguageModelV1({
+    const failInitModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doStream: async () => {
         throw new Error('Connection refused before stream start');
@@ -1300,7 +1300,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     ).toThrow(/abort_before_init/);
 
     // Array stream shrinking (emittedRawPrefix shrinking freezes stream)
-    const shrinkArrModel = new MockLanguageModelV1({
+    const shrinkArrModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doStream: async () => ({
         stream: new ReadableStream({
@@ -1326,7 +1326,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     expect(await frozenStream.object).toEqual([{ id: '1' }, { id: '2' }]);
 
     // Stream iterator runtime error
-    const loopErrModel = new MockLanguageModelV1({
+    const loopErrModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doStream: async () => ({
         stream: new ReadableStream({
@@ -1348,7 +1348,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     await expect(loopErrStream.object).rejects.toThrow('Mid stream network drop');
 
     // Array stream enqueue for remainder items when textDelta is used
-    const fastArrModel = new MockLanguageModelV1({
+    const fastArrModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doStream: async () => ({
         stream: new ReadableStream({
@@ -1390,7 +1390,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     ).rejects.toMatchObject({ name: 'AbortError' });
 
     // NoObjectGeneratedError handling
-    const noObjModel = new MockLanguageModelV1({
+    const noObjModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doGenerate: async () => {
         throw new NoObjectGeneratedError({
@@ -1430,7 +1430,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     const service = new StructuredOutputService(undefined, undefined, capRegistry, parser);
 
     // 1. streamStructuredObject: 同步 doStream 抛错 (lines 506-517)
-    const syncBoomModel = new MockLanguageModelV1({
+    const syncBoomModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doStream: () => {
         throw new Error('sync init error');
@@ -1447,7 +1447,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
 
     // 1b. streamStructuredObject: 同步 abortSignal 初始化期中止 (lines 506-517)
     const abortDuringStreamObjectCtrl = new AbortController();
-    const abortDuringInitModel = new MockLanguageModelV1({
+    const abortDuringInitModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doStream: () => {
         abortDuringStreamObjectCtrl.abort('aborted_inside_dostream');
@@ -1554,7 +1554,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     ).rejects.toMatchObject({ code: ErrorCode.CONTEXT_LENGTH_EXCEEDED });
 
     // 10. runOuterStructuredReflectionLoop: generateText throws AbortError vs BusinessException vs normal Error
-    const reflectBizModel = new MockLanguageModelV1({
+    const reflectBizModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doGenerate: async () => {
         throw new BusinessException(ErrorCode.INTERNAL_ERROR, 'direct_biz_err');
@@ -1668,7 +1668,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     expect(budgetRes.effectiveMaxTokens).toBe(450);
 
     // 6. resolveLanguageModel with defaultProviderFactory and modeUsed !== 'json' and === 'json'
-    const dummyFactoryModel = new MockLanguageModelV1({
+    const dummyFactoryModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doGenerate: async () => ({
         text: '{"ok":true}',
@@ -1755,7 +1755,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     await expect(fatalBizStream.object).rejects.toMatchObject({ code: ErrorCode.INTERNAL_ERROR });
 
     // 9. streamStructuredObject with reflection abort (lines 756-758)
-    const streamReflectAbortModel = new MockLanguageModelV1({
+    const streamReflectAbortModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doStream: async () => ({
         stream: new ReadableStream({
@@ -1783,7 +1783,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     await expect(abortReflectStream.object).rejects.toMatchObject({ name: 'AbortError' });
 
     // 10. streamStructuredObject array remaining elements (lines 624-628) via stream freeze + complete
-    const streamArrayFreezeModel = new MockLanguageModelV1({
+    const streamArrayFreezeModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doStream: async () => ({
         stream: new ReadableStream({
@@ -1822,7 +1822,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     expect(await streamArrayFreezeResult.object).toEqual([{ id: 'abcde' }]);
 
     // 11. streamStructuredObject with transform causing final value divergence from lastPartialSnapshot (lines 631-632)
-    const streamTransformDiffModel = new MockLanguageModelV1({
+    const streamTransformDiffModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doStream: async () => ({
         stream: new ReadableStream({
@@ -1869,7 +1869,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     expect(await boundedResolveWarnings({ warnings: Promise.resolve('not-array' as any) })).toEqual([]);
 
     // 14. extractObject with empty prompt/messages & non-repairable BusinessException (line 238, 300)
-    const throwBizModel = new MockLanguageModelV1({
+    const throwBizModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doGenerate: async () => {
         throw new BusinessException(ErrorCode.TASK_TIMEOUT, 'timeout occurred');
@@ -1884,7 +1884,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     ).rejects.toMatchObject({ code: ErrorCode.TASK_TIMEOUT });
 
     // 15. extractObject maxRepairAttempts: 0 with silent upstream error (line 314)
-    const silentErrModel = new MockLanguageModelV1({
+    const silentErrModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doGenerate: async () => {
         const err = Object.assign(new TypeValidationError({ value: {}, cause: '' }), { message: '' });
@@ -1905,7 +1905,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
 
     // 16. extractObject experimental_repairText crash (line 254)
     const spyParser = vi.spyOn(parser, 'preValidateStructural').mockRejectedValueOnce(new Error('crash in repairText'));
-    const badJsonModel = new MockLanguageModelV1({
+    const badJsonModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doGenerate: async () => ({
         text: 'not-valid-json',
@@ -1926,7 +1926,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     spyParser.mockRestore();
 
     // 17. streamStructuredObject abort via streamErrorPart & iteratorError (line 591)
-    const abortStreamPartModel = new MockLanguageModelV1({
+    const abortStreamPartModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doStream: async () => ({
         stream: new ReadableStream({
@@ -1948,7 +1948,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     });
     await expect(partAbortStream.object).rejects.toMatchObject({ name: 'AbortError' });
 
-    const abortIteratorModel = new MockLanguageModelV1({
+    const abortIteratorModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doStream: async () => ({
         stream: new ReadableStream({
@@ -1989,7 +1989,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     await expect(sysStreamResult.object).resolves.toEqual({ ok: true });
 
     // 19. streamStructuredObject double finish chunk (line 458: recordInitialUsageOnce return)
-    const doubleFinishModel = new MockLanguageModelV1({
+    const doubleFinishModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doStream: async () => ({
         stream: new ReadableStream({
@@ -2034,7 +2034,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     });
 
     // 21. reflection loop with invalid JSON responseText (line 1207, 1213)
-    const badTextReflectModel = new MockLanguageModelV1({
+    const badTextReflectModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doGenerate: async () => ({
         text: 'not-valid-json',
@@ -2061,7 +2061,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
     ).rejects.toMatchObject({ code: ErrorCode.AI_STRUCTURED_OUTPUT_FAILED });
 
     // 22. streamStructuredObject where primaryFailure is NoObjectGeneratedError without finish chunk (line 652)
-    const noObjStreamModel = new MockLanguageModelV1({
+    const noObjStreamModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doStream: async () => ({
         stream: new ReadableStream({
@@ -2091,7 +2091,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
 
     // 23. streamStructuredObject fallback abort when options.abortSignal.aborted is true (line 751)
     const fallbackAbortCtrl = new AbortController();
-    const fallbackAbortModel = new MockLanguageModelV1({
+    const fallbackAbortModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doStream: async () => ({
         stream: new ReadableStream({
@@ -2137,7 +2137,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
 
     // 25. runOuterStructuredReflectionLoop abort when options.abortSignal.aborted is true (line 1196)
     const loopAbortCtrl = new AbortController();
-    const loopNormalErrModel = new MockLanguageModelV1({
+    const loopNormalErrModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doGenerate: async () => {
         loopAbortCtrl.abort('abort_in_loop');

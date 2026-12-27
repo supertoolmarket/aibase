@@ -286,8 +286,8 @@ export class RobustJsonParser {
     }
 
     if (isAiSdkSchema(options.aiSdkSchema) && typeof options.aiSdkSchema.validate === 'function') {
-      const sdkCheck = options.aiSdkSchema.validate(candidate);
-      if (sdkCheck && typeof (sdkCheck as any).then !== 'function' && sdkCheck.success === false) {
+      const sdkCheck = options.aiSdkSchema.validate(candidate) as any;
+      if (sdkCheck && typeof sdkCheck.then !== 'function' && sdkCheck.success === false) {
         const err = sdkCheck.error;
         const diagnostics: SchemaValidationDiagnostic[] = isZodErrorLike(err)
           ? formatZodErrorDiagnostics(err)

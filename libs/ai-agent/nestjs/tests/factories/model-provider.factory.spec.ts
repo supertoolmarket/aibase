@@ -50,7 +50,7 @@ describe('ModelProviderFactory (TC-NEST-PROV-01 ~ TC-NEST-PROV-04)', () => {
     // 2. 传入非空工具配置时，正常保留 tools 数组
     const validTool = tool({
       description: 'Get weather',
-      parameters: jsonSchema({
+      inputSchema: jsonSchema({
         type: 'object',
         properties: { city: { type: 'string' } },
         required: ['city'],
@@ -538,7 +538,7 @@ describe('ModelProviderFactory (TC-NEST-PROV-01 ~ TC-NEST-PROV-04)', () => {
     const result = streamText({
       model,
       prompt: 'Extract order info',
-      experimental_output: Output.object({
+      output: Output.object({
         schema: jsonSchema(schema as any),
       }),
     });

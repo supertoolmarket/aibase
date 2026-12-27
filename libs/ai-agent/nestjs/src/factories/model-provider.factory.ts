@@ -1,6 +1,6 @@
 import { Injectable, Optional, Inject } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import type { LanguageModelV1 } from 'ai';
+import type { LanguageModel } from 'ai';
 import { createDeepSeek } from '@ai-sdk/deepseek';
 import { createOpenAI } from '@ai-sdk/openai';
 import type {
@@ -292,7 +292,7 @@ export class ModelProviderFactory {
   }
 
   /**
-   * 获取指定模型的 LanguageModelV1 实例
+   * Resolve a LanguageModel instance for the specified model ID.
    */
   public getModel(
     modelId: string,
@@ -301,7 +301,7 @@ export class ModelProviderFactory {
       customFetch?: typeof fetch;
       structuredOutputs?: boolean;
     },
-  ): LanguageModelV1 {
+  ): LanguageModel {
     const meta = this.capabilityRegistry?.getModel(modelId, tenantConfig?.providerId);
     const hasExplicitCredentials = Boolean(tenantConfig?.apiKey && tenantConfig?.provider);
     if (
@@ -351,17 +351,12 @@ export class ModelProviderFactory {
     const providerClient = this.getProvider(mergedConfig, tenantConfig?.tenantId, tenantConfig?.customFetch);
     const upstreamModel = meta?.upstreamModelId || modelId;
 
-    // 为 OpenAI 驱动配置严格结构化输出 (区分普通 json 模式与 json_schema 约束模式)
-    const modelOptions: any = {};
-    if (providerType === 'openai') {
-      if (tenantConfig?.structuredOutputs !== undefined) {
-        modelOptions.structuredOutputs = tenantConfig.structuredOutputs;
-      } else if (meta?.supportsStructuredOutput || modelId.startsWith('gpt-4o')) {
-        modelOptions.structuredOutputs = true;
-      }
+    // Use chat completions endpoint for both OpenAI-compatible and DeepSeek providers
+    // so 3rd-party gateways (DashScope, Moonshot, Ollama, vLLM) do not hit /v1/responses.
+    if (typeof providerClient.chat === 'function') {
+      return providerClient.chat(upstreamModel);
     }
-
-    return providerClient(upstreamModel, modelOptions);
+    return providerClient(upstreamModel);
   }
 
   /**
@@ -408,12 +403,12 @@ export class ModelProviderFactory {
   }
 
   /**
-   * 异步动态解析租户数据库供应商配置并构建 LanguageModelV1 与生效的模型/供应商标识（支持免重启热更新）
+   * Dynamically resolve tenant provider config and construct a LanguageModel with metadata.
    */
   public async resolveModelWithMeta(
     body: any,
     context?: any,
-  ): Promise<{ model: LanguageModelV1; modelId: string; providerId?: string }> {
+  ): Promise<{ model: LanguageModel; modelId: string; providerId?: string }> {
     const requestedModelId = body?.modelId || body?.model;
     const requestedProviderId = body?.providerId;
     const spec = resolveStructuredOutputSpec(body);
@@ -487,17 +482,17 @@ export class ModelProviderFactory {
   }
 
   /**
-   * 异步动态解析租户数据库供应商配置并构建 LanguageModelV1（支持免重启热更新）
+   * Dynamically resolve tenant provider config and construct a LanguageModel.
    */
-  public async resolveModel(body: any, context?: any): Promise<LanguageModelV1> {
+  public async resolveModel(body: any, context?: any): Promise<LanguageModel> {
     const { model } = await this.resolveModelWithMeta(body, context);
     return model;
   }
 
   /**
-   * 兼容现有 AiAgentModelFactory 接口
+   * Compatible with AiAgentModelFactory interface.
    */
-  public createModel(body: any, context?: any): Promise<LanguageModelV1> | LanguageModelV1 {
+  public createModel(body: any, context?: any): Promise<LanguageModel> | LanguageModel {
     if (this.configResolver) {
       return this.resolveModel(body, context);
     }

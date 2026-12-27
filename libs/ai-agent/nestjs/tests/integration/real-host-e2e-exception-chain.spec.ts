@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { HttpStatus, type INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
-import { MockLanguageModelV1 } from 'ai/test';
+import { createMockModelV4 } from '../_helpers/mock-model-v4';
 import {
   BusinessException,
   ErrorCode,
@@ -13,7 +13,7 @@ import {
   type AiAgentModelFactory,
 } from '../../src';
 // 直接装配宿主真实的全局异常过滤器 (验证真实宿主过滤器与网关管道协同)
-import { GlobalExceptionFilter } from '../../../../admin-template/server/common/filters/exception.filter';
+import { GlobalExceptionFilter } from '../../../../../../libs/base-template/server/common/filters/exception.filter';
 
 describe('Real Host Global Filter & Gateway E2E Exception Chain (TC-NET-REAL-E2E-01)', () => {
   let app: INestApplication;
@@ -32,7 +32,7 @@ describe('Real Host Global Filter & Gateway E2E Exception Chain (TC-NET-REAL-E2E
 
       if (scenario === 'post-stream-error') {
         let pullCount = 0;
-        return new MockLanguageModelV1({
+        return createMockModelV4({
           doStream: async () => ({
             stream: new ReadableStream({
               pull(controller) {
@@ -54,7 +54,7 @@ describe('Real Host Global Filter & Gateway E2E Exception Chain (TC-NET-REAL-E2E
         });
       }
 
-      return new MockLanguageModelV1({
+      return createMockModelV4({
         doStream: async () => ({
           stream: new ReadableStream({
             start(controller) {

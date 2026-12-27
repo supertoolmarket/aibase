@@ -29,7 +29,7 @@ const request = (app: any) => {
   };
   return reqObj;
 };
-import { MockLanguageModelV1 } from 'ai/test';
+import { createMockModelV4 } from '../_helpers/mock-model-v4';
 import {
   AiAgentModule,
   ModelProviderFactory,
@@ -68,7 +68,7 @@ class CustomModelFactoryWithExternalDep implements AiAgentModelFactory {
 
   async createModel(body: any, context?: AiAgentChatContext) {
     const prompt = this.configService.getSystemPrompt();
-    return new MockLanguageModelV1({
+    return createMockModelV4({
       doStream: async () => ({
         stream: new ReadableStream({
           start(controller) {
@@ -150,7 +150,7 @@ describe('Dynamic Module Imports & forRootAsync Verification (TC-NET-MOD-01)', (
               modelFactory: {
                 async createModel() {
                   const key = config.getApiKey();
-                  return new MockLanguageModelV1({
+                  return createMockModelV4({
                     doStream: async () => ({
                       stream: new ReadableStream({
                         start(controller) {
@@ -965,7 +965,7 @@ describe('Dynamic Module Imports & forRootAsync Verification (TC-NET-MOD-01)', (
           imports: [HostAuthModule],
           guards: [HostJwtAuthGuard],
           modelFactory: () =>
-            new MockLanguageModelV1({
+            createMockModelV4({
               defaultObjectGenerationMode: 'json',
               doStream: async () => ({
                 stream: new ReadableStream({
@@ -1033,7 +1033,7 @@ describe('Dynamic Module Imports & forRootAsync Verification (TC-NET-MOD-01)', (
     class SecurityModuleB {}
 
     const createDummyModel = (reply: string) =>
-      new MockLanguageModelV1({
+      createMockModelV4({
         defaultObjectGenerationMode: 'json',
         doStream: async () => ({
           stream: new ReadableStream({
@@ -1377,7 +1377,7 @@ describe('Dynamic Module Imports & forRootAsync Verification (TC-NET-MOD-01)', (
   it('forRootAsync useFactory 动态返回工厂类与纯函数时正常解析', async () => {
     class DynamicFactoryClass implements AiAgentModelFactory {
       async createModel() {
-        return new MockLanguageModelV1({
+        return createMockModelV4({
           doStream: async () => ({
             stream: new ReadableStream({
               start(c) {
@@ -1419,7 +1419,7 @@ describe('Dynamic Module Imports & forRootAsync Verification (TC-NET-MOD-01)', (
           endpoint: 'api/ai-agent/chat-dyn-factory-fn',
           useFactory: () => ({
             modelFactory: () =>
-              new MockLanguageModelV1({
+              createMockModelV4({
                 doStream: async () => ({
                   stream: new ReadableStream({
                     start(c) {
@@ -1627,7 +1627,7 @@ describe('Dynamic Module Imports & forRootAsync Verification (TC-NET-MOD-01)', (
           modelFactory: (body, context) => {
             capturedBodySync = body;
             capturedContextSync = context;
-            return new MockLanguageModelV1({
+            return createMockModelV4({
               doStream: async () => ({
                 stream: new ReadableStream({
                   start(c) {
@@ -1673,7 +1673,7 @@ describe('Dynamic Module Imports & forRootAsync Verification (TC-NET-MOD-01)', (
             modelFactory: (body: any, context?: any) => {
               capturedBodyAsync = body;
               capturedContextAsync = context;
-              return new MockLanguageModelV1({
+              return createMockModelV4({
                 doStream: async () => ({
                   stream: new ReadableStream({
                     start(c) {
@@ -1831,7 +1831,7 @@ describe('Dynamic Module Imports & forRootAsync Verification (TC-NET-MOD-01)', (
     @Injectable()
     class ClassFromProviderModelFactory implements AiAgentModelFactory {
       async createModel() {
-        return new MockLanguageModelV1({
+        return createMockModelV4({
           doStream: async () => ({
             stream: new ReadableStream({
               start(c) {
@@ -1914,7 +1914,7 @@ describe('Dynamic Module Imports & forRootAsync Verification (TC-NET-MOD-01)', (
             useFactory: (dep: AsyncDepConfigService) => {
               const prefix = dep.getPrefix();
               return {
-                createModel: async () => new MockLanguageModelV1({
+                createModel: async () => createMockModelV4({
                   doStream: async () => ({
                     stream: new ReadableStream({
                       start(c) {
@@ -2043,7 +2043,7 @@ describe('Dynamic Module Imports & forRootAsync Verification (TC-NET-MOD-01)', (
 
       async createModel() {
         const headerVal = this.req?.headers?.['x-custom-tenant'] || 'no-tenant';
-        return new MockLanguageModelV1({
+        return createMockModelV4({
           doStream: async () => ({
             stream: new ReadableStream({
               start(c) {
@@ -2181,7 +2181,7 @@ describe('Dynamic Module Imports & forRootAsync Verification (TC-NET-MOD-01)', (
       private readonly req: any;
 
       async createModel() {
-        return new MockLanguageModelV1({
+        return createMockModelV4({
           doStream: async () => ({
             stream: new ReadableStream({ start: (c) => c.close() }),
             rawCall: { rawPrompt: null, rawSettings: {} },
@@ -2196,7 +2196,7 @@ describe('Dynamic Module Imports & forRootAsync Verification (TC-NET-MOD-01)', (
       constructor(@Inject(InnerRequestScopedService) private readonly innerService: InnerRequestScopedService) {}
 
       async createModel() {
-        return new MockLanguageModelV1({
+        return createMockModelV4({
           doStream: async () => ({
             stream: new ReadableStream({ start: (c) => c.close() }),
             rawCall: { rawPrompt: null, rawSettings: {} },
@@ -2211,7 +2211,7 @@ describe('Dynamic Module Imports & forRootAsync Verification (TC-NET-MOD-01)', (
       constructor(@Inject(CUSTOM_SCOPED_TOKEN) private readonly innerService: any) {}
 
       async createModel() {
-        return new MockLanguageModelV1({
+        return createMockModelV4({
           doStream: async () => ({
             stream: new ReadableStream({ start: (c) => c.close() }),
             rawCall: { rawPrompt: null, rawSettings: {} },
@@ -2393,7 +2393,7 @@ describe('Dynamic Module Imports & forRootAsync Verification (TC-NET-MOD-01)', (
     class FactoryInjectingSharedToken implements AiAgentModelFactory {
       constructor(@Inject(SHARED_SCOPE_TOKEN) private readonly service: any) {}
       async createModel() {
-        return new MockLanguageModelV1({
+        return createMockModelV4({
           doStream: async () => ({
             stream: new ReadableStream({ start: (c) => c.close() }),
             rawCall: { rawPrompt: null, rawSettings: {} },
@@ -2458,7 +2458,7 @@ describe('Dynamic Module Imports & forRootAsync Verification (TC-NET-MOD-01)', (
       ) {}
 
       async createModel() {
-        return new MockLanguageModelV1({
+        return createMockModelV4({
           doStream: async () => ({
             stream: new ReadableStream({ start: (c) => c.close() }),
             rawCall: { rawPrompt: null, rawSettings: {} },
@@ -2511,7 +2511,7 @@ describe('Dynamic Module Imports & forRootAsync Verification (TC-NET-MOD-01)', (
       ) {}
 
       async createModel() {
-        return new MockLanguageModelV1({
+        return createMockModelV4({
           doStream: async () => ({
             stream: new ReadableStream({ start: (c) => c.close() }),
             rawCall: { rawPrompt: null, rawSettings: {} },

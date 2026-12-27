@@ -664,6 +664,7 @@ async function enrichChatRequestContextAsync(
           if (!tools[mcpTool.namespacedName]) {
             tools[mcpTool.namespacedName] = {
               description: mcpTool.description,
+              inputSchema: jsonSchema(mcpTool.inputSchema),
               parameters: jsonSchema(mcpTool.inputSchema),
               executor: 'server',
               execute: async (args: Record<string, unknown>) => {

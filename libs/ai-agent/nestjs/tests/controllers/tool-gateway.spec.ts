@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { Module, Injectable, Inject, OnModuleInit } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { Request, Response } from 'express';
-import { MockLanguageModelV1 } from 'ai/test';
+import { createMockModelV4 } from '../_helpers/mock-model-v4';
 import { jsonSchema } from 'ai';
 import { z } from 'zod';
 import {
@@ -186,7 +186,7 @@ describe('Gateway Tool Security, Singleton Module & Mixed E2E Loop (UT-M06-GW-01
         modelCallCount++;
         if (modelCallCount === 1) {
           // 第 1 轮：同时调用服务端工具 todo_query + 客户端工具 client_filter
-          return new MockLanguageModelV1({
+          return createMockModelV4({
             doStream: async () => ({
               stream: new ReadableStream({
                 start(c) {
@@ -219,7 +219,7 @@ describe('Gateway Tool Security, Singleton Module & Mixed E2E Loop (UT-M06-GW-01
 
         if (modelCallCount === 2) {
           // 第 2 轮续步：再次发起混合工具调用（多轮嵌套闭环）
-          return new MockLanguageModelV1({
+          return createMockModelV4({
             doStream: async () => ({
               stream: new ReadableStream({
                 start(c) {
@@ -251,7 +251,7 @@ describe('Gateway Tool Security, Singleton Module & Mixed E2E Loop (UT-M06-GW-01
         }
 
         // 第 3 轮：模型收到全部结果后收口回复
-        return new MockLanguageModelV1({
+        return createMockModelV4({
           doStream: async () => ({
             stream: new ReadableStream({
               start(c) {
@@ -426,7 +426,7 @@ describe('Gateway Tool Security, Singleton Module & Mixed E2E Loop (UT-M06-GW-01
       createModel: vi.fn().mockImplementation(async () => {
         modelCallCount++;
         if (modelCallCount === 1) {
-          return new MockLanguageModelV1({
+          return createMockModelV4({
             doStream: async () => ({
               stream: new ReadableStream({
                 start(c) {
@@ -456,7 +456,7 @@ describe('Gateway Tool Security, Singleton Module & Mixed E2E Loop (UT-M06-GW-01
             }),
           });
         }
-        return new MockLanguageModelV1({
+        return createMockModelV4({
           doStream: async () => ({
             stream: new ReadableStream({
               start(c) {
@@ -583,7 +583,7 @@ describe('Gateway Tool Security, Singleton Module & Mixed E2E Loop (UT-M06-GW-01
       createModel: vi.fn().mockImplementation(async () => {
         step++;
         if (step === 1) {
-          return new MockLanguageModelV1({
+          return createMockModelV4({
             doStream: async () => ({
               stream: new ReadableStream({
                 start(c) {
@@ -606,7 +606,7 @@ describe('Gateway Tool Security, Singleton Module & Mixed E2E Loop (UT-M06-GW-01
             }),
           });
         }
-        return new MockLanguageModelV1({
+        return createMockModelV4({
           doStream: async (opts: any) => {
             capturedStep2Tools.push(opts?.mode?.tools || opts?.tools || []);
             return {
@@ -715,7 +715,7 @@ describe('Gateway Tool Security, Singleton Module & Mixed E2E Loop (UT-M06-GW-01
       createModel: vi.fn().mockImplementation(async () => {
         step++;
         if (step === 1) {
-          return new MockLanguageModelV1({
+          return createMockModelV4({
             doStream: async () => ({
               stream: new ReadableStream({
                 async start(c) {
@@ -753,7 +753,7 @@ describe('Gateway Tool Security, Singleton Module & Mixed E2E Loop (UT-M06-GW-01
             }),
           });
         }
-        return new MockLanguageModelV1({
+        return createMockModelV4({
           doStream: async () => ({
             stream: new ReadableStream({
               start(c) {
@@ -897,7 +897,7 @@ describe('Gateway Tool Security, Singleton Module & Mixed E2E Loop (UT-M06-GW-01
 
     const mockFactory = {
       createModel: vi.fn().mockImplementation(async () =>
-        new MockLanguageModelV1({
+        createMockModelV4({
           doStream: async () => ({
             stream: new ReadableStream({
               start(c) {
@@ -1007,7 +1007,7 @@ describe('Gateway Tool Security, Singleton Module & Mixed E2E Loop (UT-M06-GW-01
       createModel: vi.fn().mockImplementation(async () => {
         step++;
         if (step === 1) {
-          return new MockLanguageModelV1({
+          return createMockModelV4({
             doStream: async () => ({
               stream: new ReadableStream({
                 start(c) {
@@ -1037,7 +1037,7 @@ describe('Gateway Tool Security, Singleton Module & Mixed E2E Loop (UT-M06-GW-01
             }),
           });
         }
-        return new MockLanguageModelV1({
+        return createMockModelV4({
           doStream: async () => ({
             stream: new ReadableStream({
               start(c) {
@@ -1365,7 +1365,7 @@ describe('Gateway Tool Security, Singleton Module & Mixed E2E Loop (UT-M06-GW-01
       createModel: vi.fn(() => {
         streamTurn += 1;
         const curTurn = streamTurn;
-        return new MockLanguageModelV1({
+        return createMockModelV4({
           doStream: async () => {
             if (curTurn === 1) {
               // 首轮 handleChat: 服务端缺必填 q + 客户端字符串化数字均需自愈

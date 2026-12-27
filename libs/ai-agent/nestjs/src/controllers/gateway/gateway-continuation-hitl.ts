@@ -1,5 +1,9 @@
 import type { Request } from 'express';
-import { streamText, type LanguageModelV1 } from 'ai';
+import { streamText, type LanguageModel } from 'ai';
+import {
+  convertGatewayMessagesToModelMessages,
+  normalizeV7Usage,
+} from '../../utils/ai-sdk-bridge';
 import {
   BusinessException,
   ErrorCode,
@@ -909,7 +913,7 @@ export async function runContinueModelStep(
     let asstMsg: any;
     let stepAbortCtx: ReturnType<RunAbortManager['createStepAbortContext']> | undefined;
     try {
-      let model: LanguageModelV1;
+      let model: LanguageModel;
       let resolvedContModelId: string | undefined;
       let resolvedContProviderId: string | undefined;
       if (typeof (deps.modelFactory as any)?.resolveModelWithMeta === 'function') {
@@ -1008,7 +1012,7 @@ export async function runContinueModelStep(
         }
       }
 
-      // 深度对齐所有 assistant 消息中 parts 与 toolInvocations 的结果状态，确保 AI SDK convertToCoreMessages 绝不因缺失 result 报错
+      // Align parts and toolInvocations result state across assistant messages before model conversion
       for (const m of messages) {
         if (m.role === 'assistant' && Array.isArray(m.parts) && Array.isArray(m.toolInvocations)) {
           for (const inv of m.toolInvocations) {
@@ -1206,18 +1210,25 @@ export async function runContinueModelStep(
         );
       }
 
+      const contModelMessages =
+        outboundContinuationMessages.length > 0
+          ? convertGatewayMessagesToModelMessages(outboundContinuationMessages)
+          : undefined;
+
       const result = streamText({
         model,
         abortSignal: effectiveAbortSignal,
-        ...(persistedSystemPrompt ? { system: persistedSystemPrompt } : {}),
-        ...(effectiveMaxTokens !== undefined ? { maxTokens: effectiveMaxTokens } : {}),
+        ...(persistedSystemPrompt ? { instructions: persistedSystemPrompt } : {}),
+        ...(effectiveMaxTokens !== undefined ? { maxOutputTokens: effectiveMaxTokens } : {}),
         ...(guardedTools ? { tools: guardedTools } : {}),
         ...(isForceSettle ? { toolChoice: 'none' } : {}),
-        ...(repairToolCall ? { experimental_repairToolCall: repairToolCall } : {}),
-        ...(outboundContinuationMessages.length > 0 ? { messages: outboundContinuationMessages } : { prompt: 'Continue' }),
+        ...(repairToolCall ? { repairToolCall } : {}),
+        ...(contModelMessages && contModelMessages.length > 0
+          ? { messages: contModelMessages }
+          : { prompt: 'Continue' }),
         ...structuredOptions,
         onFinish: (event) => {
-          stepUsage = event.usage;
+          stepUsage = normalizeV7Usage(event.usage) ?? event.usage;
           const stepIndex = record?.data?.stepCount || 1;
           const cacheMeta = settleStepUsageOnFinish({
             taskRecordData: record?.data,
@@ -1243,7 +1254,7 @@ export async function runContinueModelStep(
       if ((result as any).fullStream) {
         for await (const part of (result as any).fullStream) {
           if (part.type === 'text-delta') {
-            const delta = part.textDelta;
+            const delta = part.text ?? part.textDelta;
             if (delta) {
               asstMsg.content = (asstMsg.content || '') + delta;
               asstMsg.parts = asstMsg.parts || [];
@@ -1256,15 +1267,15 @@ export async function runContinueModelStep(
               const chunk = `0:${JSON.stringify(delta)}`;
               deps.appendGatewayEvent(taskId, chunk);
             }
-          } else if (part.type === 'reasoning') {
-            const rDelta = part.textDelta;
+          } else if (part.type === 'reasoning-delta' || part.type === 'reasoning') {
+            const rDelta = part.text ?? part.textDelta;
             if (rDelta) {
               appendReasoningDelta(asstMsg, rDelta);
               const chunk = `g:${JSON.stringify(rDelta)}`;
               deps.appendGatewayEvent(taskId, chunk);
             }
           } else if (part.type === 'source') {
-            const src = part.source;
+            const src = (part as any).source ?? part;
             asstMsg.sources = asstMsg.sources || [];
             asstMsg.sources.push(src);
             asstMsg.parts = asstMsg.parts || [];
@@ -1272,8 +1283,10 @@ export async function runContinueModelStep(
             const chunk = `h:${JSON.stringify(src)}`;
             deps.appendGatewayEvent(taskId, chunk);
           } else if (part.type === 'file') {
-            const mimeType = (part as any).mimeType || 'application/octet-stream';
-            const data = (part as any).data || (part as any).base64 || '';
+            const mimeType =
+              (part as any).file?.mediaType || (part as any).mimeType || 'application/octet-stream';
+            const data =
+              (part as any).file?.base64 || (part as any).data || (part as any).base64 || '';
             const fileObj = { mimeType, data };
             asstMsg.files = asstMsg.files || [];
             asstMsg.files.push(fileObj);
@@ -1293,7 +1306,13 @@ export async function runContinueModelStep(
             const chunk = `j:${JSON.stringify({ signature: sig })}`;
             deps.appendGatewayEvent(taskId, chunk);
           } else if (part.type === 'tool-call') {
-            const alreadyValidatedByAiSdk = Boolean(tools?.[part.toolName]?.parameters);
+            if (part.invalid) {
+              throw part.error instanceof Error ? part.error : new Error(String(part.error));
+            }
+            const tcInput = part.input !== undefined ? part.input : part.args;
+            const alreadyValidatedByAiSdk = Boolean(
+              tools?.[part.toolName]?.inputSchema || tools?.[part.toolName]?.parameters,
+            );
             const { metaItem, metaChunk, normalizedArgs } =
               deps.processToolCallMetadataAndTicket(
                 taskId,
@@ -1301,7 +1320,7 @@ export async function runContinueModelStep(
                 {
                   toolCallId: part.toolCallId,
                   toolName: part.toolName,
-                  args: part.args,
+                  args: tcInput,
                 },
                 tools,
                 asstMsg,
@@ -1317,11 +1336,22 @@ export async function runContinueModelStep(
               args: normalizedArgs,
             })}`;
             deps.appendGatewayEvent(taskId, tcChunk);
-          } else if (part.type === 'tool-result') {
+          } else if (part.type === 'tool-result' || part.type === 'tool-error') {
+            const trInput = part.input !== undefined ? part.input : part.args;
+            const trResult =
+              part.type === 'tool-error'
+                ? {
+                    __isError: true,
+                    isError: true,
+                    error: part.error instanceof Error ? part.error.message : String(part.error),
+                  }
+                : part.output !== undefined
+                ? part.output
+                : part.result;
             const trChunk = `a:${JSON.stringify({
               toolCallId: part.toolCallId,
               toolName: part.toolName,
-              result: part.result,
+              result: trResult,
             })}`;
             deps.appendGatewayEvent(taskId, trChunk);
 
@@ -1337,14 +1367,14 @@ export async function runContinueModelStep(
             );
             if (invocation) {
               invocation.state = 'result';
-              invocation.result = part.result;
+              invocation.result = trResult;
             } else {
               asstMsg.toolInvocations.push({
                 state: 'result',
                 toolCallId: part.toolCallId,
                 toolName: part.toolName,
-                args: part.args,
-                result: part.result,
+                args: trInput,
+                result: trResult,
                 step: 0,
               });
             }
@@ -1355,7 +1385,7 @@ export async function runContinueModelStep(
             );
             if (existingPart) {
               existingPart.toolInvocation.state = 'result';
-              existingPart.toolInvocation.result = part.result;
+              existingPart.toolInvocation.result = trResult;
             } else {
               asstMsg.parts.push({
                 type: 'tool-invocation',
@@ -1363,8 +1393,8 @@ export async function runContinueModelStep(
                   state: 'result',
                   toolCallId: part.toolCallId,
                   toolName: part.toolName,
-                  args: part.args,
-                  result: part.result,
+                  args: trInput,
+                  result: trResult,
                   step: 0,
                 },
               });
@@ -1373,17 +1403,18 @@ export async function runContinueModelStep(
             const toolDef = tools?.[part.toolName];
             const isTerminal = Boolean(toolDef?.terminal);
             const isError = Boolean(
-              part.result?.__isError ||
-              part.result?.isError ||
-              (part.result && typeof part.result === 'object' && 'code' in part.result && String(part.result.code).startsWith('ERR_')),
+              part.type === 'tool-error' ||
+              trResult?.__isError ||
+              trResult?.isError ||
+              (trResult && typeof trResult === 'object' && 'code' in trResult && String(trResult.code).startsWith('ERR_')),
             );
 
             record.data.stepServerResults = record.data.stepServerResults || [];
             record.data.stepServerResults.push({
               toolCallId: part.toolCallId,
               toolName: part.toolName,
-              args: part.args,
-              result: part.result,
+              args: trInput,
+              result: trResult,
               terminal: isTerminal,
               isWriteOperation: Boolean(toolDef?.isWriteOperation),
               isError,
@@ -1409,7 +1440,7 @@ export async function runContinueModelStep(
 
       let usage: any = undefined;
       try {
-        usage = await result.usage;
+        usage = normalizeV7Usage(await result.usage);
       } catch {}
 
       if (finishReason === 'tool-calls') {
@@ -1449,7 +1480,11 @@ export async function runContinueModelStep(
         const ttftMs = record?.data?.firstTokenAt
           ? Math.max(0, record.data.firstTokenAt - reqStart)
           : undefined;
-        const activeModelId = String(effectiveBody?.modelId || model?.modelId || 'deepseek-chat');
+        const activeModelId = String(
+          effectiveBody?.modelId ||
+            (typeof model === 'string' ? model : (model as any)?.modelId) ||
+            'deepseek-chat',
+        );
         const effectiveMiss = totalMiss ?? mergedUsage?.promptCacheMissTokens;
         const breakdown = deps.tokenCounterService?.computeUsageBreakdown({
           modelId: activeModelId,

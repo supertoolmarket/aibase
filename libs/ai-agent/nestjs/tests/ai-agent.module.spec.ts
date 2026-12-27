@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { Injectable, Module, Global } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { MockLanguageModelV1 } from 'ai/test';
+import { createMockModelV4 } from './_helpers/mock-model-v4';
 import { AiAgentModule } from '../src/ai-agent.module';
 import {
   AiAgentGatewayController,
@@ -89,7 +89,7 @@ describe('AiAgentModule Dynamic Module Specification', () => {
   it('通过实际 HTTP 请求确认自定义 Provider 工厂被成功调用', async () => {
     const customFactory = {
       createModel: vi.fn((_body: any) => {
-        return new MockLanguageModelV1({
+        return createMockModelV4({
           doStream: async () => ({
             stream: new ReadableStream({
               start(controller) {
@@ -144,7 +144,7 @@ describe('AiAgentModule Dynamic Module Specification', () => {
       }
       createModel(_body: any) {
         classModelCalled = true;
-        return new MockLanguageModelV1({
+        return createMockModelV4({
           doStream: async () => ({
             stream: new ReadableStream({
               start(controller) {
@@ -207,7 +207,7 @@ describe('AiAgentModule Dynamic Module Specification', () => {
 
   it('forRootAsync 支持动态返回函数式模型工厂', async () => {
     const fnFactory = vi.fn().mockReturnValue(
-      new MockLanguageModelV1({
+      createMockModelV4({
         doStream: async () => ({
           stream: new ReadableStream({
             start(c) {

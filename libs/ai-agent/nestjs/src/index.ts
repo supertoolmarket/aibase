@@ -53,6 +53,7 @@ export * from './factories/model-provider.factory';
 export * from './providers/credential-vault';
 export * from './providers/provider-cache.manager';
 export * from './tokens/ai-model.tokens';
+export * from './utils/ai-sdk-bridge';
 export * from './utils/normalize-provider-error';
 export * from './utils/token-estimator';
 export * from './utils/usage-accounting';

@@ -1,5 +1,5 @@
 import {
-  InvalidToolArgumentsError,
+  InvalidToolInputError,
   JSONParseError,
   NoObjectGeneratedError,
   NoSuchToolError,
@@ -189,7 +189,7 @@ function classifyAiSdkError(
     };
   }
 
-  if (InvalidToolArgumentsError.isInstance(rawError)) {
+  if (InvalidToolInputError.isInstance(rawError)) {
     return {
       code: ErrorCode.AI_TOOL_VALIDATION_FAILED,
       statusCode: 400,

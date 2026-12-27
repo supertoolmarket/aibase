@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { Global, Module } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { MockLanguageModelV1 } from 'ai/test';
+import { createMockModelV4 } from '../_helpers/mock-model-v4';
 import {
   AI_LEDGER_STORAGE_PROVIDER_TOKEN,
   AI_TASK_STORAGE_PROVIDER_TOKEN,
@@ -340,7 +340,7 @@ describe('M12 网关统一取消收口、续流代际重置与启动 Fail-Fast (
           endpoint: 'api/ai-agent/chat',
           persistence: { enabled: true },
           modelFactory: () =>
-            new MockLanguageModelV1({
+            createMockModelV4({
               doStream: async () => ({
                 stream: new ReadableStream({
                   start(c) {
@@ -452,7 +452,7 @@ describe('M12 网关统一取消收口、续流代际重置与启动 Fail-Fast (
           endpoint: 'api/ai-agent/chat',
           persistence: { enabled: true },
           modelFactory: () =>
-            new MockLanguageModelV1({
+            createMockModelV4({
               doStream: async () => ({
                 stream: new ReadableStream({
                   async start(c) {

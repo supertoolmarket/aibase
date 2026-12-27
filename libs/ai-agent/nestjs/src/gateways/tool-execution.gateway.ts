@@ -1,14 +1,15 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   generateText,
-  InvalidToolArgumentsError,
+  InvalidToolInputError,
   NoSuchToolError,
-  type CoreMessage,
+  type LanguageModel,
   type LanguageModelUsage,
-  type LanguageModelV1,
+  type ModelMessage,
   type ToolCallRepairFunction,
   type ToolSet,
 } from 'ai';
+import { normalizeV7Usage } from '../utils/ai-sdk-bridge';
 
 type RepairedToolCall = NonNullable<Awaited<ReturnType<ToolCallRepairFunction<ToolSet>>>>;
 import {
@@ -67,8 +68,8 @@ export interface ToolRepairAttemptEvent {
 }
 
 export interface ToolCallRepairGatewayOptions {
-  /** 用于 Stage-2 反思自愈的模型实例（通常与本次请求主模型一致） */
-  model?: LanguageModelV1;
+  /** Model instance used for Stage-2 reflection repair */
+  model?: LanguageModel;
   /** 模型标识，用于在每次反思前结合能力注册表重算真实上下文与剩余输出预算 */
   modelId?: string;
   providerId?: string;
@@ -111,7 +112,7 @@ export class ToolExecutionGateway {
   ) {}
 
   /**
-   * 构造符合 AI SDK ai@4.3.19 契约的 experimental_repairToolCall 修复句柄
+   * Build a repairToolCall handler compatible with AI SDK v7.
    */
   createAiSdkToolCallRepair<TOOLS extends ToolSet = ToolSet>(
     options: ToolCallRepairGatewayOptions = {},
@@ -122,7 +123,7 @@ export class ToolExecutionGateway {
         : DEFAULT_REPAIR_MAX_TOKENS;
     const effectiveMaxAttempts = clampRepairAttempts(options.maxModelRepairAttempts);
 
-    return async ({ system: _reqSystem, messages, toolCall, tools, parameterSchema, error }) => {
+    return async ({ instructions: _reqInstructions, messages, toolCall, tools, inputSchema, error }) => {
       if (options.abortSignal?.aborted) {
         throw createAbortError(options.abortSignal.reason);
       }
@@ -132,21 +133,21 @@ export class ToolExecutionGateway {
       const isAllowed = (name: string) =>
         Boolean(name) && Object.prototype.hasOwnProperty.call(safeTools, name);
 
-      // 每次进入新工具调用修复前清理其它未正常消耗的残余单次交接槽
+      // Clear stale handoff slots from other unresolved tool calls before entering repair
       this.clearToolAdapters(safeTools, toolCall.toolCallId, true);
 
       const zodSpecCache = new Map<string, ZodExecutionSpec<any>>();
-      const resolveJsonSchemaForTool = (name: string): JSONSchema7 => {
+      const resolveJsonSchemaForTool = async (name: string): Promise<JSONSchema7> => {
         try {
-          return parameterSchema({ toolName: name });
+          return (await inputSchema({ toolName: name })) as JSONSchema7;
         } catch {
-          const p = safeTools[name]?.parameters;
+          const p = safeTools[name]?.inputSchema ?? safeTools[name]?.parameters;
           return isAiSdkSchema(p) ? p.jsonSchema : {};
         }
       };
 
-      const buildPreValidateOptions = (targetName: string) => {
-        const params = safeTools[targetName]?.parameters;
+      const buildPreValidateOptions = async (targetName: string) => {
+        const params = safeTools[targetName]?.inputSchema ?? safeTools[targetName]?.parameters;
         const wireSchema = safeTools[targetName]?.wireSchema;
         const singlePassAdapter = getSinglePassAdapter(params);
         let zodSpec: ZodExecutionSpec<any> | undefined;
@@ -161,12 +162,12 @@ export class ToolExecutionGateway {
           toolCallId: toolCall.toolCallId,
           aiSdkSchema: params,
           zodSpec,
-          jsonSchema: zodSpec?.wireJsonSchema ?? resolveJsonSchemaForTool(targetName),
+          jsonSchema: zodSpec?.wireJsonSchema ?? (await resolveJsonSchemaForTool(targetName)),
         };
       };
 
       try {
-        // ======================= Stage 1: Zero-Token 确定性修复 =======================
+        // ======================= Stage 1: Zero-Token deterministic repair =======================
         let stage1Diagnostics: SchemaValidationDiagnostic[] = [];
         let resolvedName: string | undefined;
 
@@ -187,10 +188,12 @@ export class ToolExecutionGateway {
           resolvedName = toolCall.toolName;
         }
 
+        const rawToolInput = toolCall.input;
+
         if (resolvedName && isAllowed(resolvedName)) {
-          const preOpts = buildPreValidateOptions(resolvedName);
+          const preOpts = await buildPreValidateOptions(resolvedName);
           const stage1Res = await awaitWithAbort(
-            this.robustJsonParser.preValidateStructural(toolCall.args, preOpts),
+            this.robustJsonParser.preValidateStructural(rawToolInput, preOpts),
             options.abortSignal,
           );
 
@@ -227,36 +230,38 @@ export class ToolExecutionGateway {
           });
         }
 
-        // ======================= Stage 2: Bounded LLM 反思循环 =======================
+        // ======================= Stage 2: Bounded LLM reflection loop =======================
         if (
           effectiveMaxAttempts <= 0 ||
           !options.model ||
-          typeof options.model.doGenerate !== 'function' ||
+          typeof (options.model as any).doGenerate !== 'function' ||
           allowedNames.length === 0
         ) {
           return null;
         }
 
         const focusToolNames =
-          InvalidToolArgumentsError.isInstance(error) && isAllowed(toolCall.toolName)
+          InvalidToolInputError.isInstance(error) && isAllowed(toolCall.toolName)
             ? [toolCall.toolName]
             : allowedNames;
 
-        const toolSchemaSummary = focusToolNames.map((name) => ({
-          toolName: name,
-          description: safeTools[name]?.description || '',
-          parameters: resolveJsonSchemaForTool(name),
-        }));
+        const toolSchemaSummary = await Promise.all(
+          focusToolNames.map(async (name) => ({
+            toolName: name,
+            description: safeTools[name]?.description || '',
+            parameters: await resolveJsonSchemaForTool(name),
+          })),
+        );
         const serializedSchemas = JSON.stringify(toolSchemaSummary);
 
         const truncatedHistory = truncateRecentMessages(messages, MAX_HISTORY_MESSAGES, MAX_HISTORY_CHARS);
         const truncatedRawArgs = truncateText(
-          typeof toolCall.args === 'string' ? toolCall.args : JSON.stringify(toolCall.args),
+          typeof rawToolInput === 'string' ? rawToolInput : JSON.stringify(rawToolInput),
           MAX_FAILED_ARGS_CHARS,
         );
 
         const initialIssueSummary = formatToolFailurePrompt(error, stage1Diagnostics);
-        const repairConversation: CoreMessage[] = [
+        const repairConversation: ModelMessage[] = [
           {
             role: 'user',
             content: [
@@ -276,7 +281,7 @@ export class ToolExecutionGateway {
             throw createAbortError(options.abortSignal.reason);
           }
 
-          // 每轮调用前重算真实输入与剩余输出预算，超限时降级裁剪一次；仍超限则零上游调用退回
+          // Recompute input and remaining output budget before each reflection round
           const budget = this.computeReflectionRoundBudget({
             modelId: options.modelId,
             providerId: options.providerId,
@@ -287,8 +292,8 @@ export class ToolExecutionGateway {
           });
 
           if (!budget.allowed && repairConversation.length > 1) {
-            // 保留原始紧凑提示与最近一条诊断，去掉中段冗余轮次后再重算
-            const compactMsgs: CoreMessage[] = [
+            // Retain the initial compact prompt and latest diagnostic when trimming
+            const compactMsgs: ModelMessage[] = [
               repairConversation[0],
               repairConversation[repairConversation.length - 1],
             ];
@@ -328,16 +333,16 @@ export class ToolExecutionGateway {
           try {
             genResult = await generateText({
               model: options.model,
-              system: TOOL_REPAIR_SYSTEM_PROMPT,
+              instructions: TOOL_REPAIR_SYSTEM_PROMPT,
               messages: repairConversation,
-              maxTokens: finalBudget.maxTokens,
+              maxOutputTokens: finalBudget.maxTokens,
               abortSignal: options.abortSignal,
             });
           } catch (genErr: any) {
-            const errUsage = genErr?.usage;
+            const errUsage = normalizeV7Usage(genErr?.usage);
             options.onRepairUsage?.(
               errUsage && isStepUsageComplete(errUsage)
-                ? errUsage
+                ? (errUsage as any)
                 : (createUnknownUsageRecord() as any),
               {
                 toolName: toolCall.toolName,
@@ -359,8 +364,9 @@ export class ToolExecutionGateway {
             return null;
           }
 
-          if (genResult?.usage && isStepUsageComplete(genResult.usage)) {
-            options.onRepairUsage?.(genResult.usage, { toolName: toolCall.toolName, attempt });
+          const normGenUsage = normalizeV7Usage(genResult?.usage);
+          if (normGenUsage && isStepUsageComplete(normGenUsage)) {
+            options.onRepairUsage?.(normGenUsage as any, { toolName: toolCall.toolName, attempt });
           } else {
             options.onRepairUsage?.(createUnknownUsageRecord() as any, {
               toolName: toolCall.toolName,
@@ -453,7 +459,7 @@ export class ToolExecutionGateway {
           const checkRes = await awaitWithAbort(
             this.robustJsonParser.preValidateStructural(
               proposedArgs,
-              buildPreValidateOptions(proposedNameRaw),
+              await buildPreValidateOptions(proposedNameRaw),
             ),
             options.abortSignal,
           );
@@ -606,13 +612,13 @@ export class ToolExecutionGateway {
 
     let validation = await tryValidateSinglePass(rawArgs);
 
-    if (!validation.ok && maxAttempts > 0 && repairOptions.model && typeof repairOptions.model.doGenerate === 'function') {
+    if (!validation.ok && maxAttempts > 0 && repairOptions.model && typeof (repairOptions.model as any).doGenerate === 'function') {
       const serializedSchema = JSON.stringify(zodSpec.wireJsonSchema);
       const rawTextPreview = truncateText(
         typeof rawArgs === 'string' ? rawArgs : JSON.stringify(rawArgs),
         MAX_FAILED_ARGS_CHARS,
       );
-      const reflectionConversation: CoreMessage[] = [
+      const reflectionConversation: ModelMessage[] = [
         {
           role: 'user',
           content: `Tool: ${tool.name} (${tool.description})\nJSON Schema:\n${serializedSchema}\nFailed arguments:\n${rawTextPreview}\nValidation errors:\n${formatDiagnosticsInline(validation.diagnostics)}\nReturn ONLY repaired JSON object matching schema.`,
@@ -636,16 +642,16 @@ export class ToolExecutionGateway {
         try {
           genRes = await generateText({
             model: repairOptions.model,
-            system: 'Return ONLY a valid JSON object matching the provided tool parameter schema.',
+            instructions: 'Return ONLY a valid JSON object matching the provided tool parameter schema.',
             messages: reflectionConversation,
-            maxTokens: budget.maxTokens,
+            maxOutputTokens: budget.maxTokens,
             abortSignal: repairOptions.abortSignal,
           });
         } catch (genErr: any) {
-          const errUsage = genErr?.usage;
+          const errUsage = normalizeV7Usage(genErr?.usage);
           repairOptions.onRepairUsage?.(
             errUsage && isStepUsageComplete(errUsage)
-              ? errUsage
+              ? (errUsage as any)
               : (createUnknownUsageRecord() as any),
             { toolName: tool.name, attempt },
           );
@@ -662,8 +668,9 @@ export class ToolExecutionGateway {
           throw genErr;
         }
 
-        if (genRes?.usage && isStepUsageComplete(genRes.usage)) {
-          repairOptions.onRepairUsage?.(genRes.usage, { toolName: tool.name, attempt });
+        const normGenUsage = normalizeV7Usage(genRes?.usage);
+        if (normGenUsage && isStepUsageComplete(normGenUsage)) {
+          repairOptions.onRepairUsage?.(normGenUsage as any, { toolName: tool.name, attempt });
         } else {
           repairOptions.onRepairUsage?.(createUnknownUsageRecord() as any, {
             toolName: tool.name,
@@ -748,10 +755,10 @@ export class ToolExecutionGateway {
   }): RepairedToolCall {
     const { toolCall, resolvedName, stage, attempt, preValidateRes, options } = params;
     const repairedCall: RepairedToolCall = {
-      toolCallType: 'function',
+      type: 'tool-call',
       toolCallId: toolCall.toolCallId,
       toolName: resolvedName,
-      args: JSON.stringify(preValidateRes.normalizedRawValue),
+      input: JSON.stringify(preValidateRes.normalizedRawValue),
     };
     options.onRepairAttempt?.({
       toolCallId: toolCall.toolCallId,
@@ -797,7 +804,7 @@ export class ToolExecutionGateway {
     onlyOtherIds: boolean,
   ): void {
     for (const toolDef of Object.values(tools)) {
-      const adapter = getSinglePassAdapter(toolDef?.parameters);
+      const adapter = getSinglePassAdapter(toolDef?.inputSchema ?? toolDef?.parameters);
       if (adapter) {
         if (onlyOtherIds) {
           // 如果属于其他失败未清算旧槽位，通过 preValidateForRepair 自动替代或在全局切入前清理
@@ -813,10 +820,10 @@ export class ToolExecutionGateway {
     modelId?: string;
     providerId?: string;
     systemPrompt: string;
-    messages: CoreMessage[];
+    messages: ModelMessage[];
     schemaText: string;
     requestedMaxTokens: number;
-    replaceMessagesOut?: CoreMessage[];
+    replaceMessagesOut?: ModelMessage[];
   }): { allowed: boolean; maxTokens: number } {
     if (params.replaceMessagesOut) {
       params.replaceMessagesOut.splice(0, params.replaceMessagesOut.length, ...params.messages);
@@ -883,7 +890,7 @@ export function resolveUniqueCanonicalToolName(
 }
 
 function truncateRecentMessages(
-  messages: CoreMessage[] | undefined,
+  messages: ModelMessage[] | undefined,
   maxMsgs: number,
   maxTotalChars: number,
 ): string {
@@ -931,7 +938,7 @@ export function formatDiagnosticsInline(diagnostics: SchemaValidationDiagnostic[
 }
 
 export function formatToolFailurePrompt(
-  error: NoSuchToolError | InvalidToolArgumentsError,
+  error: NoSuchToolError | InvalidToolInputError,
   diagnostics: SchemaValidationDiagnostic[],
 ): string {
   if (diagnostics.length > 0) {

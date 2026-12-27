@@ -18,8 +18,12 @@ import {
   Logger,
 } from '@nestjs/common';
 import type { Response, Request } from 'express';
-import { streamText, jsonSchema, Output, formatDataStreamPart, type LanguageModelV1 } from 'ai';
-import { MockLanguageModelV1 } from 'ai/test';
+import { streamText, type LanguageModel } from 'ai';
+import {
+  convertGatewayMessagesToModelMessages,
+  createLegacyFramedDataStream,
+  normalizeV7Usage,
+} from '../utils/ai-sdk-bridge';
 import {
   SkillRouterService,
   type ActivatedSkillSummary,
@@ -716,10 +720,10 @@ export class AiAgentGatewayControllerBase {
   }
 
   /**
-   * 为 handleChat 与 continueModelStep 共用构造 M07 experimental_repairToolCall 修复句柄
+   * Build the shared M07 repairToolCall handler for handleChat and continueModelStep.
    */
   private createRepairHandlerForStep(params: {
-    model: LanguageModelV1;
+    model: LanguageModel;
     modelId: string;
     body?: any;
     tools?: Record<string, any>;
@@ -1890,7 +1894,7 @@ export class AiAgentGatewayControllerBase {
       });
     }
 
-    let model: LanguageModelV1;
+    let model: LanguageModel;
     try {
       model = await this.modelFactory.createModel(body, context);
     } catch (err: any) {
@@ -2099,14 +2103,15 @@ export class AiAgentGatewayControllerBase {
         })
       : tools;
 
+    const modelMessages = messages ? convertGatewayMessagesToModelMessages(messages) : undefined;
     const result = streamText({
       model,
       abortSignal: effectiveAbortSignal,
-      ...(composedSystemPrompt ? { system: composedSystemPrompt } : {}),
-      ...(effectiveMaxTokens !== undefined ? { maxTokens: effectiveMaxTokens } : {}),
+      ...(composedSystemPrompt ? { instructions: composedSystemPrompt } : {}),
+      ...(effectiveMaxTokens !== undefined ? { maxOutputTokens: effectiveMaxTokens } : {}),
       ...(guardedTools ? { tools: guardedTools } : {}),
-      ...(repairToolCall ? { experimental_repairToolCall: repairToolCall } : {}),
-      ...(messages ? { messages } : { prompt }),
+      ...(repairToolCall ? { repairToolCall } : {}),
+      ...(modelMessages ? { messages: modelMessages } : { prompt }),
       ...structuredOptions,
       onFinish: (event) => {
         settleStepUsageOnFinish({
@@ -2122,21 +2127,24 @@ export class AiAgentGatewayControllerBase {
       },
     });
 
-    // 监听与安全捕获 result 上的附属 Promise，防止 abort 时孤儿 Promise 抛出未处理拒绝 (TC-V06-02-SAFE)
+    // Attach catchers to derived stream promises to prevent unhandled rejections on abort
     attachStreamSafePromiseCatchers(result);
 
-    result.usage
-      ?.then((u) => {
+    Promise.resolve(result.usage)
+      .then((u) => {
         if (u && taskRecord?.data) {
+          const normalized = normalizeV7Usage(u);
           const hit =
             taskRecord.data.promptCacheHitTokens ??
+            normalized?.promptCacheHitTokens ??
             (u as any).promptCacheHitTokens ??
             (u as any).cachedPromptTokens;
           const miss =
             taskRecord.data.promptCacheMissTokens ??
+            normalized?.promptCacheMissTokens ??
             (u as any).promptCacheMissTokens;
 
-          commitStepUsage('step-0', u, { promptCacheHitTokens: hit, promptCacheMissTokens: miss });
+          commitStepUsage('step-0', normalized ?? u, { promptCacheHitTokens: hit, promptCacheMissTokens: miss });
         }
       })
       .catch(() => {});
@@ -2153,8 +2161,8 @@ export class AiAgentGatewayControllerBase {
       })
       .catch(() => {});
 
-    // 安全消费流数据管道，避免 AI SDK 4 原生 pipeDataStreamToResponse 遗漏 reader.read() 异常捕获逃逸 (TC-V06-02-SAFE)
-    const dataStream = result.toDataStream({
+    // Bridge AI SDK v7 fullStream into the framed protocol consumed by SessionChatManager
+    const dataStream = createLegacyFramedDataStream(result, {
       sendReasoning: true,
       sendSources: true,
       getErrorMessage: (err) => {

@@ -13,7 +13,7 @@ export function estimateToolDefinitionsCharLen(tools: Record<string, any> | unde
     if (typeof toolDef.description === 'string') {
       len += toolDef.description.length;
     }
-    const params = toolDef.parameters;
+    const params = toolDef.inputSchema ?? toolDef.parameters;
     if (params) {
       try {
         if (params.jsonSchema) {

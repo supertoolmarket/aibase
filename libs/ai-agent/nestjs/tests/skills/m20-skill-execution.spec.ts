@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { Test } from '@nestjs/testing';
 import { z } from 'zod';
-import { MockLanguageModelV1 } from 'ai/test';
+import { createMockModelV4 } from '../_helpers/mock-model-v4';
 import {
   defineServerTool,
   ExecutionMode,
@@ -198,7 +198,7 @@ describe('M20 Agent Skills 元数据校验、动态装载与三级分层治理�
       let capturedToolNames: string[] = [];
       let callCount = 0;
 
-      const mockModel = new MockLanguageModelV1({
+      const mockModel = createMockModelV4({
         doStream: async (options: any) => {
           callCount += 1;
           if (callCount === 1) {

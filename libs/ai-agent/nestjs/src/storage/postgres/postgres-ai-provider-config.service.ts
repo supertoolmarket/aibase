@@ -607,7 +607,7 @@ export class PostgresAiProviderConfigService implements AiProviderConfigResolver
       await generateText({
         model,
         prompt: 'Reply with OK',
-        maxTokens: 8,
+        maxOutputTokens: 8,
       });
 
       status = 'SUCCESS';

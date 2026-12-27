@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { TaskStatus } from '@supertoolmarket/ai-agent-core';
-import { MockLanguageModelV1 } from 'ai/test';
+import { createMockModelV4 } from '../_helpers/mock-model-v4';
 import { createAiAgentGatewayController } from '../../src/controllers/ai-agent-gateway.controller';
 import { TaskRegistryService } from '../../src/services/task-registry.service';
 import { RingChunkBufferService } from '../../src/services/ring-chunk-buffer.service';
@@ -24,7 +24,7 @@ describe('clientToolsSnapshot continuation test', () => {
     const modelFactory = {
       createModel: vi.fn(async () => {
         stepCallCount++;
-        return new MockLanguageModelV1({
+        return createMockModelV4({
           doStream: async () => {
             return {
               stream: new ReadableStream({
@@ -228,7 +228,7 @@ describe('clientToolsSnapshot continuation test', () => {
 
     const modelFactory = {
       createModel: vi.fn(async () => {
-        return new MockLanguageModelV1({
+        return createMockModelV4({
           doStream: async () => {
             throw new DOMException('Aborted by user', 'AbortError');
           },
@@ -302,7 +302,7 @@ describe('clientToolsSnapshot continuation test', () => {
 
     const modelFactory = {
       createModel: vi.fn(async () => {
-        return new MockLanguageModelV1({
+        return createMockModelV4({
           doStream: async () => {
             throw new Error('Upstream LLM network timeout');
           },

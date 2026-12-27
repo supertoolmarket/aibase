@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  InvalidToolArgumentsError,
+  InvalidToolInputError,
   JSONParseError,
   NoObjectGeneratedError,
   NoSuchToolError,
@@ -128,7 +128,7 @@ describe('normalizeProviderError (TC-NEST-ERR-01)', () => {
     expect((rNoTool.data as any)?.toolName).toBe('ghost_tool');
     expect(rNoTool.message).toContain('未注册');
 
-    const invalidArgs = new InvalidToolArgumentsError({
+    const invalidArgs = new InvalidToolInputError({
       toolName: 'search_logs',
       toolArgs: '{"limit":"bad"}',
       cause: new Error('limit must be integer'),

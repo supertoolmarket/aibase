@@ -3,7 +3,7 @@ import { Global, Module } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { z } from 'zod';
-import { MockLanguageModelV1 } from 'ai/test';
+import { createMockModelV4 } from '../_helpers/mock-model-v4';
 import {
   AI_LEDGER_STORAGE_PROVIDER_TOKEN,
   AI_TASK_STORAGE_PROVIDER_TOKEN,
@@ -220,7 +220,7 @@ describe('M13 网关 HITL 挂起、换票刷新、批准续步、拒绝收敛与
       createModel: vi.fn(() => {
         streamTurn++;
         if (streamTurn === 1) {
-          return new MockLanguageModelV1({
+          return createMockModelV4({
             doStream: async () => ({
               stream: new ReadableStream({
                 start(controller) {
@@ -248,7 +248,7 @@ describe('M13 网关 HITL 挂起、换票刷新、批准续步、拒绝收敛与
           });
         }
 
-        return new MockLanguageModelV1({
+        return createMockModelV4({
           doStream: async () => ({
             stream: new ReadableStream({
               start(controller) {
@@ -1012,7 +1012,7 @@ describe('M13 网关 HITL 挂起、换票刷新、批准续步、拒绝收敛与
     const persistence = createInMemoryPersistenceMocks();
     const modelFactory = {
       createModel: vi.fn().mockImplementation(async () => {
-        return new MockLanguageModelV1({
+        return createMockModelV4({
           doStream: async () => ({
             stream: new ReadableStream({
               start(controller) {
@@ -1231,7 +1231,7 @@ describe('M13 网关 HITL 挂起、换票刷新、批准续步、拒绝收敛与
       );
 
       // 验证首轮 AI SDK 流式工具调用 (.transform 仅运行 1 次，且 8: metadata 包含归一化 args)
-      const streamModel = new MockLanguageModelV1({
+      const streamModel = createMockModelV4({
         doStream: async () => ({
           stream: new ReadableStream({
             start(controller) {
@@ -1582,7 +1582,7 @@ describe('M13 网关 HITL 挂起、换票刷新、批准续步、拒绝收敛与
 
       // P1-Fix3: 进入 WAITING_APPROVAL 挂起态期间，RunAbortManager 全局计时器必须暂停，
       // 即使等待超过 totalTimeoutMs 且点击 /hitl-ticket 刷新票据，也绝不误报 10014 Task execution timed out
-      const waitPauseModel = new MockLanguageModelV1({
+      const waitPauseModel = createMockModelV4({
         doStream: async () => ({
           stream: new ReadableStream({
             start(controller) {

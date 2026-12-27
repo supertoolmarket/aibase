@@ -45,7 +45,10 @@ describe('gateway-stream-helpers', () => {
     });
     expect(data.promptCacheHitTokens).toBe(5);
     expect(data.promptCacheMissTokens).toBe(7);
-    expect(budgetTracker.settle).toHaveBeenCalledWith('req-1', { promptTokens: 12, completionTokens: 8 });
+    expect(budgetTracker.settle).toHaveBeenCalledWith(
+      'req-1',
+      expect.objectContaining({ promptTokens: 12, completionTokens: 8 }),
+    );
   });
 
   it('attachStreamSafePromiseCatchers attaches catch handlers to rejected promises without unhandled rejection', async () => {

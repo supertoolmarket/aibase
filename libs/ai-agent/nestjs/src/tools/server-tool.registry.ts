@@ -582,6 +582,7 @@ export class ServerToolRegistry {
       result[t.name] = {
         description: `${t.label}: ${t.description}`,
         label: t.label,
+        inputSchema: upgradedParameters,
         parameters: upgradedParameters,
         wireSchema: t.wireSchema,
         executor: 'server',

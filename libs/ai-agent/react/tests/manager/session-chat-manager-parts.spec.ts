@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { convertToCoreMessages } from 'ai';
 import { SessionChatManager } from '../../src/manager/session-chat-manager';
 import { TaskStatus, BusinessException, ErrorCode } from '@supertoolmarket/ai-agent-core';
 
@@ -390,7 +389,7 @@ describe('SessionChatManager Parts & Multi-Step (M08)', () => {
     expect(rPart4.details[2]).toEqual({ type: 'redacted', data: 'red-second' });
   });
 
-  it('SCM-05: 接收携带 messageId 的 f: 步骤帧时，按步骤构造独立 assistant 消息并保证幂等切换与 convertToCoreMessages 顺序 (P1)', () => {
+  it('SCM-05: 接收携带 messageId 的 f: 步骤帧时，按步骤构造独立 assistant 消息并保证幂等切换与 ModelMessage 顺序 (P1)', () => {
     const manager = SessionChatManager.getInstance('test-session-multistep');
     const taskId = 'task-scm-05';
     manager.setActiveTask(taskId);
@@ -447,12 +446,19 @@ describe('SessionChatManager Parts & Multi-Step (M08)', () => {
     manager.processChunk(taskId, { seq: seq++, type: 'f:', payload: { step: 2, messageId: 'asst-step-2' } });
     expect(manager.getMessages().length).toBe(2);
 
-    // 验证 convertToCoreMessages 顺序严格为:
-    // [CoreAssistantMessage(Thinking Step 1, t1), CoreToolMessage(Bob), CoreAssistantMessage(Thinking Step 2, Final Answer)]
-    const coreMsgs = convertToCoreMessages(messages);
-    expect(coreMsgs.length).toBe(3);
-    expect(coreMsgs[0].role).toBe('assistant');
-    expect(coreMsgs[1].role).toBe('tool');
-    expect(coreMsgs[2].role).toBe('assistant');
+    // Verify message order for downstream LLM conversion:
+    // [assistant(Thinking Step 1, t1), tool(Bob), assistant(Thinking Step 2, Final Answer)]
+    const flattenedRoles: string[] = [];
+    for (const m of messages) {
+      flattenedRoles.push(m.role);
+      if (
+        m.role === 'assistant' &&
+        Array.isArray(m.toolInvocations) &&
+        m.toolInvocations.some((inv: any) => inv.state === 'result')
+      ) {
+        flattenedRoles.push('tool');
+      }
+    }
+    expect(flattenedRoles).toEqual(['assistant', 'tool', 'assistant']);
   });
 });

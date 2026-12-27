@@ -6,7 +6,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import type { Response, Request } from 'express';
-import { formatDataStreamPart } from 'ai';
+import { formatDataStreamPart } from '../utils/ai-sdk-bridge';
 import {
   BusinessException,
   ErrorCode,

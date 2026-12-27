@@ -23,7 +23,15 @@ export type AiLanguageModelUsage = LanguageModelUsage;
  * - 完整保留生命周期完整性与未知步骤单向粘滞标记
  */
 export function normalizeLanguageModelUsage(
-  usage?: (Partial<LanguageModelUsage> & { hasUnknownStep?: boolean; isComplete?: boolean }) | null
+  usage?:
+    | (Partial<LanguageModelUsage> & {
+        inputTokens?: number | { total?: number; noCache?: number; cacheRead?: number };
+        outputTokens?: number | { total?: number };
+        inputTokenDetails?: { noCacheTokens?: number; cacheReadTokens?: number };
+        hasUnknownStep?: boolean;
+        isComplete?: boolean;
+      })
+    | null
 ): LanguageModelUsage {
   if (!usage) {
     return {
@@ -35,8 +43,36 @@ export function normalizeLanguageModelUsage(
     };
   }
 
-  const hasPrompt = Number.isFinite(usage.promptTokens);
-  const hasCompletion = Number.isFinite(usage.completionTokens);
+  let rawPrompt = usage.promptTokens;
+  let rawCompletion = usage.completionTokens;
+  let cacheHit = usage.promptCacheHitTokens;
+  let cacheMiss = usage.promptCacheMissTokens;
+
+  if (usage.inputTokens && typeof usage.inputTokens === 'object') {
+    rawPrompt = usage.inputTokens.total;
+    rawCompletion =
+      usage.outputTokens && typeof usage.outputTokens === 'object'
+        ? usage.outputTokens.total
+        : undefined;
+    if (cacheHit === undefined && Number.isFinite(usage.inputTokens.cacheRead)) {
+      cacheHit = usage.inputTokens.cacheRead;
+    }
+    if (cacheMiss === undefined && Number.isFinite(usage.inputTokens.noCache)) {
+      cacheMiss = usage.inputTokens.noCache;
+    }
+  } else if ('inputTokens' in usage || 'outputTokens' in usage) {
+    rawPrompt = typeof usage.inputTokens === 'number' ? usage.inputTokens : undefined;
+    rawCompletion = typeof usage.outputTokens === 'number' ? usage.outputTokens : undefined;
+    if (cacheHit === undefined && Number.isFinite(usage.inputTokenDetails?.cacheReadTokens)) {
+      cacheHit = usage.inputTokenDetails!.cacheReadTokens;
+    }
+    if (cacheMiss === undefined && Number.isFinite(usage.inputTokenDetails?.noCacheTokens)) {
+      cacheMiss = usage.inputTokenDetails!.noCacheTokens;
+    }
+  }
+
+  const hasPrompt = Number.isFinite(rawPrompt);
+  const hasCompletion = Number.isFinite(rawCompletion);
   const hasTotal = Number.isFinite(usage.totalTokens);
 
   if (!hasPrompt && !hasCompletion && !hasTotal) {
@@ -49,24 +85,24 @@ export function normalizeLanguageModelUsage(
     };
   }
 
-  let prompt = usage.promptTokens;
-  let completion = usage.completionTokens;
+  let prompt = rawPrompt;
+  let completion = rawCompletion;
   let total = usage.totalTokens;
   let hasIncompletePart = false;
 
   if (hasPrompt && hasCompletion) {
-    total = hasTotal ? usage.totalTokens! : usage.promptTokens! + usage.completionTokens!;
+    total = hasTotal ? usage.totalTokens! : rawPrompt! + rawCompletion!;
   } else if (hasPrompt && !hasCompletion) {
-    if (hasTotal && usage.totalTokens! >= usage.promptTokens!) {
-      completion = usage.totalTokens! - usage.promptTokens!;
+    if (hasTotal && usage.totalTokens! >= rawPrompt!) {
+      completion = usage.totalTokens! - rawPrompt!;
     } else {
       completion = NaN;
       total = hasTotal ? usage.totalTokens! : NaN;
       hasIncompletePart = true;
     }
   } else if (!hasPrompt && hasCompletion) {
-    if (hasTotal && usage.totalTokens! >= usage.completionTokens!) {
-      prompt = usage.totalTokens! - usage.completionTokens!;
+    if (hasTotal && usage.totalTokens! >= rawCompletion!) {
+      prompt = usage.totalTokens! - rawCompletion!;
     } else {
       prompt = NaN;
       total = hasTotal ? usage.totalTokens! : NaN;
@@ -85,8 +121,8 @@ export function normalizeLanguageModelUsage(
     promptTokens: prompt!,
     completionTokens: completion!,
     totalTokens: total!,
-    ...(usage.promptCacheHitTokens !== undefined ? { promptCacheHitTokens: usage.promptCacheHitTokens } : {}),
-    ...(usage.promptCacheMissTokens !== undefined ? { promptCacheMissTokens: usage.promptCacheMissTokens } : {}),
+    ...(cacheHit !== undefined ? { promptCacheHitTokens: cacheHit } : {}),
+    ...(cacheMiss !== undefined ? { promptCacheMissTokens: cacheMiss } : {}),
     ...(hasUnknownStep ? { hasUnknownStep: true, isComplete: false } : { isComplete: true }),
   };
 }

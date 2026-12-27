@@ -1,7 +1,8 @@
+import { convertGatewayMessagesToModelMessages } from '../../src/utils/ai-sdk-bridge';
 import { describe, it, expect, vi } from 'vitest';
 import { EventEmitter } from 'events';
-import { jsonSchema, convertToCoreMessages } from 'ai';
-import { MockLanguageModelV1 } from 'ai/test';
+import { jsonSchema } from 'ai';
+import { createMockModelV4 } from '../_helpers/mock-model-v4';
 import {
   AiAgentGatewayController,
   createAiAgentGatewayController,
@@ -80,23 +81,29 @@ describe('AiAgentGatewayController Unit', () => {
     expect(normalizeEndpoint(undefined)).toBe('ai-agent/chat');
   });
 
-  it('DefaultAiAgentModelFactory 正确产出包含就绪文本的 MockLanguageModelV1', async () => {
+  it('DefaultAiAgentModelFactory 正确产出包含就绪文本的 MockLanguageModelV4', async () => {
     const factory = new DefaultAiAgentModelFactory();
-    const model = factory.createModel({});
+    const model = factory.createModel({}) as any;
     expect(model.modelId).toBeDefined();
 
     const doStreamResult = await model.doStream({
-      inputFormat: 'prompt',
-      mode: { type: 'regular' },
       prompt: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }],
     });
 
     const reader = doStreamResult.stream.getReader();
-    const { value } = await reader.read();
-    expect(value).toEqual({
+    const parts: any[] = [];
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      parts.push(value);
+    }
+    expect(parts[0]).toEqual({ type: 'text-start', id: 'text-1' });
+    expect(parts[1]).toEqual({
       type: 'text-delta',
-      textDelta: 'AI Agent Gateway Ready',
+      id: 'text-1',
+      delta: 'AI Agent Gateway Ready',
     });
+    expect(parts[2]).toEqual({ type: 'text-end', id: 'text-1' });
   });
 
   it('DefaultAiAgentModelFactory 支持 mock:quota_exceeded 流前抛出 BusinessException', () => {
@@ -106,34 +113,38 @@ describe('AiAgentGatewayController Unit', () => {
 
   it('DefaultAiAgentModelFactory 支持 mock:stream_business_error 流中抛出业务异常', async () => {
     const factory = new DefaultAiAgentModelFactory();
-    const model = factory.createModel({ prompt: 'mock:stream_business_error' });
+    const model = factory.createModel({ prompt: 'mock:stream_business_error' }) as any;
     const doStreamResult = await model.doStream({
-      inputFormat: 'prompt',
-      mode: { type: 'regular' },
       prompt: [{ role: 'user', content: [{ type: 'text', text: 'mock:stream_business_error' }] }],
     });
     const reader = doStreamResult.stream.getReader();
-    const chunk1 = await reader.read();
-    expect(chunk1.value?.type).toBe('text-delta');
-    const chunk2 = await reader.read();
-    expect(chunk2.value?.type).toBe('error');
-    expect((chunk2.value as any)?.error?.message).toContain('权限不足');
+    const parts: any[] = [];
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      parts.push(value);
+    }
+    expect(parts.some((p) => p.type === 'text-delta')).toBe(true);
+    const errChunk = parts.find((p) => p.type === 'error');
+    expect(errChunk?.error?.message).toContain('权限不足');
   });
 
   it('DefaultAiAgentModelFactory 支持 mock:unhandled_native_error 流中抛出原生错误', async () => {
     const factory = new DefaultAiAgentModelFactory();
-    const model = factory.createModel({ messages: [{ role: 'user', content: 'mock:unhandled_native_error' }] });
+    const model = factory.createModel({ messages: [{ role: 'user', content: 'mock:unhandled_native_error' }] }) as any;
     const doStreamResult = await model.doStream({
-      inputFormat: 'prompt',
-      mode: { type: 'regular' },
       prompt: [{ role: 'user', content: [{ type: 'text', text: 'mock:unhandled_native_error' }] }],
     });
     const reader = doStreamResult.stream.getReader();
-    const chunk1 = await reader.read();
-    expect(chunk1.value?.type).toBe('text-delta');
-    const chunk2 = await reader.read();
-    expect(chunk2.value?.type).toBe('error');
-    expect((chunk2.value as any)?.error?.message).toContain('底层网络连接异常断开');
+    const parts: any[] = [];
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      parts.push(value);
+    }
+    expect(parts.some((p) => p.type === 'text-delta')).toBe(true);
+    const errChunk = parts.find((p) => p.type === 'error');
+    expect(errChunk?.error?.message).toContain('底层网络连接异常断开');
   });
 
   it('createAiAgentGatewayController 动态生成指定路径的控制器类', () => {
@@ -176,7 +187,7 @@ describe('AiAgentGatewayController Unit', () => {
   });
 
   it('全生命周期集成：任务注册、分块缓冲、续流断点补发、快照查询与取消闭环', async () => {
-    const mockModel = new MockLanguageModelV1({
+    const mockModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doStream: async () => ({
         stream: new ReadableStream({
@@ -656,7 +667,7 @@ describe('AiAgentGatewayController Unit', () => {
 
     const mockFactory = {
       createModel: vi.fn().mockResolvedValue(
-        new MockLanguageModelV1({
+        createMockModelV4({
           doStream: async () => ({
             rawCall: { rawPrompt: null, rawSettings: {} },
             stream: new ReadableStream({
@@ -730,7 +741,7 @@ describe('AiAgentGatewayController Unit', () => {
 
     const mockFactory = {
       createModel: vi.fn().mockResolvedValue(
-        new MockLanguageModelV1({
+        createMockModelV4({
           doStream: async () => ({
             rawCall: { rawPrompt: null, rawSettings: {} },
             stream: new ReadableStream({
@@ -847,7 +858,7 @@ describe('AiAgentGatewayController Unit', () => {
     const serverToolResult = { temp: 25, condition: 'Sunny' };
     const mockFactory = {
       createModel: vi.fn().mockResolvedValue(
-        new MockLanguageModelV1({
+        createMockModelV4({
           doStream: async () => ({
             rawCall: { rawPrompt: null, rawSettings: {} },
             stream: new ReadableStream({
@@ -928,7 +939,7 @@ describe('AiAgentGatewayController Unit', () => {
     let stepCount = 0;
     const mockFactory = {
       createModel: vi.fn().mockImplementation(() =>
-        new MockLanguageModelV1({
+        createMockModelV4({
           doStream: async () => ({
             rawCall: { rawPrompt: null, rawSettings: {} },
             stream: new ReadableStream({
@@ -1046,26 +1057,23 @@ describe('AiAgentGatewayController Unit', () => {
     );
   });
 
-  it('continueModelStep 接收并处理 source, file, redacted-reasoning, reasoning-signature 分块', async () => {
+  it('continueModelStep 接收并处理 source, file, reasoning 分块', async () => {
     const taskRegistry = new TaskRegistryService();
     const chunkBuffer = new RingChunkBufferService();
     const aggregation = new TaskAggregationService();
 
     const mockFactory = {
       createModel: vi.fn().mockResolvedValue(
-        new MockLanguageModelV1({
+        createMockModelV4({
           doStream: async () => ({
-            rawCall: { rawPrompt: null, rawSettings: {} },
             stream: new ReadableStream({
               start(c) {
                 c.enqueue({ type: 'text-delta', textDelta: 'answer' });
                 c.enqueue({ type: 'text-delta', textDelta: ' continued' });
                 c.enqueue({ type: 'reasoning', textDelta: 'thinking process' });
                 c.enqueue({ type: 'reasoning', textDelta: ' more thinking' });
-                c.enqueue({ type: 'reasoning-signature', signature: 'sig-123' });
-                c.enqueue({ type: 'redacted-reasoning', data: 'hidden-thoughts' });
-                c.enqueue({ type: 'source', source: { sourceType: 'url', id: 's1', url: 'https://example.com' } });
-                c.enqueue({ type: 'file', mimeType: 'text/plain', data: 'abc' });
+                c.enqueue({ type: 'source', sourceType: 'url', id: 's1', url: 'https://example.com' });
+                c.enqueue({ type: 'file', mediaType: 'text/plain', data: { type: 'data', data: 'YWJj' } });
                 c.enqueue({
                   type: 'finish',
                   finishReason: 'stop',
@@ -1112,21 +1120,9 @@ describe('AiAgentGatewayController Unit', () => {
     const asst = msgs?.[msgs.length - 1];
     expect(asst?.sources?.length).toBe(1);
     expect(asst?.files?.length).toBe(1);
-    expect(asst?.redactedReasoning).toBe('hidden-thoughts');
-    expect(asst?.reasoningSignature).toBe('sig-123');
     expect(asst?.reasoning).toContain('thinking process');
     expect(Array.isArray(asst?.parts)).toBe(true);
-    expect(asst?.parts?.some((p: any) => p.type === 'reasoning' && p.signature === 'sig-123')).toBe(true);
-    expect(
-      asst?.parts?.some(
-        (p: any) => p.type === 'reasoning' && p.details?.some((d: any) => d.type === 'redacted' && d.data === 'hidden-thoughts')
-      )
-    ).toBe(true);
-    expect(
-      asst?.parts?.some(
-        (p: any) => p.type === 'reasoning' && p.details?.some((d: any) => d.type === 'text' && d.signature === 'sig-123')
-      )
-    ).toBe(true);
+    expect(asst?.parts?.some((p: any) => p.type === 'reasoning')).toBe(true);
   });
 
   it('clientTools 缺失必要工具时抛出 AI_PROTOCOL_VIOLATION 异常', async () => {
@@ -1168,7 +1164,7 @@ describe('AiAgentGatewayController Unit', () => {
       createModel: vi.fn().mockImplementation(async () => {
         stepRunCount++;
         if (stepRunCount === 1) {
-          return new MockLanguageModelV1({
+          return createMockModelV4({
             doStream: async () => ({
               stream: new ReadableStream({
                 start(c) {
@@ -1191,7 +1187,7 @@ describe('AiAgentGatewayController Unit', () => {
             }),
           });
         }
-        return new MockLanguageModelV1({
+        return createMockModelV4({
           doStream: async () => ({
             stream: new ReadableStream({
               start(c) {
@@ -1260,7 +1256,7 @@ describe('AiAgentGatewayController Unit', () => {
       createModel: vi.fn().mockImplementation(async () => {
         stepRunCount++;
         if (stepRunCount === 1) {
-          return new MockLanguageModelV1({
+          return createMockModelV4({
             doStream: async () => ({
               stream: new ReadableStream({
                 start(c) {
@@ -1371,7 +1367,7 @@ describe('AiAgentGatewayController Unit', () => {
       createModel: vi.fn().mockImplementation(async () => {
         stepRunCount++;
         if (stepRunCount === 1) {
-          return new MockLanguageModelV1({
+          return createMockModelV4({
             doStream: async () => ({
               stream: new ReadableStream({
                 start(c) {
@@ -1447,7 +1443,7 @@ describe('AiAgentGatewayController Unit', () => {
 
     const mockFactory = {
       createModel: vi.fn().mockResolvedValue(
-        new MockLanguageModelV1({
+        createMockModelV4({
           doStream: async () => ({
             rawCall: { rawPrompt: null, rawSettings: {} },
             stream: new ReadableStream({
@@ -1507,7 +1503,7 @@ describe('AiAgentGatewayController Unit', () => {
 
     const mockFactory = {
       createModel: vi.fn().mockResolvedValue(
-        new MockLanguageModelV1({
+        createMockModelV4({
           doStream: async () => ({
             rawCall: { rawPrompt: null, rawSettings: {} },
             stream: new ReadableStream({
@@ -1564,7 +1560,7 @@ describe('AiAgentGatewayController Unit', () => {
 
     const mockFactory = {
       createModel: vi.fn().mockReturnValue(
-        new MockLanguageModelV1({
+        createMockModelV4({
           doStream: async () => ({
             rawCall: { rawPrompt: null, rawSettings: {} },
             stream: new ReadableStream({
@@ -1779,19 +1775,19 @@ describe('AiAgentGatewayController Unit', () => {
     expect(buildStructuredOutputOptions(undefined)).toEqual({});
 
     const boolOpt = buildStructuredOutputOptions({ structuredOutput: true });
-    expect(boolOpt.experimental_output).toBeDefined();
+    expect(boolOpt.output).toBeDefined();
 
     const schemaOpt = buildStructuredOutputOptions({
       response_format: { type: 'json_schema', schema: { type: 'object', properties: { count: { type: 'number' } } } },
     });
-    expect(schemaOpt.experimental_output).toBeDefined();
+    expect(schemaOpt.output).toBeDefined();
 
     const soSchemaOpt = buildStructuredOutputOptions({
       structuredOutput: {
         schema: { type: 'object', properties: { username: { type: 'string' } }, required: ['username'] },
       },
     });
-    expect(soSchemaOpt.experimental_output).toBeDefined();
+    expect(soSchemaOpt.output).toBeDefined();
   });
 
   it('首轮建模失败 (createModel抛错) 任务原子标记为 FAILED 并不被 finish 误标为 COMPLETED', async () => {
@@ -1957,7 +1953,7 @@ describe('AiAgentGatewayController Unit', () => {
       getMessages: vi.fn().mockResolvedValue([]),
     };
 
-    const mockModel = new MockLanguageModelV1({
+    const mockModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doStream: async () => ({
         stream: new ReadableStream({
@@ -2042,7 +2038,7 @@ describe('AiAgentGatewayController Unit', () => {
       getMessages: vi.fn().mockResolvedValue([]),
     };
 
-    const mockModel = new MockLanguageModelV1({
+    const mockModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doStream: async () => ({
         stream: new ReadableStream({
@@ -2130,7 +2126,7 @@ describe('AiAgentGatewayController Unit', () => {
   it('首轮与多轮续步用量按 step 幂等结算，且最终快照用量准确累计', async () => {
     const taskRegistry = new TaskRegistryService();
     const chunkBuffer = new RingChunkBufferService(100);
-    const mockModel = new MockLanguageModelV1({
+    const mockModel = createMockModelV4({
       defaultObjectGenerationMode: 'json',
       doStream: async () => ({
         stream: new ReadableStream({
@@ -2193,7 +2189,7 @@ describe('AiAgentGatewayController Unit', () => {
     });
   });
 
-  it('多步 ReAct 推演构造独立 assistant 消息并保证 convertToCoreMessages 历史因果顺序严格正确 (P1)', async () => {
+  it('多步 ReAct 推演构造独立 assistant 消息并保证 convertGatewayMessagesToModelMessages 历史因果顺序严格正确 (P1)', async () => {
     const taskRegistry = new TaskRegistryService();
     const chunkBuffer = new RingChunkBufferService();
     const aggregation = new TaskAggregationService();
@@ -2201,7 +2197,7 @@ describe('AiAgentGatewayController Unit', () => {
     let capturedMessages: any[] = [];
     const mockFactory = {
       createModel: vi.fn().mockResolvedValue(
-        new MockLanguageModelV1({
+        createMockModelV4({
           doStream: async (callOpts: any) => {
             capturedMessages = callOpts?.prompt ? [] : [];
             return {
@@ -2306,9 +2302,9 @@ describe('AiAgentGatewayController Unit', () => {
     expect(step2Msg.reasoning).toBe('Reasoning B');
     expect(step2Msg.content).toBe('Final Answer');
 
-    // 核心断言 2：经 AI SDK convertToCoreMessages 转换后，历史因果顺序必须严格正确：
+    // 核心断言 2：经 AI SDK convertGatewayMessagesToModelMessages 转换后，历史因果顺序必须严格正确：
     // [CoreUserMessage, CoreAssistantMessage(Reasoning A, call_1), CoreToolMessage(result), CoreAssistantMessage(Reasoning B, Final Answer)]
-    const coreMsgs = convertToCoreMessages(msgs);
+    const coreMsgs = convertGatewayMessagesToModelMessages(msgs);
     expect(coreMsgs.length).toBe(4);
 
     expect(coreMsgs[0].role).toBe('user');
@@ -2419,7 +2415,7 @@ describe('AiAgentGatewayController Unit', () => {
     expect(normalizeEndpoint('/custom/api/')).toBe('custom/api');
   });
 
-  it('sanitizeDanglingToolInvocations settles incomplete tool calls so convertToCoreMessages succeeds', () => {
+  it('sanitizeDanglingToolInvocations settles incomplete tool calls so convertGatewayMessagesToModelMessages succeeds', () => {
     const raw = [
       { role: 'user', content: '核验 60000 元采购单' },
       {
@@ -2454,7 +2450,7 @@ describe('AiAgentGatewayController Unit', () => {
       expect.objectContaining({ aborted: true }),
     );
     expect(sanitized[1].parts[0].toolInvocation.state).toBe('result');
-    expect(() => convertToCoreMessages(sanitized as any)).not.toThrow();
+    expect(() => convertGatewayMessagesToModelMessages(sanitized as any)).not.toThrow();
   });
 
   it('finalizeTaskLifecycle swallows persistTaskTransition errors without crashing', async () => {

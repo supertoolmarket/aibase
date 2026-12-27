@@ -6,10 +6,11 @@ import {
   NoObjectGeneratedError,
   streamObject,
   TypeValidationError,
-  type CoreMessage,
+  type LanguageModel,
   type LanguageModelUsage,
-  type LanguageModelV1,
+  type ModelMessage,
 } from 'ai';
+import { convertGatewayMessagesToModelMessages, normalizeV7Usage } from '../utils/ai-sdk-bridge';
 import { z } from 'zod';
 import { BusinessException, ErrorCode, isAiBusinessException } from '@supertoolmarket/ai-agent-core';
 import { AI_AGENT_MODEL_FACTORY, type AiAgentModelFactory } from '../controllers/ai-agent-gateway.controller';
@@ -47,10 +48,10 @@ export type StructuredOutputValue<T, O extends StructuredOutputShape = 'object'>
 export interface StructuredOutputBaseOptions<T, O extends StructuredOutputShape = 'object'> {
   modelId: string;
   providerId?: string;
-  /** 可选直接注入已构造的 LanguageModelV1（优先使用） */
-  model?: LanguageModelV1;
+  /** Optional directly injected LanguageModel instance (preferred) */
+  model?: LanguageModel;
   schema: z.ZodType<T>;
-  /** 当 schema 含 z.preprocess() 时必须显式提供的原始输入线协议 Schema */
+  /** Explicit wire schema required when schema contains z.preprocess() */
   wireSchema?: z.ZodTypeAny | JSONSchema7;
   schemaName?: string;
   schemaDescription?: string;
@@ -58,7 +59,7 @@ export interface StructuredOutputBaseOptions<T, O extends StructuredOutputShape 
   mode?: StructuredOutputMode;
   system?: string;
   prompt?: string;
-  messages?: CoreMessage[];
+  messages?: ModelMessage[];
   temperature?: number;
   maxTokens?: number;
   maxOutputTokensBudget?: number;
@@ -208,9 +209,11 @@ export class StructuredOutputService {
       rawStepUsage: unknown,
       meta: { phase: 'initial' | 'reflection'; attempt: number },
     ) => {
-      const stepRecord = isStepUsageComplete(rawStepUsage)
-        ? (rawStepUsage as TrackedUsageRecord)
-        : createUnknownUsageRecord();
+      const normalized = normalizeV7Usage(rawStepUsage);
+      const stepRecord =
+        normalized && isStepUsageComplete(normalized)
+          ? (normalized as TrackedUsageRecord)
+          : createUnknownUsageRecord();
       totalUsage = accumulateUsage(totalUsage, stepRecord);
       options.onUsage?.(stepRecord, meta);
     };
@@ -220,21 +223,24 @@ export class StructuredOutputService {
     let upstreamErrorToFallback: unknown;
 
     try {
+      const modelMessages =
+        options.messages && options.messages.length > 0
+          ? convertGatewayMessagesToModelMessages(options.messages)
+          : undefined;
       const genRes = await generateObject({
         model,
         schema: contract.sdkDriverSchema,
         ...(options.schemaName ? { schemaName: options.schemaName } : {}),
         ...(options.schemaDescription ? { schemaDescription: options.schemaDescription } : {}),
         ...(output === 'array' ? { output: 'array' } : {}),
-        mode: modeUsed,
-        ...(effectiveSystem ? { system: effectiveSystem } : {}),
-        ...(options.messages && options.messages.length > 0
-          ? { messages: options.messages }
+        ...(effectiveSystem ? { instructions: effectiveSystem } : {}),
+        ...(modelMessages && modelMessages.length > 0
+          ? { messages: modelMessages }
           : { prompt: options.prompt || '' }),
         ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
-        maxTokens: initialBudget.effectiveMaxTokens,
+        maxOutputTokens: initialBudget.effectiveMaxTokens,
         abortSignal: options.abortSignal,
-        experimental_repairText: async ({ text }: { text: string }) => {
+        repairText: async ({ text }: { text: string }) => {
           try {
             const rescue = await awaitWithAbort(
               this.tryDeterministicWirePrecheck(text, contract),
@@ -453,9 +459,11 @@ export class StructuredOutputService {
     const recordInitialUsageOnce = (rawUsage?: unknown) => {
       if (initialUsageReported) return;
       initialUsageReported = true;
-      const stepRecord = isStepUsageComplete(rawUsage)
-        ? (rawUsage as TrackedUsageRecord)
-        : createUnknownUsageRecord();
+      const normalized = normalizeV7Usage(rawUsage);
+      const stepRecord =
+        normalized && isStepUsageComplete(normalized)
+          ? (normalized as TrackedUsageRecord)
+          : createUnknownUsageRecord();
       totalUsage = accumulateUsage(totalUsage, stepRecord);
       options.onUsage?.(stepRecord, { phase: 'initial', attempt: 0 });
     };
@@ -471,7 +479,7 @@ export class StructuredOutputService {
     };
 
     try {
-      let model: LanguageModelV1;
+      let model: LanguageModel;
       try {
         model = await this.resolveLanguageModel(options, modeUsed);
       } catch (resolveErr) {
@@ -479,19 +487,22 @@ export class StructuredOutputService {
         return;
       }
 
+      const streamMessages =
+        options.messages && options.messages.length > 0
+          ? convertGatewayMessagesToModelMessages(options.messages)
+          : undefined;
       const sdkStreamResult: any = streamObject({
         model,
         schema: contract.sdkDriverSchema,
         ...(options.schemaName ? { schemaName: options.schemaName } : {}),
         ...(options.schemaDescription ? { schemaDescription: options.schemaDescription } : {}),
         ...(output === 'array' ? { output: 'array' } : {}),
-        mode: modeUsed,
-        ...(effectiveSystem ? { system: effectiveSystem } : {}),
-        ...(options.messages && options.messages.length > 0
-          ? { messages: options.messages }
+        ...(effectiveSystem ? { instructions: effectiveSystem } : {}),
+        ...(streamMessages && streamMessages.length > 0
+          ? { messages: streamMessages }
           : { prompt: options.prompt || '' }),
         ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
-        maxTokens: effectiveMaxTokens,
+        maxOutputTokens: effectiveMaxTokens,
         abortSignal: options.abortSignal,
       } as any);
 
@@ -885,7 +896,7 @@ export class StructuredOutputService {
     providerId?: string;
     systemPrompt?: string;
     prompt?: string;
-    messages?: CoreMessage[];
+    messages?: ModelMessage[];
     schemaJsonText: string;
     baseEstimatedTokens?: number;
     maxOutputTokensBudget?: number;
@@ -926,7 +937,7 @@ export class StructuredOutputService {
   private async resolveLanguageModel<T, O extends StructuredOutputShape>(
     options: StructuredOutputBaseOptions<T, O>,
     modeUsed: StructuredOutputMode,
-  ): Promise<LanguageModelV1> {
+  ): Promise<LanguageModel> {
     if (options.model) {
       return options.model;
     }
@@ -945,7 +956,7 @@ export class StructuredOutputService {
     }
     throw new BusinessException(
       ErrorCode.MODEL_CAPABILITY_MISMATCH,
-      `No LanguageModelV1 or ModelProviderFactory available to resolve model [${options.modelId}].`,
+      `No LanguageModel or ModelProviderFactory available to resolve model [${options.modelId}].`,
     );
   }
 
@@ -1064,7 +1075,7 @@ export class StructuredOutputService {
    * 共享 Stage-2 有界外层反思自愈循环（每轮动态重算完整输入与剩余预算）
    */
   private async runOuterStructuredReflectionLoop<T, O extends StructuredOutputShape>(params: {
-    model: LanguageModelV1;
+    model: LanguageModel;
     options: StructuredOutputBaseOptions<T, O>;
     contract: StructuredWireContract<T, O>;
     modeUsed: StructuredOutputMode;
@@ -1113,7 +1124,7 @@ export class StructuredOutputService {
       2000,
     );
 
-    const reflectionMessages: CoreMessage[] = [
+    const reflectionMessages: ModelMessage[] = [
       {
         role: 'user',
         content: [
@@ -1175,9 +1186,9 @@ export class StructuredOutputService {
       try {
         genRes = await generateText({
           model,
-          system: reflectionSystem,
+          instructions: reflectionSystem,
           messages: reflectionMessages,
-          maxTokens: roundBudget.effectiveMaxTokens,
+          maxOutputTokens: roundBudget.effectiveMaxTokens,
           abortSignal: options.abortSignal,
         });
       } catch (err: any) {

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { Request } from 'express';
-import { jsonSchema, Output, type LanguageModelV1 } from 'ai';
-import { MockLanguageModelV1 } from 'ai/test';
+import { jsonSchema, Output, type LanguageModel } from 'ai';
+import { MockLanguageModelV4 } from 'ai/test';
 import {
   BusinessException,
   ErrorCode,
@@ -344,12 +344,13 @@ export function normalizeToolsForAiSdk(
   for (const [key, t] of Object.entries(rawTools)) {
     if (!t || typeof t !== 'object') continue;
     if (isHumanOnlyMode((t as any).executionMode)) continue;
-    const upgradedParams = t.parameters
-      ? upgradeAiSdkSchemaWithValidator(t.parameters, (t as any).wireSchema)
+    const rawParams = t.inputSchema ?? t.parameters;
+    const upgradedParams = rawParams
+      ? upgradeAiSdkSchemaWithValidator(rawParams, (t as any).wireSchema)
       : undefined;
     normalized[key] = {
       ...t,
-      ...(upgradedParams ? { parameters: upgradedParams } : {}),
+      ...(upgradedParams ? { inputSchema: upgradedParams, parameters: upgradedParams } : {}),
     };
   }
   return Object.keys(normalized).length > 0 ? normalized : undefined;
@@ -359,12 +360,12 @@ export interface AiAgentModelFactory {
   createModel(
     body: any,
     context?: AiAgentChatContext,
-  ): LanguageModelV1 | Promise<LanguageModelV1>;
+  ): LanguageModel | Promise<LanguageModel>;
 }
 
 @Injectable()
 export class DefaultAiAgentModelFactory implements AiAgentModelFactory {
-  createModel(body: any, _context?: AiAgentChatContext): LanguageModelV1 {
+  createModel(body: any, _context?: AiAgentChatContext): LanguageModel {
     const promptText =
       body?.prompt ||
       (Array.isArray(body?.messages) ? body.messages[body.messages.length - 1]?.content : '') ||
@@ -392,7 +393,7 @@ export class DefaultAiAgentModelFactory implements AiAgentModelFactory {
       (promptText.includes('mock:think') || promptText.includes('借款') || promptText.includes('思考'));
 
     let pullCount = 0;
-    return new MockLanguageModelV1({
+    return new MockLanguageModelV4({
       doStream: async () => ({
         stream: new ReadableStream({
           pull: async (controller) => {
@@ -406,10 +407,9 @@ export class DefaultAiAgentModelFactory implements AiAgentModelFactory {
                 delta =
                   '<think>1. 正在检索企业规章知识库...\n2. 比对单据金额：借款申请 500,000 元，超过 200,000 元阈值\n3. 权限判定：需呈报董事长特别核准</think>根据《企业财务审批制度细则》第 5 条规约：\n本笔借款申请金额为 500,000 元（已超 200,000 元限额），需呈报董事长审批。';
               }
-              controller.enqueue({
-                type: 'text-delta',
-                textDelta: delta,
-              });
+              controller.enqueue({ type: 'text-start', id: 'text-1' });
+              controller.enqueue({ type: 'text-delta', id: 'text-1', delta });
+              controller.enqueue({ type: 'text-end', id: 'text-1' });
               pullCount++;
             } else if (pullCount === 1) {
               if (isStreamBusinessError) {
@@ -430,10 +430,10 @@ export class DefaultAiAgentModelFactory implements AiAgentModelFactory {
               } else {
                 controller.enqueue({
                   type: 'finish',
-                  finishReason: 'stop',
+                  finishReason: { unified: 'stop', raw: 'stop' },
                   usage: {
-                    promptTokens: 10,
-                    completionTokens: 20,
+                    inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
+                    outputTokens: { total: 20, text: 20, reasoning: 0 },
                   },
                 });
                 controller.close();
@@ -442,7 +442,6 @@ export class DefaultAiAgentModelFactory implements AiAgentModelFactory {
             }
           },
         }),
-        rawCall: { rawPrompt: null, rawSettings: {} },
       }),
     });
   }
@@ -479,7 +478,7 @@ export function buildStructuredOutputOptions(body: any): Record<string, any> {
   if (!spec.isStructured) return {};
   const schemaObj = spec.schema || { type: 'object' };
   return {
-    experimental_output: Output.object({
+    output: Output.object({
       schema: jsonSchema(schemaObj),
     }),
   };
