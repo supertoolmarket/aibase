@@ -93,7 +93,7 @@ describe('v0.35 Phase 2 Components 100% Coverage', () => {
       expect(screen.getByTestId('reasoning-effort-popover')).toBeDefined();
 
       // Click high effort level
-      const highEffortBtn = screen.getByLabelText('高度');
+      const highEffortBtn = screen.getByLabelText('深度');
       act(() => {
         fireEvent.click(highEffortBtn);
       });

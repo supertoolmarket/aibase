@@ -734,7 +734,7 @@ describe('v0.35 Phase 2: UI 100% Lock Suite', () => {
       />,
     );
 
-    expect(screen.getByText('Reasoning')).toBeDefined();
+    expect(screen.getByText('Reasoning · Off')).toBeDefined();
   });
 
   /* ------------------------------------------------------------------ */

@@ -7,9 +7,10 @@ import {
   X,
   Plus,
   Paperclip,
-  Zap,
+  Brain,
   RotateCcw,
   ChevronRight,
+  ChevronDown,
   Check,
 } from 'lucide-react';
 import type {
@@ -56,9 +57,9 @@ const REASONING_EFFORT_LABELS_ZH: Record<ReasoningEffortLevel, string> = {
   off: '关闭',
   minimal: '极低',
   low: '轻度',
-  medium: '中度',
-  high: '高度',
-  xhigh: '极高',
+  medium: '中等',
+  high: '深度',
+  xhigh: '极深',
 };
 
 const REASONING_EFFORT_LABELS_EN: Record<ReasoningEffortLevel, string> = {
@@ -66,8 +67,26 @@ const REASONING_EFFORT_LABELS_EN: Record<ReasoningEffortLevel, string> = {
   minimal: 'Minimal',
   low: 'Light',
   medium: 'Medium',
-  high: 'High',
-  xhigh: 'Extra High',
+  high: 'Deep',
+  xhigh: 'Max',
+};
+
+const REASONING_EFFORT_DESC_ZH: Record<ReasoningEffortLevel, string> = {
+  off: '直接快速回复，不进行额外思考',
+  minimal: '极简分析，优先响应速度',
+  low: '简单梳理要点，兼顾响应速度',
+  medium: '平衡思考深度与速度，日常推荐',
+  high: '充分拆解复杂逻辑与多步任务',
+  xhigh: '最大化推演深度，适合疑难分析',
+};
+
+const REASONING_EFFORT_DESC_EN: Record<ReasoningEffortLevel, string> = {
+  off: 'Direct fast replies without extra thinking',
+  minimal: 'Minimal analysis prioritizing speed',
+  low: 'Brief outline with fast response time',
+  medium: 'Balanced depth and speed (recommended)',
+  high: 'Thorough breakdown for complex multi-step tasks',
+  xhigh: 'Maximum reasoning depth for hard problems',
 };
 
 export interface AiPromptInputProps {
@@ -585,7 +604,8 @@ export function AiPromptInput({
             {plusMenuOpen && (
               <div
                 data-testid="input-plus-popover"
-                className="absolute bottom-full left-0 mb-2 w-72 rounded-2xl border border-border bg-popover text-popover-foreground shadow-xl p-1.5 z-50"
+                style={{ bottom: '100%' }}
+                className="absolute bottom-full left-0 mb-2 w-72 rounded-xl border border-border bg-popover text-popover-foreground shadow-lg p-1.5 z-50"
               >
                 <div className="px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
                   {isZh ? '添加' : 'Add'}
@@ -663,14 +683,22 @@ export function AiPromptInput({
               <div className="relative" ref={reasoningMenuRef}>
                 {(() => {
                   const labels = isZh ? REASONING_EFFORT_LABELS_ZH : REASONING_EFFORT_LABELS_EN;
+                  const descs = isZh ? REASONING_EFFORT_DESC_ZH : REASONING_EFFORT_DESC_EN;
                   const effort = modelReasoningConfig.reasoningEffort;
                   const efforts = modelReasoningConfig.supportedReasoningEfforts;
                   const activeModel =
                     modelReasoningConfig.models.find(
                       (m) => m.modelId === modelReasoningConfig.selectedModelId,
                     ) || modelReasoningConfig.models[0];
+                  const activeModelLabel =
+                    activeModel?.displayName ||
+                    (activeModel as { name?: string } | undefined)?.name ||
+                    modelReasoningConfig.selectedModelId;
                   const isThinkingOn = effort !== 'off';
-                  const defaultLevel = modelReasoningConfig.defaultReasoningEffort ?? 'off';
+                  const defaultLevel =
+                    modelReasoningConfig.defaultReasoningEffort ??
+                    (efforts.includes('medium') ? 'medium' : 'off');
+                  const canSwitchModel = modelReasoningConfig.models.length > 1;
 
                   return (
                     <>
@@ -678,85 +706,88 @@ export function AiPromptInput({
                         type="button"
                         data-testid="reasoning-effort-trigger-btn"
                         disabled={isLoading}
+                        aria-expanded={reasoningMenuOpen}
                         onClick={() => {
                           setReasoningMenuOpen((v) => !v);
                           setPlusMenuOpen(false);
                           setShowModelSwitcher(false);
                         }}
                         title={
-                          activeModel
-                            ? `${activeModel.displayName} · ${labels[effort]}`
+                          activeModelLabel
+                            ? `${activeModelLabel} · ${labels[effort]}`
                             : labels[effort]
                         }
-                        className={`inline-flex items-center gap-1.5 px-2.5 h-7 rounded-full text-xs font-medium transition-colors cursor-pointer disabled:opacity-40 border ${
+                        className={`inline-flex items-center gap-1.5 px-2.5 h-7 rounded-full text-xs font-medium transition-colors cursor-pointer disabled:opacity-40 border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                           isThinkingOn
-                            ? 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/30 hover:bg-sky-500/15'
-                            : 'bg-muted/70 text-muted-foreground border-transparent hover:text-foreground hover:bg-muted'
+                            ? 'bg-muted/65 text-foreground/90 border-border/70 hover:bg-muted'
+                            : 'bg-transparent text-muted-foreground border-transparent hover:text-foreground hover:bg-muted/60'
                         }`}
                       >
-                        {isThinkingOn && <Zap className="w-3 h-3 shrink-0" />}
+                        <Brain className="w-3.5 h-3.5 shrink-0 text-muted-foreground" />
                         <span className="truncate max-w-[140px]">
-                          {isThinkingOn
-                            ? `${activeModel?.displayName || modelReasoningConfig.selectedModelId} · ${labels[effort]}`
-                            : isZh
-                              ? '选择推理强度'
-                              : 'Reasoning'}
+                          {isZh ? `推理 · ${labels[effort]}` : `Reasoning · ${labels[effort]}`}
                         </span>
+                        <ChevronDown
+                          className={`w-3 h-3 shrink-0 opacity-60 transition-transform ${
+                            reasoningMenuOpen ? 'rotate-180' : ''
+                          }`}
+                        />
                       </button>
 
                       {reasoningMenuOpen && (
                         <div
                           data-testid="reasoning-effort-popover"
-                          className="absolute bottom-full right-0 mb-2 w-64 rounded-2xl border border-border bg-popover text-popover-foreground shadow-xl p-3 z-50"
+                          style={{ bottom: '100%' }}
+                          className="absolute bottom-full right-0 mb-2 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-popover text-popover-foreground shadow-lg p-3 z-50"
                         >
-                          {/* 头部：闪电图标 | 当前强度 + 模型切换 > | 复位按钮 */}
-                          <div className="flex items-center justify-between gap-2 mb-3">
-                            <Zap
-                              className={`w-4 h-4 shrink-0 ${
-                                isThinkingOn ? 'text-sky-500' : 'text-muted-foreground'
+                          {/* Model header row with optional model switcher and reset */}
+                          <div className="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-border/60">
+                            <button
+                              type="button"
+                              disabled={!canSwitchModel}
+                              onClick={() => {
+                                if (canSwitchModel) setShowModelSwitcher((v) => !v);
+                              }}
+                              className={`flex-1 min-w-0 flex flex-col items-start text-left rounded-md px-1 py-0.5 transition-colors ${
+                                canSwitchModel ? 'hover:bg-muted/70 cursor-pointer' : 'cursor-default'
                               }`}
-                            />
-                            <div className="flex flex-col items-center min-w-0">
-                              <span
-                                className={`text-sm font-semibold leading-tight ${
-                                  isThinkingOn
-                                    ? 'text-sky-500 dark:text-sky-400'
-                                    : 'text-foreground'
-                                }`}
-                              >
-                                {labels[effort]}
+                            >
+                              <span className="text-[11px] text-muted-foreground leading-none mb-1">
+                                {isZh ? '模型' : 'Model'}
                               </span>
-                              <button
-                                type="button"
-                                onClick={() => setShowModelSwitcher((v) => !v)}
-                                className="inline-flex items-center gap-0.5 text-[11px] text-muted-foreground hover:text-foreground transition-colors cursor-pointer mt-0.5 max-w-full"
-                              >
-                                <span className="truncate">
-                                  {activeModel?.displayName || modelReasoningConfig.selectedModelId}
-                                </span>
-                                <ChevronRight
-                                  className={`w-3 h-3 shrink-0 transition-transform ${
-                                    showModelSwitcher ? 'rotate-90' : ''
-                                  }`}
-                                />
-                              </button>
-                            </div>
+                              <span className="inline-flex items-center gap-1 max-w-full text-xs font-medium text-foreground leading-tight">
+                                <span className="truncate">{activeModelLabel}</span>
+                                {canSwitchModel && (
+                                  <ChevronRight
+                                    className={`w-3.5 h-3.5 shrink-0 text-muted-foreground transition-transform ${
+                                      showModelSwitcher ? 'rotate-90' : ''
+                                    }`}
+                                  />
+                                )}
+                              </span>
+                            </button>
                             <button
                               type="button"
                               title={isZh ? '恢复默认' : 'Reset to default'}
                               aria-label={isZh ? '恢复默认' : 'Reset to default'}
                               onClick={() => modelReasoningConfig.onChangeReasoningEffort(defaultLevel)}
-                              className="w-6 h-6 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer shrink-0"
+                              className={`w-7 h-7 rounded-md flex items-center justify-center transition-colors cursor-pointer shrink-0 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                                effort === defaultLevel
+                                  ? 'text-muted-foreground/50 hover:text-muted-foreground'
+                                  : 'text-muted-foreground hover:text-foreground'
+                              }`}
                             >
                               <RotateCcw className="w-3.5 h-3.5" />
                             </button>
                           </div>
 
-                          {/* 模型列表切换视图 */}
+                          {/* Model list switcher */}
                           {showModelSwitcher ? (
-                            <div className="space-y-1 max-h-44 overflow-y-auto pt-1 border-t border-border/60">
+                            <div className="space-y-1 max-h-44 overflow-y-auto">
                               {modelReasoningConfig.models.map((m) => {
                                 const selected = m.modelId === modelReasoningConfig.selectedModelId;
+                                const optionLabel =
+                                  m.displayName || (m as { name?: string }).name || m.modelId;
                                 return (
                                   <button
                                     key={m.modelId}
@@ -771,40 +802,53 @@ export function AiPromptInput({
                                         : 'hover:bg-muted/70 text-foreground'
                                     }`}
                                   >
-                                    <span className="truncate">{m.displayName}</span>
+                                    <span className="truncate">{optionLabel}</span>
                                     {selected && <Check className="w-3.5 h-3.5 text-primary shrink-0" />}
                                   </button>
                                 );
                               })}
                             </div>
                           ) : efforts.length > 0 ? (
-                            /* 分段圆点滑轨（与 Codex 一致） */
-                            <div className="flex items-center justify-between bg-muted/80 rounded-full p-1 gap-1">
-                              {efforts.map((lvl) => {
-                                const isActive = lvl === effort;
-                                return (
-                                  <button
-                                    key={lvl}
-                                    type="button"
-                                    title={labels[lvl]}
-                                    aria-label={labels[lvl]}
-                                    onClick={() => modelReasoningConfig.onChangeReasoningEffort(lvl)}
-                                    className="flex-1 h-7 flex items-center justify-center rounded-full cursor-pointer group focus:outline-none"
-                                  >
-                                    {isActive ? (
-                                      <span className="w-6 h-6 rounded-full bg-background border border-border/70 shadow-sm flex items-center justify-center transition-transform scale-100">
-                                        <span
-                                          className={`w-2 h-2 rounded-full ${
-                                            lvl === 'off' ? 'bg-muted-foreground/70' : 'bg-sky-500'
-                                          }`}
-                                        />
-                                      </span>
-                                    ) : (
-                                      <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground/40 group-hover:bg-muted-foreground/80 group-hover:scale-125 transition-all" />
-                                    )}
-                                  </button>
-                                );
-                              })}
+                            <div>
+                              <div className="flex items-center justify-between gap-2 mb-2 px-0.5">
+                                <span className="text-[11px] font-medium text-muted-foreground">
+                                  {isZh ? '推理强度' : 'Reasoning effort'}
+                                </span>
+                                <span className="text-[11px] font-medium text-foreground">
+                                  {labels[effort]}
+                                  {effort === defaultLevel && (
+                                    <span className="ml-1 text-muted-foreground font-normal">
+                                      {isZh ? '(默认)' : '(default)'}
+                                    </span>
+                                  )}
+                                </span>
+                              </div>
+                              {/* Labeled segmented control for clear, accessible selection */}
+                              <div className="flex items-center bg-muted/70 rounded-lg p-1 gap-1">
+                                {efforts.map((lvl) => {
+                                  const isActive = lvl === effort;
+                                  return (
+                                    <button
+                                      key={lvl}
+                                      type="button"
+                                      title={descs[lvl]}
+                                      aria-label={labels[lvl]}
+                                      aria-pressed={isActive}
+                                      onClick={() => modelReasoningConfig.onChangeReasoningEffort(lvl)}
+                                      className={`flex-1 min-w-0 py-1.5 px-1 rounded-md text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                                        isActive
+                                          ? 'bg-background text-foreground font-medium shadow-xs border border-border/70'
+                                          : 'text-muted-foreground hover:text-foreground hover:bg-background/40 border border-transparent'
+                                      }`}
+                                    >
+                                      <span className="block truncate">{labels[lvl]}</span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                              <p className="text-[11px] leading-relaxed text-muted-foreground mt-2 px-0.5">
+                                {descs[effort]}
+                              </p>
                             </div>
                           ) : (
                             <div className="text-[11px] text-center text-muted-foreground py-1">

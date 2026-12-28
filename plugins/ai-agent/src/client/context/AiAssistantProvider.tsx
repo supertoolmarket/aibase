@@ -442,12 +442,12 @@ ${routesSummary || '- /'}
   const [sessions, setSessions] = useState<AiSessionSummary[]>([]);
   const [currentSessionId, setCurrentSessionId] = useState<string>('');
   const [isSessionSidebarOpen, setIsSessionSidebarOpen] = useState(false);
-  const [reasoningEffort, setReasoningEffort] = useState<ReasoningEffortLevel>('off');
+  const [reasoningEffort, setReasoningEffort] = useState<ReasoningEffortLevel>('medium');
   const [supportedReasoningEfforts, setSupportedReasoningEfforts] = useState<
     ReasoningEffortLevel[]
   >(['off', 'low', 'medium', 'high']);
   const [defaultReasoningEffort, setDefaultReasoningEffort] =
-    useState<ReasoningEffortLevel>('off');
+    useState<ReasoningEffortLevel>('medium');
   const [availableModels, setAvailableModels] = useState<AiAvailableModelOption[]>([]);
   const [selectedModelId, setSelectedModelIdState] = useState<string>('');
   const setSelectedModelId = useCallback(
@@ -456,7 +456,9 @@ ${routesSummary || '- /'}
       const target = availableModels.find((m) => m.modelId === nextModelId);
       if (target) {
         const nextSupported = target.supportedReasoningEfforts ?? [];
-        const nextDefault = target.defaultReasoningEffort ?? 'off';
+        const nextDefault =
+          target.defaultReasoningEffort ??
+          (nextSupported.includes('medium') ? 'medium' : 'off');
         setSupportedReasoningEfforts(nextSupported);
         setDefaultReasoningEffort(nextDefault);
         setReasoningEffort((prev) =>
@@ -504,13 +506,17 @@ ${routesSummary || '- /'}
         const primary = modelsList[0];
         if (primary) {
           setSelectedModelIdState(primary.modelId);
-          if (Array.isArray(primary.supportedReasoningEfforts)) {
-            setSupportedReasoningEfforts(primary.supportedReasoningEfforts);
+          const nextSupported = Array.isArray(primary.supportedReasoningEfforts)
+            ? primary.supportedReasoningEfforts
+            : undefined;
+          if (nextSupported) {
+            setSupportedReasoningEfforts(nextSupported);
           }
-          if (primary.defaultReasoningEffort) {
-            setDefaultReasoningEffort(primary.defaultReasoningEffort);
-            setReasoningEffort(primary.defaultReasoningEffort);
-          }
+          const resolvedDefault =
+            primary.defaultReasoningEffort ??
+            (nextSupported?.includes('medium') ? 'medium' : 'off');
+          setDefaultReasoningEffort(resolvedDefault);
+          setReasoningEffort(resolvedDefault);
         }
       })
       .catch(() => {});

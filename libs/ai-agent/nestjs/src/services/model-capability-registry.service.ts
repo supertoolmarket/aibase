@@ -23,7 +23,7 @@ const PRESET_MODELS: ModelCapabilityMetadata[] = [
     maxOutputTokens: 4_096,
     defaultTemperature: 0.7,
     supportedReasoningEfforts: ['off', 'low', 'medium', 'high'],
-    defaultReasoningEffort: 'off',
+    defaultReasoningEffort: 'medium',
   },
   {
     modelId: 'deepseek-reasoner',

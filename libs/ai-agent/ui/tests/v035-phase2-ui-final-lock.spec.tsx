@@ -1843,6 +1843,10 @@ describe('v0.35 Phase 2: UI Final 100% Lock Suite', () => {
 
     const effortBtn = screen.getByTestId('reasoning-effort-trigger-btn');
     fireEvent.click(effortBtn);
+    const popover = screen.getByTestId('reasoning-effort-popover');
+    expect(popover.style.bottom).toBe('100%');
+    expect(popover.textContent).toContain('中等');
+    expect(popover.textContent).toContain('平衡思考深度与速度');
     const resetEffortBtn = screen.getByLabelText(/恢复默认|Reset to default/);
     fireEvent.click(resetEffortBtn);
     fireEvent.mouseDown(screen.getByTestId('outside-box'));

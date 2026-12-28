@@ -1484,7 +1484,7 @@ describe('v0.35 Phase 2: Complete 100% Branch Coverage Lock', () => {
     // Open reasoning menu and click 'off'
     const effortTrigger = screen.getByTestId('reasoning-effort-trigger-btn');
     fireEvent.click(effortTrigger);
-    const offBtn = screen.getByTitle('关闭');
+    const offBtn = screen.getByRole('button', { name: '关闭' });
     fireEvent.click(offBtn);
     expect(onEffort).toHaveBeenCalledWith('off');
 
