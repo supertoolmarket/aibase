@@ -99,8 +99,45 @@ const FALLBACK_ENUM_LABELS: Record<string, Record<string, string>> = {
 };
 
 const OPAQUE_ID_KEYS = new Set(['applicantId', 'applicantDeptId', 'initiatorId', 'initiatorDeptId']);
+const SYSTEM_RUNTIME_CONTEXT_KEYS = new Set([
+  'starter',
+  'starterId',
+  'starterName',
+  'initiator',
+  'initiatorId',
+  'initiatorDeptId',
+  'starterGroups',
+  'starterGroup',
+  'currentUser',
+  'currentUserId',
+  'currentUserName',
+  'currentUserGroups',
+  'currentUserGroup',
+  'tenantId',
+  'date',
+  'currentDate',
+  'currentTime',
+  'year',
+  'month',
+  'day',
+  'now',
+]);
 const OPAQUE_ID_VALUE_RE =
-  /^(?:un|dept|usr|org|mem|tnt|acct)_[A-Za-z0-9_-]{6,}$|^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  /^(?:un|dept|usr|org|mem|tnt|acct|grp)_[A-Za-z0-9_-]{6,}$|^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function stripSystemContextVars(
+  vars: Record<string, unknown>,
+  declaredKeys: Set<string>,
+): Record<string, unknown> {
+  const cleaned: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(vars)) {
+    if (SYSTEM_RUNTIME_CONTEXT_KEYS.has(key) && !declaredKeys.has(key)) {
+      continue;
+    }
+    cleaned[key] = value;
+  }
+  return cleaned;
+}
 
 function unwrapEnvelope<T>(raw: unknown): T {
   let cur: unknown = raw;
@@ -240,9 +277,21 @@ function formatSummaryValue(
   return JSON.stringify(value);
 }
 
-function isOpaqueInternalField(key: string, value: unknown): boolean {
+function isOpaqueInternalField(
+  key: string,
+  value: unknown,
+  declaredKeys: Set<string>,
+): boolean {
   if (OPAQUE_ID_KEYS.has(key)) return true;
+  if (SYSTEM_RUNTIME_CONTEXT_KEYS.has(key) && !declaredKeys.has(key)) return true;
   if (typeof value === 'string' && OPAQUE_ID_VALUE_RE.test(value.trim())) return true;
+  if (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every((item) => typeof item === 'string' && OPAQUE_ID_VALUE_RE.test(item.trim()))
+  ) {
+    return true;
+  }
   return false;
 }
 
@@ -355,16 +404,35 @@ export function BpmnStartProcessToolCard({
       Array.isArray((meta.startCtx.schema as Record<string, unknown>).components),
   );
 
+  const { declaredFieldOrder, declaredFormKeys } = useMemo(() => {
+    const order: string[] = [];
+    const seen = new Set<string>();
+    const addKey = (key?: string) => {
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      order.push(key);
+    };
+
+    for (const v of customFormEntry?.variables ?? []) addKey(v.key);
+    for (const f of extractFormJsFields(meta?.startCtx?.schema)) addKey(f.key);
+    for (const v of meta?.startCtx?.variables ?? []) addKey(v.key);
+
+    return { declaredFieldOrder: order, declaredFormKeys: seen };
+  }, [customFormEntry?.variables, meta?.startCtx?.schema, meta?.startCtx?.variables]);
+
   const summaryEntries = useMemo(() => {
     const entries: Array<{ key: string; label: string; displayValue: string }> = [];
     const requestedDays = rawVariables.requestedDays;
+    const visited = new Set<string>();
 
-    for (const [key, value] of Object.entries(rawVariables)) {
-      if (value === undefined || value === null || value === '') continue;
-      if (isOpaqueInternalField(key, value)) continue;
+    const pushEntry = (key: string, value: unknown) => {
+      if (visited.has(key)) return;
+      visited.add(key);
+      if (value === undefined || value === null || value === '') return;
+      if (isOpaqueInternalField(key, value, declaredFormKeys)) return;
       // Omit duplicate leaveDays when it mirrors requestedDays.
       if (key === 'leaveDays' && requestedDays !== undefined && Number(value) === Number(requestedDays)) {
-        continue;
+        return;
       }
       const descriptor = fieldMap.get(key);
       entries.push({
@@ -372,26 +440,44 @@ export function BpmnStartProcessToolCard({
         label: descriptor?.label || key,
         displayValue: formatSummaryValue(key, value, descriptor),
       });
+    };
+
+    // Prioritize declared form fields so business keys always appear before extra keys.
+    for (const key of declaredFieldOrder) {
+      if (Object.prototype.hasOwnProperty.call(rawVariables, key)) {
+        pushEntry(key, rawVariables[key]);
+      }
+    }
+    for (const [key, value] of Object.entries(rawVariables)) {
+      pushEntry(key, value);
     }
     return entries;
-  }, [fieldMap, rawVariables]);
+  }, [declaredFieldOrder, declaredFormKeys, fieldMap, rawVariables]);
 
   const MAX_SUMMARY_FIELDS = 6;
   const visibleEntries = summaryEntries.slice(0, MAX_SUMMARY_FIELDS);
   const hiddenCount = Math.max(0, summaryEntries.length - MAX_SUMMARY_FIELDS);
 
   const openModal = useCallback(() => {
-    const seeded: Record<string, unknown> = {
-      ...(meta?.startCtx?.data ?? {}),
-      ...rawVariables,
-    };
+    const seeded: Record<string, unknown> = {};
+    // Only seed declared non-system fields from startCtx.data to avoid leaking engine runtime vars.
+    const ctxData = meta?.startCtx?.data;
+    if (ctxData && typeof ctxData === 'object') {
+      for (const [key, value] of Object.entries(ctxData)) {
+        if (declaredFormKeys.has(key) && !SYSTEM_RUNTIME_CONTEXT_KEYS.has(key)) {
+          seeded[key] = value;
+        }
+      }
+    }
+    Object.assign(seeded, stripSystemContextVars(rawVariables, declaredFormKeys));
+
     setModalTitle(initialTitle);
     setModalFormData(seeded);
     modalFormDataRef.current = seeded;
     setModalInitialJson(JSON.stringify(seeded));
     setModalError(null);
     setIsModalOpen(true);
-  }, [initialTitle, meta?.startCtx?.data, rawVariables]);
+  }, [declaredFormKeys, initialTitle, meta?.startCtx?.data, rawVariables]);
 
   const closeModal = useCallback(() => {
     if (modalSavingMode) return;
@@ -437,6 +523,21 @@ export function BpmnStartProcessToolCard({
         nextVars = customFormEntry.normalizeSubmitData(nextVars);
       }
 
+      nextVars = stripSystemContextVars(nextVars, declaredFormKeys);
+      if (declaredFormKeys.size > 0) {
+        const sanitized: Record<string, unknown> = {};
+        for (const [key, value] of Object.entries(nextVars)) {
+          if (
+            declaredFormKeys.has(key) ||
+            (Object.prototype.hasOwnProperty.call(rawVariables, key) &&
+              !SYSTEM_RUNTIME_CONTEXT_KEYS.has(key))
+          ) {
+            sanitized[key] = value;
+          }
+        }
+        nextVars = sanitized;
+      }
+
       const nextArgs: Record<string, unknown> = {
         ...args,
         processKeyOrId,
@@ -455,7 +556,16 @@ export function BpmnStartProcessToolCard({
         setModalSavingMode(null);
       }
     },
-    [args, businessKey, customFormEntry, modalTitle, onApplyModifiedArgs, processKeyOrId],
+    [
+      args,
+      businessKey,
+      customFormEntry,
+      declaredFormKeys,
+      modalTitle,
+      onApplyModifiedArgs,
+      processKeyOrId,
+      rawVariables,
+    ],
   );
 
   const fallbackFields = useMemo(() => {
@@ -471,7 +581,7 @@ export function BpmnStartProcessToolCard({
   return (
     <div className="space-y-2" data-testid="bpmn-start-process-card">
       {/* L1 Semantic Summary Card */}
-      <div className="rounded-lg border border-border/60 dark:border-neutral-800 bg-background/70 dark:bg-neutral-950/45 px-3 py-2.5 space-y-2">
+      <div className="rounded-lg border border-border/60 dark:border-neutral-800 bg-background/70 dark:bg-neutral-950/45 px-3 py-2.5 space-y-2 overflow-hidden">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 space-y-0.5">
             <div className="flex items-center gap-1.5 text-xs font-medium text-foreground truncate">
@@ -496,7 +606,10 @@ export function BpmnStartProcessToolCard({
         {visibleEntries.length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 pt-1.5 border-t border-border/40 dark:border-neutral-800/70">
             {visibleEntries.map((item) => (
-              <div key={item.key} className="flex items-baseline gap-1.5 min-w-0 text-[11px]">
+              <div
+                key={item.key}
+                className="flex items-baseline gap-1.5 min-w-0 overflow-hidden text-[11px]"
+              >
                 <span className="text-muted-foreground shrink-0">{item.label}</span>
                 <span
                   className="text-foreground/90 font-medium truncate"
