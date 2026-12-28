@@ -8,6 +8,7 @@ import {
   WorkbenchBpmnDashboard,
 } from './WorkbenchBpmnBlocks.js';
 import { BpmnStartProcessToolCard } from './ai/BpmnStartProcessToolCard.js';
+import { BpmnDesignProcessToolCard } from './ai/BpmnDesignProcessToolCard.js';
 
 const TaskGovernancePage = lazy(() => import('./task-governance/TaskGovernancePage.js'));
 
@@ -385,6 +386,10 @@ export const bpmnDashboardExtension = {
     {
       toolName: 'bpmn_start_process',
       component: BpmnStartProcessToolCard as any,
+    },
+    {
+      toolName: 'bpmn_design_process',
+      component: BpmnDesignProcessToolCard as any,
     },
   ],
 };

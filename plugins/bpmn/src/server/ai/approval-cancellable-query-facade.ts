@@ -24,6 +24,14 @@ import type {
   ProcessStartInput,
   ProcessStartOutput,
 } from './process-start.tool.js';
+import type { ProcessDesignContextInput } from './process-design-context.tool.js';
+import type { ProcessDesignInput } from './process-design.tool.js';
+import {
+  SUPPORTED_APPROVER_TYPES,
+  SUPPORTED_DESIGN_COMPONENTS,
+  compileProcessBlueprint,
+  type ResolvedStepIdentities,
+} from '../../shared/process-blueprint-compiler.js';
 
 export interface BpmnEngineServicesBundle {
   approvalQueries?: any;
@@ -36,6 +44,9 @@ export interface BpmnEngineServicesBundle {
   database?: any;
   approverResolver?: any;
   approvalTaskService?: any;
+  integratedDraft?: any;
+  integratedPublish?: any;
+  procCategories?: any;
   engineRlsAls?: { run: <T>(store: { tenantId: string }, fn: () => Promise<T>) => Promise<T> };
   engineSchema?: any;
 }
@@ -162,6 +173,9 @@ export class ApprovalCancellableQueryFacade {
   private database?: any;
   private approverResolver?: any;
   private approvalTaskService?: any;
+  private integratedDraft?: any;
+  private integratedPublish?: any;
+  private procCategories?: any;
   private engineRlsAls?: BpmnEngineServicesBundle['engineRlsAls'];
   private engineSchema?: any;
 
@@ -182,6 +196,9 @@ export class ApprovalCancellableQueryFacade {
     this.database = bundle.database;
     this.approverResolver = bundle.approverResolver;
     this.approvalTaskService = bundle.approvalTaskService;
+    this.integratedDraft = bundle.integratedDraft;
+    this.integratedPublish = bundle.integratedPublish;
+    this.procCategories = bundle.procCategories;
     this.engineRlsAls = bundle.engineRlsAls;
     this.engineSchema = bundle.engineSchema;
   }
@@ -1259,5 +1276,209 @@ export class ApprovalCancellableQueryFacade {
         error: err?.message || String(err),
       };
     }
+  }
+
+  async safeGetDesignContext(
+    args: ProcessDesignContextInput,
+    ctx: ToolExecutionContext,
+  ): Promise<Record<string, unknown>> {
+    throwIfToolAborted(ctx.abortSignal);
+    if (!ctx.tenantId) {
+      throw new BusinessException(
+        ErrorCode.AI_PERMISSION_DENIED,
+        'Execution context requires tenantId',
+      );
+    }
+    if (!this.integratedDraft && !this.integratedPublish) {
+      throw new BusinessException(
+        ErrorCode.INTERNAL_ERROR,
+        'BPMN design services are not available',
+      );
+    }
+
+    return this.runInCancellableContext(ctx, async () => {
+      throwIfToolAborted(ctx.abortSignal);
+
+      let categories: Array<{ code: string; name: string }> = [];
+      if (this.procCategories && typeof this.procCategories.list === 'function') {
+        try {
+          const list = await this.procCategories.list();
+          categories = (Array.isArray(list) ? list : []).map((c: any) => ({
+            code: String(c.code || c.id || ''),
+            name: resolveLocalizedField(c.i18nName, c.name, String(c.code || ''), ctx.locale),
+          }));
+        } catch {
+          categories = [];
+        }
+      }
+
+      let existingProcesses: Array<{ code: string; name: string }> = [];
+      if (this.approvalDefs && typeof this.approvalDefs.listDefs === 'function') {
+        try {
+          const defs = await this.approvalDefs.listDefs({ includeDeleted: false });
+          existingProcesses = (Array.isArray(defs) ? defs : []).map((d: any) => {
+            const code = String(d.procDefKey || d.code || d.id || '');
+            return {
+              code,
+              name: resolveLocalizedField(d.i18nName, d.name, code, ctx.locale),
+            };
+          });
+        } catch {
+          existingProcesses = [];
+        }
+      }
+
+      const rawDirectory =
+        this.approverResolver && typeof this.approverResolver.listDesignDirectory === 'function'
+          ? await this.approverResolver.listDesignDirectory(ctx.tenantId).catch(() => ({
+              roles: [],
+              groups: [],
+              departments: [],
+              members: [],
+            }))
+          : { roles: [], groups: [], departments: [], members: [] };
+
+      const includeMembers = args?.includeMembers !== false;
+
+      return {
+        categories,
+        existingProcesses,
+        directory: {
+          roles: rawDirectory.roles || [],
+          groups: rawDirectory.groups || [],
+          departments: (rawDirectory.departments || []).map((d: any) => ({
+            id: String(d.id),
+            name: resolveLocalizedField(d.i18nName, d.name, String(d.id), ctx.locale),
+          })),
+          members: includeMembers
+            ? (rawDirectory.members || []).map((m: any) => ({
+                id: String(m.id),
+                name: resolveLocalizedField(m.i18nName, m.name, String(m.username || m.id), ctx.locale),
+                ...(m.username ? { username: String(m.username) } : {}),
+              }))
+            : [],
+        },
+        supportedComponents: SUPPORTED_DESIGN_COMPONENTS,
+        supportedApproverTypes: SUPPORTED_APPROVER_TYPES,
+      };
+    });
+  }
+
+  async safeDesignProcess(
+    args: ProcessDesignInput,
+    ctx: ToolExecutionContext,
+  ): Promise<Record<string, unknown>> {
+    throwIfToolAborted(ctx.abortSignal);
+    if (process.env.BPMN_READONLY_MODE === 'true') {
+      throw new BusinessException(
+        ErrorCode.AI_TOOL_EXECUTION_FAILED,
+        'BPMN is in read-only mode; workflow design is disabled',
+      );
+    }
+    const actorId = this.resolveActorMemberId(ctx);
+    if (!ctx.tenantId || !actorId) {
+      throw new BusinessException(
+        ErrorCode.AI_PERMISSION_DENIED,
+        'Execution context requires tenantId and member identity',
+      );
+    }
+
+    const mode: 'draft' | 'publish' = args.mode === 'publish' ? 'publish' : 'draft';
+    if (mode === 'publish' && !this.integratedPublish) {
+      throw new BusinessException(
+        ErrorCode.INTERNAL_ERROR,
+        'IntegratedPublishService is not available',
+      );
+    }
+    if (mode === 'draft' && !this.integratedDraft) {
+      throw new BusinessException(
+        ErrorCode.INTERNAL_ERROR,
+        'IntegratedDraftService is not available',
+      );
+    }
+
+    // Validate form_user_field references against declared userSelect fields
+    const userFieldKeys = new Set(
+      args.fields.filter((f) => f.type === 'userSelect').map((f) => f.key),
+    );
+    for (const step of args.steps) {
+      if (step.approver.type === 'form_user_field' && !userFieldKeys.has(step.approver.fieldKey)) {
+        throw new BusinessException(
+          ErrorCode.AI_TOOL_VALIDATION_FAILED,
+          `Step "${step.name}" references form_user_field "${step.approver.fieldKey}", which is not a userSelect field in this form.`,
+        );
+      }
+    }
+
+    return this.runInCancellableContext(ctx, async () => {
+      throwIfToolAborted(ctx.abortSignal);
+
+      const resolvedIdentities: ResolvedStepIdentities = {};
+      for (const step of args.steps) {
+        if (step.approver.type === 'users') {
+          const userIds: string[] = [];
+          for (const rawUser of step.approver.namesOrIds) {
+            const resolved = await this.resolveUserSelectValue(rawUser, ctx.tenantId!);
+            const userId = String(resolved || rawUser).trim();
+            if (userId) userIds.push(userId);
+          }
+          resolvedIdentities[step.id] = { userIds };
+        } else if (step.approver.type === 'role') {
+          const keyword = step.approver.roleNameOrId;
+          const roleId =
+            this.approverResolver && typeof this.approverResolver.resolveRoleIdByKeyword === 'function'
+              ? await this.approverResolver.resolveRoleIdByKeyword(keyword, ctx.tenantId!)
+              : null;
+          if (!roleId) {
+            throw new BusinessException(
+              ErrorCode.AI_TOOL_VALIDATION_FAILED,
+              `Role "${keyword}" not found in current tenant. Call bpmn_get_design_context first to inspect available roles.`,
+            );
+          }
+          resolvedIdentities[step.id] = { roleId };
+        } else if (step.approver.type === 'group') {
+          const keyword = step.approver.groupNameOrId;
+          const groupId =
+            this.approverResolver && typeof this.approverResolver.resolveGroupIdByKeyword === 'function'
+              ? await this.approverResolver.resolveGroupIdByKeyword(keyword, ctx.tenantId!)
+              : null;
+          if (!groupId) {
+            throw new BusinessException(
+              ErrorCode.AI_TOOL_VALIDATION_FAILED,
+              `User group "${keyword}" not found in current tenant. Call bpmn_get_design_context first to inspect available groups.`,
+            );
+          }
+          resolvedIdentities[step.id] = { groupId };
+        }
+      }
+
+      const compiled = compileProcessBlueprint(args, resolvedIdentities);
+      const persistRes =
+        mode === 'publish'
+          ? await this.integratedPublish.publish(compiled.publishDto)
+          : await this.integratedDraft.save(compiled.publishDto);
+
+      const localizedName = resolveLocalizedField(
+        compiled.i18nName,
+        compiled.name,
+        compiled.code,
+        ctx.locale,
+      );
+
+      return {
+        success: true,
+        mode,
+        code: compiled.code,
+        name: localizedName,
+        formKey: compiled.formKey,
+        stepCount: compiled.normalizedSteps.length,
+        fieldCount: args.fields.filter((f) => f.type !== 'text').length,
+        designerPath: `/bpm/models?code=${encodeURIComponent(compiled.code)}`,
+        ...(mode === 'publish' ? { launchPath: '/bpm/launch' } : {}),
+        ...(persistRes && typeof persistRes === 'object' && 'version' in persistRes
+          ? { version: (persistRes as any).version }
+          : {}),
+      };
+    });
   }
 }

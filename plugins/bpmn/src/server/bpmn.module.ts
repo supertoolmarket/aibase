@@ -33,6 +33,8 @@ import {
   ApprovalForceTerminateToolProvider,
   ApprovalTransferTaskToolProvider,
   BpmnAiContributorService,
+  ProcessDesignContextToolProvider,
+  ProcessDesignToolProvider,
   ProcessListLaunchableToolProvider,
   ProcessStartFormToolProvider,
   ProcessStartToolProvider,
@@ -850,6 +852,8 @@ export class AdminBpmnModule implements OnModuleInit, OnModuleDestroy {
         ProcessListLaunchableToolProvider,
         ProcessStartFormToolProvider,
         ProcessStartToolProvider,
+        ProcessDesignContextToolProvider,
+        ProcessDesignToolProvider,
         BpmnAiContributorService,
         {
           provide: APP_INTERCEPTOR,

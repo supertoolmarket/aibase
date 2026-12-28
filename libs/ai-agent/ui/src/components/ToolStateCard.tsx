@@ -85,6 +85,23 @@ export const KNOWN_TOOL_LABELS: Record<string, KnownToolMeta> = {
     jaLabel: '開始フォーム構造を取得',
     executor: 'server',
   },
+  bpmn_get_design_context: {
+    label: '查询流程设计上下文',
+    enLabel: 'Load Workflow Design Context',
+    jaLabel: 'フロー設計コンテキストを取得',
+    executor: 'server',
+  },
+  bpmn_design_process: {
+    label: '配置审批流程',
+    enLabel: 'Configure Approval Workflow',
+    jaLabel: '承認フローを設定',
+    confirmLabel: {
+      zh: '确认创建',
+      en: 'Confirm & Create',
+      ja: '確認して作成',
+    },
+    executor: 'server',
+  },
   todo_overview: {
     label: '待办全貌统计',
     enLabel: 'Todo Overview',

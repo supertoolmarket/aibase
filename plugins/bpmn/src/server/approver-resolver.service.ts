@@ -589,4 +589,125 @@ export class ApproverResolverService implements ApproverResolver {
       };
     }
   }
+
+  /**
+   * Query tenant roles, groups, departments, and active members for AI workflow design discovery.
+   * Each query degrades independently to an empty array if the optional table is absent.
+   */
+  async listDesignDirectory(tenantId?: string): Promise<{
+    roles: Array<{ id: string; name: string; displayName?: string }>;
+    groups: Array<{ id: string; name: string }>;
+    departments: Array<{ id: string; name: string; i18nName?: Record<string, string> | null }>;
+    members: Array<{
+      id: string;
+      name: string;
+      i18nName?: Record<string, string> | null;
+      username?: string;
+    }>;
+  }> {
+    const effectiveTenantId = this.resolveEffectiveTenantId(tenantId);
+    if (!effectiveTenantId) {
+      return { roles: [], groups: [], departments: [], members: [] };
+    }
+    return this.runWithScopedClient(effectiveTenantId, async (query) => {
+      const [rolesRes, groupsRes, deptsRes, membersRes] = await Promise.all([
+        query(
+          `SELECT id, name, display_name FROM admin_roles WHERE tenant_id = $1 ORDER BY name LIMIT 50`,
+          [effectiveTenantId],
+        ).catch(() => ({ rows: [] })),
+        query(
+          `SELECT id, name FROM admin_user_groups WHERE tenant_id = $1 ORDER BY name LIMIT 50`,
+          [effectiveTenantId],
+        ).catch(() => ({ rows: [] })),
+        query(
+          `SELECT id, name, i18n_name FROM admin_departments WHERE tenant_id = $1 ORDER BY name LIMIT 50`,
+          [effectiveTenantId],
+        ).catch(() => ({ rows: [] })),
+        query(
+          `SELECT id, name, i18n_name, username FROM admin_memberships WHERE tenant_id = $1 AND (status IS NULL OR status = 'active') ORDER BY name LIMIT 50`,
+          [effectiveTenantId],
+        ).catch(() => ({ rows: [] })),
+      ]);
+
+      return {
+        roles: (rolesRes.rows || []).map((r: any) => ({
+          id: String(r.id),
+          name: String(r.name || r.display_name || r.id),
+          ...(r.display_name ? { displayName: String(r.display_name) } : {}),
+        })),
+        groups: (groupsRes.rows || []).map((g: any) => ({
+          id: String(g.id),
+          name: String(g.name || g.id),
+        })),
+        departments: (deptsRes.rows || []).map((d: any) => ({
+          id: String(d.id),
+          name: String(d.name || d.id),
+          ...(d.i18n_name && typeof d.i18n_name === 'object' ? { i18nName: d.i18n_name } : {}),
+        })),
+        members: (membersRes.rows || []).map((m: any) => ({
+          id: String(m.id),
+          name: String(m.name || m.username || m.id),
+          ...(m.i18n_name && typeof m.i18n_name === 'object' ? { i18nName: m.i18n_name } : {}),
+          ...(m.username ? { username: String(m.username) } : {}),
+        })),
+      };
+    });
+  }
+
+  /**
+   * Resolve a role ID by exact ID or case-insensitive role name / display name.
+   */
+  async resolveRoleIdByKeyword(keyword: string, tenantId?: string): Promise<string | null> {
+    const trimmed = keyword?.trim();
+    if (!trimmed) return null;
+    const effectiveTenantId = this.resolveEffectiveTenantId(tenantId);
+    if (!effectiveTenantId) return null;
+    return this.runWithScopedClient(effectiveTenantId, async (query) => {
+      const exactRes = await query(
+        `SELECT id FROM admin_roles WHERE tenant_id = $1 AND id = $2 LIMIT 1`,
+        [effectiveTenantId, trimmed],
+      ).catch(() => ({ rows: [] }));
+      if (exactRes.rows[0]?.id) return String(exactRes.rows[0].id);
+
+      const lower = trimmed.toLowerCase();
+      const matchRes = await query(
+        `SELECT id FROM admin_roles
+          WHERE tenant_id = $1
+            AND (LOWER(name) = $2 OR LOWER(COALESCE(display_name, '')) = $2
+                 OR LOWER(name) LIKE $3 OR LOWER(COALESCE(display_name, '')) LIKE $3)
+          ORDER BY CASE WHEN LOWER(name) = $2 OR LOWER(COALESCE(display_name, '')) = $2 THEN 0 ELSE 1 END
+          LIMIT 1`,
+        [effectiveTenantId, lower, `%${lower}%`],
+      ).catch(() => ({ rows: [] }));
+      return matchRes.rows[0]?.id ? String(matchRes.rows[0].id) : null;
+    });
+  }
+
+  /**
+   * Resolve a user group ID by exact ID or case-insensitive group name.
+   */
+  async resolveGroupIdByKeyword(keyword: string, tenantId?: string): Promise<string | null> {
+    const trimmed = keyword?.trim();
+    if (!trimmed) return null;
+    const effectiveTenantId = this.resolveEffectiveTenantId(tenantId);
+    if (!effectiveTenantId) return null;
+    return this.runWithScopedClient(effectiveTenantId, async (query) => {
+      const exactRes = await query(
+        `SELECT id FROM admin_user_groups WHERE tenant_id = $1 AND id = $2 LIMIT 1`,
+        [effectiveTenantId, trimmed],
+      ).catch(() => ({ rows: [] }));
+      if (exactRes.rows[0]?.id) return String(exactRes.rows[0].id);
+
+      const lower = trimmed.toLowerCase();
+      const matchRes = await query(
+        `SELECT id FROM admin_user_groups
+          WHERE tenant_id = $1
+            AND (LOWER(name) = $2 OR LOWER(name) LIKE $3)
+          ORDER BY CASE WHEN LOWER(name) = $2 THEN 0 ELSE 1 END
+          LIMIT 1`,
+        [effectiveTenantId, lower, `%${lower}%`],
+      ).catch(() => ({ rows: [] }));
+      return matchRes.rows[0]?.id ? String(matchRes.rows[0].id) : null;
+    });
+  }
 }

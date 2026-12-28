@@ -80,7 +80,7 @@ test('BpmnAiContributorService registers/unregisters via KernelSpiRegistry and e
     ],
   );
   assert.equal(contribution.skills.length, 2);
-  assert.equal(contribution.promptFragments.length, 2);
+  assert.equal(contribution.promptFragments.length, 3);
   assert.equal(contribution.marketplaceGroups[0].pluginKey, 'bpmn-workflow-tools');
 
   const forceTerminate = tools.find((m) => m.name === 'approval_force_terminate');
@@ -237,7 +237,7 @@ test('BpmnAiContributorService contributes and executes conversational process l
   }
   assert.deepEqual(
     contribution.promptFragments.map((p) => p.key).sort(),
-    ['bpmn:approval-safety', 'bpmn:process-launch'],
+    ['bpmn:approval-safety', 'bpmn:process-design', 'bpmn:process-launch'],
   );
   assert.equal(contribution.marketplaceGroups[0].managedToolNames.length, 8);
 
