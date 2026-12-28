@@ -361,4 +361,44 @@ describe('UI 侧边栏与交互测试 (TC-UI-001)', () => {
     );
     expect(screen.getByTestId('session-sidebar')).toBeDefined();
   });
+
+  it('auto-collapses session sidebar when clicking outside while keeping inside clicks open', () => {
+    const onSidebarOpenChange = vi.fn();
+    render(
+      <div>
+        <div data-testid="outside-page">Outside Page</div>
+        <ChatDrawer
+          open={true}
+          onOpenChange={() => {}}
+          showSessionSidebar={true}
+          onSessionSidebarOpenChange={onSidebarOpenChange}
+          sessions={mockSessions}
+          mode="sidebar"
+        >
+          <div data-testid="chat-body">Chat Body</div>
+        </ChatDrawer>
+      </div>,
+    );
+
+    const toggleBtn = screen.getByRole('button', { name: '历史会话' });
+    fireEvent.click(toggleBtn);
+    expect(screen.getByTestId('session-sidebar')).toBeDefined();
+    expect(onSidebarOpenChange).toHaveBeenLastCalledWith(true);
+
+    // Clicking inside the sidebar keeps it open
+    fireEvent.mouseDown(screen.getByTestId('session-sidebar'));
+    expect(screen.getByTestId('session-sidebar')).toBeDefined();
+    expect(onSidebarOpenChange).toHaveBeenCalledTimes(1);
+
+    // Clicking outside the sidebar collapses it
+    fireEvent.mouseDown(screen.getByTestId('chat-body'));
+    expect(screen.queryByTestId('session-sidebar')).toBeNull();
+    expect(onSidebarOpenChange).toHaveBeenLastCalledWith(false);
+
+    // Re-open and click on host page outside drawer
+    fireEvent.click(toggleBtn);
+    expect(screen.getByTestId('session-sidebar')).toBeDefined();
+    fireEvent.mouseDown(screen.getByTestId('outside-page'));
+    expect(screen.queryByTestId('session-sidebar')).toBeNull();
+  });
 });

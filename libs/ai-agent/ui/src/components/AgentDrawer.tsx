@@ -111,17 +111,39 @@ export function AgentDrawer({
 
   // 内部会话侧栏展开状态（受控或非受控）
   const [internalSidebarOpen, setInternalSidebarOpen] = useState(false);
+  const sessionSidebarContainerRef = useRef<HTMLDivElement>(null);
+  const historyToggleBtnRef = useRef<HTMLButtonElement>(null);
   const isSidebarOpen = isSessionSidebarOpen !== undefined ? isSessionSidebarOpen : internalSidebarOpen;
-  const setSidebarOpen = (open: boolean) => {
-    setInternalSidebarOpen(open);
-    onSessionSidebarOpenChange?.(open);
-  };
+  const setSidebarOpen = useCallback(
+    (nextOpen: boolean) => {
+      setInternalSidebarOpen(nextOpen);
+      onSessionSidebarOpenChange?.(nextOpen);
+    },
+    [onSessionSidebarOpenChange],
+  );
+
+  // Auto-collapse session history sidebar when clicking anywhere outside it
+  useEffect(() => {
+    if (!open || !showSessionSidebar || !isSidebarOpen) return;
+    const handleOutsideMouseDown = (event: MouseEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (sessionSidebarContainerRef.current?.contains(target)) return;
+      if (historyToggleBtnRef.current?.contains(target)) return;
+      setSidebarOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutsideMouseDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideMouseDown);
+    };
+  }, [open, showSessionSidebar, isSidebarOpen, setSidebarOpen]);
 
   // 渲染历史会话切换展开按钮
   const renderHistoryToggle = () => {
     if (!showSessionSidebar) return null;
     return (
       <button
+        ref={historyToggleBtnRef}
         type="button"
         aria-label="历史会话"
         title={isSidebarOpen ? '收起历史会话' : '展开历史会话'}
@@ -146,18 +168,20 @@ export function AgentDrawer({
     }
     return (
       <div className="flex flex-1 overflow-hidden">
-        <SessionSidebar
-          sessions={sessions}
-          currentSessionId={currentSessionId}
-          onSelectSession={onSelectSession ?? (() => {})}
-          onCreateSession={onCreateSession ?? (() => {})}
-          onRenameSession={onRenameSession}
-          onTogglePinSession={onTogglePinSession}
-          onArchiveSession={onArchiveSession}
-          onDeleteSession={onDeleteSession}
-          onClearSessions={onClearSessions}
-          locale={locale}
-        />
+        <div ref={sessionSidebarContainerRef} className="flex shrink-0 h-full">
+          <SessionSidebar
+            sessions={sessions}
+            currentSessionId={currentSessionId}
+            onSelectSession={onSelectSession ?? (() => {})}
+            onCreateSession={onCreateSession ?? (() => {})}
+            onRenameSession={onRenameSession}
+            onTogglePinSession={onTogglePinSession}
+            onArchiveSession={onArchiveSession}
+            onDeleteSession={onDeleteSession}
+            onClearSessions={onClearSessions}
+            locale={locale}
+          />
+        </div>
         <div className={innerContentClassName ?? 'flex-1 overflow-y-auto p-4 space-y-4'}>
           {children}
         </div>
