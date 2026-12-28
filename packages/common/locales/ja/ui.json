@@ -98,6 +98,7 @@
     "currentVersion": "現在のバージョン",
     "frontend": "フロントエンド",
     "server": "サーバー",
+    "buildTime": "ビルド日時",
     "status": "ステータス",
     "checking": "確認中…",
     "unconfirmed": "未確認",

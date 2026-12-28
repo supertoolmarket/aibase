@@ -98,6 +98,7 @@
     "currentVersion": "Current Version",
     "frontend": "Frontend",
     "server": "Server",
+    "buildTime": "Build Time",
     "status": "Status",
     "checking": "Checking…",
     "unconfirmed": "Unconfirmed",

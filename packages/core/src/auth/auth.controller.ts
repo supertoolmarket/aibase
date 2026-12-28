@@ -33,7 +33,12 @@ import {
 import { JwtAuthGuard } from './jwt-auth.guard.js';
 import { CurrentUser } from './current-user.decorator.js';
 import { Public } from './public.decorator.js';
-import { CORE_RUNTIME_PACKAGE, CORE_RUNTIME_VERSION } from '../runtime-version.generated.js';
+import {
+  CORE_RUNTIME_BUILD_TIME,
+  CORE_RUNTIME_GIT_SHA,
+  CORE_RUNTIME_PACKAGE,
+  CORE_RUNTIME_VERSION,
+} from '../runtime-version.generated.js';
 import type { RequestContext } from './types.js';
 import type { SessionMeta } from './session.service.js';
 
@@ -429,6 +434,8 @@ export class AuthController {
     return {
       package: CORE_RUNTIME_PACKAGE,
       version: CORE_RUNTIME_VERSION,
+      gitSha: CORE_RUNTIME_GIT_SHA,
+      buildTime: CORE_RUNTIME_BUILD_TIME,
     };
   }
 }

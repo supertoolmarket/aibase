@@ -3,7 +3,11 @@ import { useTranslation } from 'react-i18next';
 import { Copy, RefreshCw, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiGet } from '../../http/client.js';
-import { UI_RUNTIME_VERSION } from '../../runtime-version.generated.js';
+import {
+  UI_RUNTIME_BUILD_TIME,
+  UI_RUNTIME_GIT_SHA,
+  UI_RUNTIME_VERSION,
+} from '../../runtime-version.generated.js';
 import { Button } from '../ui/button.js';
 import {
   Dialog,
@@ -21,15 +25,28 @@ export interface AboutAibaseDialogProps {
 interface ServerRuntimeVersion {
   package?: string;
   version?: string;
+  gitSha?: string;
+  buildTime?: string;
+}
+
+function formatVersionLabel(version: string, gitSha?: string | null): string {
+  const sha = typeof gitSha === 'string' && gitSha.trim() && gitSha !== 'dev' && gitSha !== 'unknown'
+    ? gitSha.trim()
+    : '';
+  return sha ? `v${version} (${sha})` : `v${version}`;
 }
 
 export function AboutAibaseDialog({ open, onOpenChange }: AboutAibaseDialogProps) {
   const { t } = useTranslation();
   const [loading, setLoading] = useState(false);
   const [serverVersion, setServerVersion] = useState<string | null>(null);
+  const [serverGitSha, setServerGitSha] = useState<string | null>(null);
+  const [serverBuildTime, setServerBuildTime] = useState<string | null>(null);
   const [fetchError, setFetchError] = useState(false);
 
   const frontendVersion = UI_RUNTIME_VERSION;
+  const frontendGitSha = UI_RUNTIME_GIT_SHA;
+  const frontendBuildTime = UI_RUNTIME_BUILD_TIME;
 
   const loadServerVersion = useCallback(async () => {
     setLoading(true);
@@ -40,10 +57,16 @@ export function AboutAibaseDialog({ open, onOpenChange }: AboutAibaseDialogProps
       });
       const data = (res as any)?.data ?? res;
       const ver = typeof data?.version === 'string' && data.version.trim() ? data.version.trim() : null;
+      const sha = typeof data?.gitSha === 'string' && data.gitSha.trim() ? data.gitSha.trim() : null;
+      const bTime = typeof data?.buildTime === 'string' && data.buildTime.trim() ? data.buildTime.trim() : null;
       setServerVersion(ver);
+      setServerGitSha(sha);
+      setServerBuildTime(bTime);
       if (!ver) setFetchError(true);
     } catch {
       setServerVersion(null);
+      setServerGitSha(null);
+      setServerBuildTime(null);
       setFetchError(true);
     } finally {
       setLoading(false);
@@ -79,10 +102,16 @@ export function AboutAibaseDialog({ open, onOpenChange }: AboutAibaseDialogProps
         : t('ui:about.mismatched', '前后端版本不一致，请刷新或联系管理员');
 
   const handleCopy = async () => {
+    const feDetails = [frontendGitSha && frontendGitSha !== 'dev' ? frontendGitSha : '', frontendBuildTime]
+      .filter(Boolean)
+      .join(' · ');
+    const srvDetails = [serverGitSha && serverGitSha !== 'dev' ? serverGitSha : '', serverBuildTime]
+      .filter(Boolean)
+      .join(' · ');
     const lines = [
       `AIBase ${displayMainVersion}`,
-      `Frontend: v${frontendVersion}`,
-      `Server: ${serverVersion ? `v${serverVersion}` : 'unconfirmed'}`,
+      `Frontend: v${frontendVersion}${feDetails ? ` (${feDetails})` : ''}`,
+      `Server: ${serverVersion ? `v${serverVersion}${srvDetails ? ` (${srvDetails})` : ''}` : 'unconfirmed'}`,
       `Status: ${statusText}`,
     ];
     try {
@@ -107,16 +136,28 @@ export function AboutAibaseDialog({ open, onOpenChange }: AboutAibaseDialogProps
             <span className="text-muted-foreground">{t('ui:about.currentVersion', '当前版本')}</span>
             <span className="font-mono font-semibold">{displayMainVersion}</span>
           </div>
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-muted-foreground">{t('ui:about.frontend', '前端')}</span>
-            <span className="font-mono">v{frontendVersion}</span>
+            <span className="font-mono text-xs">{formatVersionLabel(frontendVersion, frontendGitSha)}</span>
           </div>
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-muted-foreground">{t('ui:about.server', '服务端')}</span>
-            <span className="font-mono">
-              {loading ? '…' : serverVersion ? `v${serverVersion}` : t('ui:about.unconfirmed', '未能确认')}
+            <span className="font-mono text-xs">
+              {loading
+                ? '…'
+                : serverVersion
+                  ? formatVersionLabel(serverVersion, serverGitSha)
+                  : t('ui:about.unconfirmed', '未能确认')}
             </span>
           </div>
+          {(serverBuildTime || frontendBuildTime) && (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-muted-foreground">{t('ui:about.buildTime', '构建时间')}</span>
+              <span className="font-mono text-[11px] text-muted-foreground">
+                {(serverBuildTime || frontendBuildTime).replace('T', ' ').slice(0, 19)}Z
+              </span>
+            </div>
+          )}
           <div className="flex items-start justify-between gap-2 pt-1">
             <span className="shrink-0 text-muted-foreground">{t('ui:about.status', '状态')}</span>
             <span
