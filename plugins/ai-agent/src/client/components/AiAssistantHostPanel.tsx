@@ -3,6 +3,7 @@ import {
   spaNavigate,
   useAuthStore,
   useExtensionAiToolCardRenderers,
+  useLocalName,
 } from '@supertoolmarket/admin-ui';
 import {
   AI_PERMISSIONS,
@@ -87,6 +88,8 @@ function AiAssistantHostPanelInner() {
   } = useAiAssistant();
 
   const account = useAuthStore((s) => s.account);
+  const member = useAuthStore((s) => s.member);
+  const getLocalName = useLocalName();
   const permissions = useAuthStore((s) => s.permissions);
   const roles = useAuthStore((s) => s.roles);
   const isPlatformOperator = useAuthStore((s) => s.isPlatformOperator);
@@ -316,8 +319,8 @@ function AiAssistantHostPanelInner() {
       onRevokeShareLink={async (shareId) => {
         await admin2SilentAiAdminApi.revokeAiSessionShare(shareId);
       }}
-      tenantName={currentTenant?.name || currentTenantId}
-      operatorName={account?.displayName || accountId}
+      tenantName={getLocalName(currentTenant as any) || currentTenant?.name || currentTenantId}
+      operatorName={getLocalName(member as any) || account?.displayName || accountId}
       canManageSkills={canManageSkills}
       showDevTools={showDevTools}
       onManageExtensions={() => spaNavigate('/ai-agent/skills')}

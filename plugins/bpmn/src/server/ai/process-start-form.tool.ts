@@ -35,6 +35,7 @@ export const ProcessStartFormOutputSchema = z.object({
     memberId: z.string().optional(),
     name: z.string().optional(),
     primaryDeptId: z.string().optional(),
+    primaryDeptName: z.string().optional(),
     directManagerId: z.string().optional(),
   }),
   fields: z.array(StartFormFieldSchema).describe('Start form fields schema'),

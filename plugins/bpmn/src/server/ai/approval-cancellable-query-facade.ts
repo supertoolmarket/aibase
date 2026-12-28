@@ -44,6 +44,7 @@ interface StarterProfileSummary {
   memberId?: string;
   name?: string;
   primaryDeptId?: string;
+  primaryDeptName?: string;
   directManagerId?: string;
   memberGroups: string[];
 }
@@ -61,13 +62,44 @@ interface ExtractedStartFormField {
 
 const DISPLAY_ONLY_COMPONENT_TYPES = new Set(['text', 'separator', 'html', 'spacer', 'button']);
 const USER_SELECT_KEY_PATTERN = /^(applicantId|directManagerId|handoverUserId|.*UserId|.*ManagerId)$/;
-const STANDARD_LEAVE_TYPE_OPTIONS: Array<{ label: string; value: string }> = [
-  { label: '年假', value: 'annual' },
-  { label: '调休', value: 'comp' },
-  { label: '事假', value: 'personal' },
-  { label: '病假', value: 'sick' },
-  { label: '婚/产/其他', value: 'other' },
-];
+type ToolLocaleLang = 'zh' | 'en' | 'ja';
+
+function normalizeToolLocale(locale?: string): ToolLocaleLang {
+  if (!locale) return 'zh';
+  const lower = locale.toLowerCase();
+  if (lower.startsWith('en')) return 'en';
+  if (lower.startsWith('ja')) return 'ja';
+  return 'zh';
+}
+
+function getStandardLeaveTypeOptions(locale?: string): Array<{ label: string; value: string }> {
+  const lang = normalizeToolLocale(locale);
+  if (lang === 'en') {
+    return [
+      { label: 'Annual Leave', value: 'annual' },
+      { label: 'Comp Time', value: 'comp' },
+      { label: 'Personal Leave', value: 'personal' },
+      { label: 'Sick Leave', value: 'sick' },
+      { label: 'Marriage / Maternity / Other', value: 'other' },
+    ];
+  }
+  if (lang === 'ja') {
+    return [
+      { label: '年次有給休暇', value: 'annual' },
+      { label: '代休', value: 'comp' },
+      { label: '私用休暇', value: 'personal' },
+      { label: '病気休暇', value: 'sick' },
+      { label: '慶弔・産休・その他', value: 'other' },
+    ];
+  }
+  return [
+    { label: '年假', value: 'annual' },
+    { label: '调休', value: 'comp' },
+    { label: '事假', value: 'personal' },
+    { label: '病假', value: 'sick' },
+    { label: '婚/产/其他', value: 'other' },
+  ];
+}
 
 function isEmptyFormValue(val: unknown): boolean {
   if (val === undefined || val === null) return true;
@@ -76,13 +108,33 @@ function isEmptyFormValue(val: unknown): boolean {
   return false;
 }
 
-function pickLocalizedText(raw: unknown, fallback: string): string {
+function pickLocalizedText(raw: unknown, fallback: string, locale?: string): string {
   if (typeof raw === 'string' && raw.trim()) return raw.trim();
   if (raw && typeof raw === 'object') {
     const obj = raw as Record<string, unknown>;
-    const candidate = obj.zh_cn ?? obj.zh ?? obj.en_us ?? obj.en ?? obj.ja_jp ?? obj.ja ?? obj.default;
+    const lang = normalizeToolLocale(locale);
+    const candidate =
+      lang === 'en'
+        ? obj.en_us ?? obj.en ?? obj.default ?? obj.zh_cn ?? obj.zh ?? obj.ja_jp ?? obj.ja
+        : lang === 'ja'
+          ? obj.ja_jp ?? obj.ja ?? obj.en_us ?? obj.en ?? obj.default ?? obj.zh_cn ?? obj.zh
+          : obj.zh_cn ?? obj.zh ?? obj.default ?? obj.en_us ?? obj.en ?? obj.ja_jp ?? obj.ja;
     if (typeof candidate === 'string' && candidate.trim()) return candidate.trim();
   }
+  return fallback;
+}
+
+function resolveLocalizedField(
+  i18nMap: unknown,
+  plain: unknown,
+  fallback: string,
+  locale?: string,
+): string {
+  if (i18nMap && typeof i18nMap === 'object') {
+    const localized = pickLocalizedText(i18nMap, '', locale);
+    if (localized) return localized;
+  }
+  if (typeof plain === 'string' && plain.trim()) return plain.trim();
   return fallback;
 }
 
@@ -464,16 +516,27 @@ export class ApprovalCancellableQueryFacade {
 
       throwIfToolAborted(ctx.abortSignal);
       let starterName: string | undefined;
-      if (
-        inst.startUserId &&
-        this.approverResolver &&
-        typeof this.approverResolver.resolveUserNames === 'function'
-      ) {
-        try {
-          const names = await this.approverResolver.resolveUserNames([inst.startUserId], ctx.tenantId);
-          starterName = names?.[inst.startUserId];
-        } catch {
-          starterName = undefined;
+      if (inst.startUserId && this.approverResolver) {
+        if (typeof this.approverResolver.getVariableContext === 'function') {
+          try {
+            const varCtx = await this.approverResolver.getVariableContext({
+              actorId: inst.startUserId,
+              tenantId: ctx.tenantId,
+              procDefKey: '',
+            });
+            const localizedName = pickLocalizedText((varCtx as any)?.applicant?.name, '', ctx.locale);
+            if (localizedName) starterName = localizedName;
+          } catch {
+            // Fall through to resolveUserNames
+          }
+        }
+        if (!starterName && typeof this.approverResolver.resolveUserNames === 'function') {
+          try {
+            const names = await this.approverResolver.resolveUserNames([inst.startUserId], ctx.tenantId);
+            starterName = names?.[inst.startUserId];
+          } catch {
+            starterName = undefined;
+          }
         }
       }
 
@@ -665,6 +728,7 @@ export class ApprovalCancellableQueryFacade {
   private async resolveStarterProfile(
     actorId: string | undefined,
     tenantId: string,
+    locale?: string,
   ): Promise<StarterProfileSummary> {
     const profile: StarterProfileSummary = {
       memberId: actorId,
@@ -674,7 +738,28 @@ export class ApprovalCancellableQueryFacade {
       return profile;
     }
 
-    if (typeof this.approverResolver.resolveUserNames === 'function') {
+    if (typeof this.approverResolver.getVariableContext === 'function') {
+      try {
+        const varCtx = await this.approverResolver.getVariableContext({
+          actorId,
+          tenantId,
+          procDefKey: '',
+        });
+        const applicant = (varCtx as any)?.applicant;
+        if (applicant?.name) {
+          const localizedName = pickLocalizedText(applicant.name, '', locale);
+          if (localizedName) profile.name = localizedName;
+        }
+        if (applicant?.dept) {
+          const localizedDept = pickLocalizedText(applicant.dept, '', locale);
+          if (localizedDept) profile.primaryDeptName = localizedDept;
+        }
+      } catch {
+        // Optional enrichment failure should not block process launch
+      }
+    }
+
+    if (!profile.name && typeof this.approverResolver.resolveUserNames === 'function') {
       try {
         const names = await this.approverResolver.resolveUserNames([actorId], tenantId);
         if (names?.[actorId]) profile.name = String(names[actorId]);
@@ -768,6 +853,7 @@ export class ApprovalCancellableQueryFacade {
   private extractStartFormFields(
     startCtx: any,
     starterProfile: StarterProfileSummary,
+    locale?: string,
   ): {
     fields: ExtractedStartFormField[];
     autoFilledDefaults: Record<string, unknown>;
@@ -790,15 +876,15 @@ export class ApprovalCancellableQueryFacade {
 
         const readOnly = Boolean(comp.disabled || comp.readonly || fieldAccess === 'readonly');
         const required = !readOnly && Boolean(comp.validate?.required || fieldAccess === 'required');
-        const label = pickLocalizedText(comp.labelI18n ?? comp.label, key);
+        const label = pickLocalizedText(comp.labelI18n ?? comp.label, key, locale);
         const description = comp.description
-          ? pickLocalizedText(comp.descriptionI18n ?? comp.description, '')
+          ? pickLocalizedText(comp.descriptionI18n ?? comp.description, '', locale)
           : undefined;
         const options = Array.isArray(comp.values)
           ? comp.values
               .filter((v: any) => v && v.value !== undefined)
               .map((v: any) => ({
-                label: pickLocalizedText(v.labelI18n ?? v.label, String(v.value)),
+                label: pickLocalizedText(v.labelI18n ?? v.label, String(v.value), locale),
                 value: String(v.value),
               }))
           : undefined;
@@ -832,18 +918,18 @@ export class ApprovalCancellableQueryFacade {
 
         const readOnly = fieldAccess === 'readonly';
         const required = !readOnly && Boolean(v.required || fieldAccess === 'required');
-        const label = pickLocalizedText(v.label, key);
+        const label = pickLocalizedText(v.label, key, locale);
         const type = String(v.type || 'string');
         let options: Array<{ label: string; value: string }> | undefined;
         if (Array.isArray(v.options)) {
           options = v.options
             .filter((o: any) => o && o.value !== undefined)
             .map((o: any) => ({
-              label: pickLocalizedText(o.label, String(o.value)),
+              label: pickLocalizedText(o.label, String(o.value), locale),
               value: String(o.value),
             }));
         } else if (key === 'leaveType') {
-          options = STANDARD_LEAVE_TYPE_OPTIONS;
+          options = getStandardLeaveTypeOptions(locale);
         }
         const resolvedDefault = this.resolveAutoDefaultForKey(
           key,
@@ -877,26 +963,45 @@ export class ApprovalCancellableQueryFacade {
     const actorId = this.resolveActorMemberId(ctx);
     return this.runInCancellableContext(ctx, async () => {
       throwIfToolAborted(ctx.abortSignal);
-      const profile = await this.resolveStarterProfile(actorId, ctx.tenantId!);
+      const profile = await this.resolveStarterProfile(actorId, ctx.tenantId!, ctx.locale);
       const rawList = await this.approvalDefs.listLaunchable(args.groupCode, profile.memberGroups);
       const kw = args.keyword?.trim().toLowerCase();
       const resolveDefKey = (def: any): string =>
         String(def?.procDefKey || def?.code || def?.key || def?.id || '');
       const filtered = (Array.isArray(rawList) ? rawList : []).filter((def: any) => {
         if (!kw) return true;
-        return [def.name, def.procDefKey, def.code, def.key, def.description, def.groupName]
+        const i18nNames =
+          def.i18nName && typeof def.i18nName === 'object' ? Object.values(def.i18nName) : [];
+        const i18nDescriptions =
+          def.i18nDescription && typeof def.i18nDescription === 'object'
+            ? Object.values(def.i18nDescription)
+            : [];
+        return [
+          def.name,
+          ...i18nNames,
+          def.procDefKey,
+          def.code,
+          def.key,
+          def.description,
+          ...i18nDescriptions,
+          def.groupName,
+        ]
           .filter(Boolean)
           .some((val) => String(val).toLowerCase().includes(kw));
       });
       const items = filtered.map((def: any) => {
         const defKey = resolveDefKey(def);
+        const description =
+          def.i18nDescription || def.description
+            ? resolveLocalizedField(def.i18nDescription, def.description, '', ctx.locale) || undefined
+            : undefined;
         return {
           id: String(def.id),
           key: defKey,
-          name: String(def.name || defKey),
+          name: resolveLocalizedField(def.i18nName, def.name, defKey, ctx.locale),
           groupCode: def.groupCode ? String(def.groupCode) : undefined,
           groupName: def.groupName ? String(def.groupName) : undefined,
-          description: def.description ? String(def.description) : undefined,
+          description,
           startFormKey: def.startFormKey ? String(def.startFormKey) : undefined,
           version: typeof def.version === 'number' ? def.version : undefined,
         };
@@ -913,7 +1018,7 @@ export class ApprovalCancellableQueryFacade {
     const actorId = this.resolveActorMemberId(ctx);
     return this.runInCancellableContext(ctx, async () => {
       throwIfToolAborted(ctx.abortSignal);
-      const profile = await this.resolveStarterProfile(actorId, ctx.tenantId!);
+      const profile = await this.resolveStarterProfile(actorId, ctx.tenantId!, ctx.locale);
       const def = await this.approvalDefs.getLaunchableDef(args.processKeyOrId, profile.memberGroups);
       if (!def) {
         throw new BusinessException(
@@ -922,19 +1027,28 @@ export class ApprovalCancellableQueryFacade {
         );
       }
       const startCtx = await this.formService.startContext(def.id, 'apply');
-      const { fields, autoFilledDefaults } = this.extractStartFormFields(startCtx, profile);
+      const { fields, autoFilledDefaults } = this.extractStartFormFields(
+        startCtx,
+        profile,
+        ctx.locale,
+      );
       const defKey = String(def.procDefKey || def.code || def.key || def.id || '');
+      const description =
+        def.i18nDescription || def.description
+          ? resolveLocalizedField(def.i18nDescription, def.description, '', ctx.locale) || undefined
+          : undefined;
       return {
         procDefId: String(def.id),
         processKey: defKey,
-        processName: String(def.name || defKey),
-        description: def.description ? String(def.description) : undefined,
+        processName: resolveLocalizedField(def.i18nName, def.name, defKey, ctx.locale),
+        description,
         formKey: startCtx?.formKey ?? def.startFormKey ?? null,
         currentDate: new Date().toISOString().slice(0, 10),
         starterProfile: {
           memberId: profile.memberId,
           name: profile.name,
           primaryDeptId: profile.primaryDeptId,
+          primaryDeptName: profile.primaryDeptName,
           directManagerId: profile.directManagerId,
         },
         fields,
@@ -965,7 +1079,7 @@ export class ApprovalCancellableQueryFacade {
 
     return this.runInCancellableContext(ctx, async () => {
       throwIfToolAborted(ctx.abortSignal);
-      const profile = await this.resolveStarterProfile(actorId, ctx.tenantId!);
+      const profile = await this.resolveStarterProfile(actorId, ctx.tenantId!, ctx.locale);
       const def = await this.approvalDefs.getLaunchableDef(args.processKeyOrId, profile.memberGroups);
       if (!def) {
         throw new BusinessException(
@@ -975,7 +1089,11 @@ export class ApprovalCancellableQueryFacade {
       }
 
       const startCtx = await this.formService.startContext(def.id, 'apply');
-      const { fields, autoFilledDefaults } = this.extractStartFormFields(startCtx, profile);
+      const { fields, autoFilledDefaults } = this.extractStartFormFields(
+        startCtx,
+        profile,
+        ctx.locale,
+      );
       const mergedVariables: Record<string, any> = {
         ...autoFilledDefaults,
         ...(args.variables || {}),
@@ -1049,13 +1167,14 @@ export class ApprovalCancellableQueryFacade {
       });
 
       const defKey = String(def.procDefKey || def.code || def.key || def.id || '');
+      const localizedProcessName = resolveLocalizedField(def.i18nName, def.name, defKey, ctx.locale);
       return {
         success: true,
         processInstanceId: String(result.id),
         processDefinitionId: String(def.id),
         processDefinitionKey: defKey,
-        processName: String(def.name || defKey),
-        title: String(result.name || args.title?.trim() || def.name || defKey),
+        processName: localizedProcessName,
+        title: String(result.name || args.title?.trim() || localizedProcessName),
         businessStatus: String(result.businessStatus || 'RUNNING'),
         submittedVariables: mergedVariables,
         idempotencyKey: ctx.idempotencyKey,

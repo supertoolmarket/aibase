@@ -315,3 +315,131 @@ test('BpmnAiContributorService contributes and executes conversational process l
   assert.equal(launchedCalls[0].dto.variables.handoverUserId, 'm_lisi');
   assert.equal(launchedCalls[0].dto.variables.leaveDays, 2);
 });
+
+test('BpmnAiContributorService resolves locale-aware process, applicant, department, and form i18n names for en-US', async () => {
+  const defs = [
+    {
+      id: 'def_leave',
+      code: 'leave_multi_form_demo',
+      procDefKey: 'leave_multi_form_demo',
+      name: '员工请假',
+      i18nName: { zh_cn: '员工请假', en_us: 'Employee Leave', ja_jp: '従業員休暇申請' },
+      groupCode: 'hr',
+      groupName: '人事行政',
+      description: '员工请假流程',
+      i18nDescription: {
+        zh_cn: '员工请假流程',
+        en_us: 'Employee leave approval workflow',
+        ja_jp: '従業員休暇承認フロー',
+      },
+      startFormKey: 'custom:leave_apply_demo',
+      version: 1,
+    },
+  ];
+
+  const spiRegistry = new KernelSpiRegistry();
+  const facade = new ApprovalCancellableQueryFacade(undefined);
+  const contributor = new BpmnAiContributorService(
+    facade,
+    new TodoOverviewToolProvider(facade),
+    new TodoQueryToolProvider(facade),
+    new ApprovalDetailToolProvider(facade),
+    new ApprovalTransferTaskToolProvider(facade),
+    new ApprovalForceTerminateToolProvider(),
+    new ProcessListLaunchableToolProvider(facade),
+    new ProcessStartFormToolProvider(facade),
+    new ProcessStartToolProvider(facade),
+    spiRegistry,
+    undefined,
+    { myTodo: async () => ({ total: 0, items: [] }) },
+    {
+      launch: async (_defId, dto) => ({
+        id: 'pi_en_1',
+        name: dto.name || 'Employee Leave',
+        businessStatus: 'RUNNING',
+      }),
+    },
+    {
+      listLaunchable: async () => defs,
+      getLaunchableDef: async (keyOrId) =>
+        defs.find((d) => (d.procDefKey || d.code) === keyOrId || d.id === keyOrId) ?? null,
+    },
+    undefined,
+    {
+      startContext: async () => ({
+        formKey: 'custom:leave_apply_demo',
+        variables: [
+          {
+            key: 'leaveType',
+            label: { zh_cn: '请假类型', en_us: 'Leave Type' },
+            type: 'string',
+            required: true,
+          },
+          {
+            key: 'requestedDays',
+            label: { zh_cn: '申请天数', en_us: 'Requested Days' },
+            type: 'number',
+            required: true,
+          },
+        ],
+      }),
+    },
+    { getHistoricVariableInstances: async () => [] },
+    { findTasks: async () => [] },
+    undefined,
+    { act: async () => ({ ok: true }) },
+    {
+      approverResolver: {
+        getVariableContext: async () => ({
+          applicant: {
+            id: 'm_lixiao',
+            name: { __i18n: true, default: '李肖', zh_cn: '李肖', en_us: 'Li Xiao' },
+            dept: { __i18n: true, default: '研发部', zh_cn: '研发部', en_us: 'R&D Department' },
+          },
+        }),
+        resolveStarterDeptHeads: async () => ({ deptIds: ['dept_rd'] }),
+        resolveMemberGroupIds: async () => ['grp_hr'],
+        resolveUserNames: async () => ({ m_lixiao: '李肖' }),
+      },
+    },
+  );
+  contributor.onModuleInit();
+
+  const tools = contributor.getAiContribution().tools;
+  const listTool = tools.find((t) => t.name === 'bpmn_list_launchable_processes');
+  const formTool = tools.find((t) => t.name === 'bpmn_get_process_start_form');
+  const startTool = tools.find((t) => t.name === 'bpmn_start_process');
+
+  const ctx = {
+    tenantId: 't_demo',
+    userId: 'm_lixiao',
+    locale: 'en-US',
+    extra: { rawContext: { user: { membershipId: 'm_lixiao' } } },
+  };
+
+  const listOut = await listTool.execute({ keyword: 'leave' }, ctx);
+  assert.equal(listOut.total, 1);
+  assert.equal(listOut.items[0].name, 'Employee Leave');
+  assert.equal(listOut.items[0].description, 'Employee leave approval workflow');
+
+  const formOut = await formTool.execute({ processKeyOrId: 'leave_multi_form_demo' }, ctx);
+  assert.equal(formOut.processName, 'Employee Leave');
+  assert.equal(formOut.starterProfile.name, 'Li Xiao');
+  assert.equal(formOut.starterProfile.primaryDeptName, 'R&D Department');
+  assert.equal(formOut.fields.find((f) => f.key === 'leaveType').label, 'Leave Type');
+  assert.equal(
+    formOut.fields.find((f) => f.key === 'leaveType').options.find((o) => o.value === 'annual').label,
+    'Annual Leave',
+  );
+  assert.equal(formOut.fields.find((f) => f.key === 'requestedDays').label, 'Requested Days');
+
+  const startOut = await startTool.execute(
+    {
+      processKeyOrId: 'leave_multi_form_demo',
+      title: 'Annual Leave Request',
+      variables: { leaveType: 'annual', requestedDays: 2 },
+    },
+    ctx,
+  );
+  assert.equal(startOut.processName, 'Employee Leave');
+});
