@@ -659,6 +659,8 @@ export async function runAdvanceLoopOrTerminate(
     });
   }
 
+const MAX_HITL_PREFLIGHT_RETRIES = 3;
+
   /**
    * 本轮模型返回 tool-calls 结束后的聚合推进收口（同时服务首流与多轮续步）
    */
@@ -668,16 +670,176 @@ export async function runHandleToolCallsStepFinish(
     record: any,
     context?: AiAgentChatContext,
     body?: any,
+    writeToRes?: (frame: any) => void,
   ): Promise<void> {
     if (record?.data) {
       record.data.stepToolsSealed = true;
     }
     await deps.persistAssistantProgress(taskId, record);
-    const expectedHitlIds = deps.collectExpectedHitlToolIds(record?.data);
+    let expectedHitlIds = deps.collectExpectedHitlToolIds(record?.data);
     const expectedClientIds = deps.collectExpectedClientToolIds(record?.data);
     const stepServerResults = record?.data?.stepServerResults || [];
     const currentStep = record?.data?.stepCount ?? 1;
     const storageCtx = deps.buildStorageContext(record?.data?.initialContext || context);
+
+    // Run optional validateBeforeHitl hooks before pausing for user approval.
+    // Rejected proposals are converted into quiet tool results so the model can
+    // self-heal in the same turn without surfacing a broken confirmation card.
+    if (expectedHitlIds.length > 0 && record?.data) {
+      const receivedHitlResults = record.data.receivedHitlResults || {};
+      const pendingTools = Array.isArray(record.data.pendingTools)
+        ? [...record.data.pendingTools]
+        : [];
+      const currentRetries = Number(record.data.hitlPreflightRetries || 0);
+      let anyPreflightRejected = false;
+
+      if (currentRetries < MAX_HITL_PREFLIGHT_RETRIES) {
+        const lastMsg = [...(record.data.messages || [])]
+          .reverse()
+          .find((m: any) => m?.role === 'assistant');
+
+        for (const toolCallId of expectedHitlIds) {
+          if (Object.prototype.hasOwnProperty.call(receivedHitlResults, toolCallId)) {
+            continue;
+          }
+          const pt = pendingTools.find((item: any) => item?.toolCallId === toolCallId);
+          if (!pt?.toolName) continue;
+          const manifest = deps.serverToolRegistry?.getTool(pt.toolName);
+          if (typeof manifest?.validateBeforeHitl !== 'function') continue;
+
+          const baseToolCtx = buildToolExecutionContext(
+            record.data.latestContext || record.data.initialContext || context,
+            body,
+            record.data.locale,
+            taskId,
+            currentStep,
+          );
+          const preflightCtx = {
+            ...baseToolCtx,
+            toolCallId: pt.toolCallId,
+          };
+
+          let preflightRes: { valid: boolean; summary?: string; issues?: any[] };
+          try {
+            preflightRes = await manifest.validateBeforeHitl(pt.args ?? {}, preflightCtx);
+          } catch (err: any) {
+            preflightRes = {
+              valid: false,
+              summary: `Pre-flight validation threw an error for ${pt.toolName}.`,
+              issues: [
+                {
+                  code: 'PREFLIGHT_EXCEPTION',
+                  message: err?.message || String(err),
+                  suggestion: 'Adjust the tool arguments and try again.',
+                },
+              ],
+            };
+          }
+
+          if (preflightRes && preflightRes.valid === false) {
+            anyPreflightRejected = true;
+            record.data.hitlPreflightRetries = Number(record.data.hitlPreflightRetries || 0) + 1;
+
+            const issues = Array.isArray(preflightRes.issues) ? preflightRes.issues : [];
+            const summary =
+              preflightRes.summary ||
+              `Pre-flight validation found ${issues.length} issue(s) before requesting user confirmation.`;
+            const rejectionResult = {
+              __hitlPreflightRejected: true,
+              valid: false,
+              status: 'preflight_rejected',
+              summary,
+              issues,
+              instruction:
+                'Do NOT ask the user to confirm this invalid proposal. Fix every reported issue using the suggested valid values/IDs and call the tool again.',
+            };
+
+            const trChunk = `a:${JSON.stringify({
+              toolCallId: pt.toolCallId,
+              toolName: pt.toolName,
+              result: rejectionResult,
+            })}`;
+            const frame = deps.appendGatewayEvent(taskId, trChunk);
+            writeToRes?.(frame);
+
+            // Remove rejected tool from pending & expected HITL sets
+            record.data.pendingTools = (record.data.pendingTools || []).filter(
+              (item: any) => item?.toolCallId !== pt.toolCallId,
+            );
+            if (Array.isArray(record.data.expectedHitlToolIds)) {
+              record.data.expectedHitlToolIds = record.data.expectedHitlToolIds.filter(
+                (id: string) => id !== pt.toolCallId,
+              );
+            }
+
+            // Transition tool invocation/part to a quiet completed result so no HITL card hangs
+            if (lastMsg) {
+              if (Array.isArray(lastMsg.toolInvocations)) {
+                const inv = lastMsg.toolInvocations.find(
+                  (item: any) => item?.toolCallId === pt.toolCallId,
+                );
+                if (inv) {
+                  inv.state = 'result';
+                  inv.result = rejectionResult;
+                  delete inv.requiresApproval;
+                  delete inv.actionTicket;
+                  delete inv.ticketExpiresAt;
+                  delete inv.proposalVersion;
+                }
+              }
+              if (Array.isArray(lastMsg.parts)) {
+                const part = lastMsg.parts.find(
+                  (p: any) =>
+                    p?.type === 'tool-invocation' &&
+                    p?.toolInvocation?.toolCallId === pt.toolCallId,
+                );
+                if (part?.toolInvocation) {
+                  part.toolInvocation.state = 'result';
+                  part.toolInvocation.result = rejectionResult;
+                  delete part.toolInvocation.requiresApproval;
+                  delete part.toolInvocation.actionTicket;
+                  delete part.toolInvocation.ticketExpiresAt;
+                  delete part.toolInvocation.proposalVersion;
+                }
+              }
+            }
+
+            record.data.stepServerResults = record.data.stepServerResults || [];
+            record.data.stepServerResults.push({
+              toolCallId: pt.toolCallId,
+              toolName: pt.toolName,
+              args: pt.args,
+              result: rejectionResult,
+              isWriteOperation: false,
+              isError: false,
+              succeeded: true,
+            });
+
+            if (deps.aiAuditService && storageCtx?.tenantId) {
+              void deps.aiAuditService.recordBestEffort(storageCtx, {
+                tenantId: storageCtx.tenantId,
+                traceId: taskId,
+                sessionId: record.data.effectiveSessionId,
+                taskRunId: taskId,
+                eventType: 'hitl_preflight_rejected',
+                toolName: pt.toolName,
+                inputSnapshot: {
+                  toolCallId: pt.toolCallId,
+                  attempt: record.data.hitlPreflightRetries,
+                  issues,
+                },
+                outcome: 'REJECTED',
+              });
+            }
+          }
+        }
+      }
+
+      if (anyPreflightRejected) {
+        expectedHitlIds = deps.collectExpectedHitlToolIds(record.data);
+        await deps.persistAssistantProgress(taskId, record);
+      }
+    }
 
     // M13: 若当前步骤存在尚未确认的 HITL_CONFIRM 工具，延后 completeServerToolsAndJoin 直至 HITL 决策完结，避免空数组或未决结果过早冻结聚合器
     if (expectedHitlIds.length > 0) {
@@ -692,10 +854,11 @@ export async function runHandleToolCallsStepFinish(
         deps.runAbortManager?.pauseTimeout(taskId);
         if (record?.data && !record.data.waitingApprovalLifecycleEmitted) {
           record.data.waitingApprovalLifecycleEmitted = true;
-          deps.appendGatewayEvent(
+          const lifecycleFrame = deps.appendGatewayEvent(
             taskId,
             `8:${JSON.stringify([{ type: 'task_lifecycle', status: TaskStatus.WAITING_APPROVAL }])}`,
           );
+          writeToRes?.(lifecycleFrame);
           if (deps.aiAuditService && storageCtx?.tenantId) {
             void deps.aiAuditService.recordBestEffort(storageCtx, {
               tenantId: storageCtx.tenantId,
@@ -1549,7 +1712,7 @@ export async function runContinueModelStep(
           record.data.stepToolsSealed = true;
         }
         deps.appendGatewayEvent(taskId, 'e:{"finishReason":"tool-calls","isContinued":true}');
-        if (deps.hasPendingHitlTools(record?.data)) {
+        if (deps.hasPendingHitlTools(record?.data) && !deps.hasHitlPreflightTools?.(record?.data)) {
           deps.runAbortManager?.pauseTimeout(taskId);
           if (!record.data.waitingApprovalLifecycleEmitted) {
             record.data.waitingApprovalLifecycleEmitted = true;

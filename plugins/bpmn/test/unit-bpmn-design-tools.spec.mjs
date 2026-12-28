@@ -279,3 +279,138 @@ test('bpmn_get_design_context and bpmn_design_process enforce permissions, resol
   assert.equal(published.length, 1);
   assert.match(published[0].bpmnXml, /m_alice/);
 });
+
+test('bpmn_design_process validateBeforeHitl returns actionable self-healing issues across roles, groups, users, and conditions', async () => {
+  const spiRegistry = new KernelSpiRegistry();
+  const facade = new ApprovalCancellableQueryFacade(undefined);
+  const contributor = new BpmnAiContributorService(
+    facade,
+    new TodoOverviewToolProvider(facade),
+    new TodoQueryToolProvider(facade),
+    new ApprovalDetailToolProvider(facade),
+    new ApprovalTransferTaskToolProvider(facade),
+    new ApprovalForceTerminateToolProvider(),
+    new ProcessListLaunchableToolProvider(facade),
+    new ProcessStartFormToolProvider(facade),
+    new ProcessStartToolProvider(facade),
+    spiRegistry,
+    undefined,
+    { myTodo: async () => ({ total: 0, items: [] }) },
+    undefined,
+    { listDefs: async () => [] },
+    undefined,
+    undefined,
+    { getHistoricVariableInstances: async () => [] },
+    { findTasks: async () => [] },
+    undefined,
+    undefined,
+    {
+      approverResolver: {
+        listDesignDirectory: async () => ({
+          roles: [
+            { id: 'role_admin', code: 'admin', name: '管理员', i18nName: { zh_cn: '管理员', en_us: 'Admin' } },
+            { id: 'role_member', code: 'member', name: '普通成员', i18nName: { zh_cn: '普通成员', en_us: 'Member' } },
+          ],
+          groups: [
+            {
+              id: 'grp_fin',
+              code: 'finance_review',
+              name: '财务合规复核组',
+              i18nName: { zh_cn: '财务合规复核组', en_us: 'Finance Compliance Group' },
+            },
+          ],
+          departments: [],
+          members: [{ id: 'm_lixiao', name: '李肖', username: 'lixiao' }],
+        }),
+        resolveRoleIdByKeyword: async (kw) => (kw === 'admin' || kw === 'role_admin' ? 'role_admin' : null),
+        resolveGroupIdByKeyword: async (kw) =>
+          kw === 'finance_review' || kw === 'grp_fin' || kw.includes('财务') ? 'grp_fin' : null,
+        resolveUserId: async (id) => (id === 'm_lixiao' ? 'm_lixiao' : null),
+      },
+    },
+    new ProcessDesignContextToolProvider(facade),
+    new ProcessDesignToolProvider(facade),
+    { save: async (dto) => ({ code: dto.code }) },
+    { publish: async (dto) => ({ id: 'def_1', code: dto.code, version: 1 }) },
+    { list: async () => [{ code: 'finance', name: '财务报销' }] },
+  );
+  contributor.onModuleInit();
+
+  const designTool = contributor.getAiContribution().tools.find((t) => t.name === 'bpmn_design_process');
+  assert.ok(designTool);
+  assert.equal(typeof designTool.validateBeforeHitl, 'function');
+
+  const execCtx = {
+    tenantId: 't_demo',
+    userId: 'm_lixiao',
+    locale: 'zh-CN',
+    extra: { rawContext: { user: { membershipId: 'm_lixiao' } } },
+  };
+
+  // Invalid proposal: wrong role ("财务" is actually a group!), unknown condition var, unknown user
+  const invalidRes = await designTool.validateBeforeHitl(
+    {
+      mode: 'draft',
+      code: 'purchase_bad',
+      name: '采购申请',
+      groupCode: 'missing_cat',
+      fields: [
+        { key: 'amount', label: '金额', type: 'number', required: true },
+        { key: 'category', label: '类别', type: 'select' },
+      ],
+      steps: [
+        {
+          id: 'fin',
+          name: '财务审批',
+          condition: 'totalPrice > 5000',
+          approver: { type: 'role', roleNameOrId: '财务' },
+          editableFields: ['ghostField'],
+        },
+        {
+          id: 'ghost_user',
+          name: '不存在的人员审批',
+          approver: { type: 'users', namesOrIds: ['NonExistentPerson'] },
+        },
+      ],
+    },
+    execCtx,
+  );
+
+  assert.equal(invalidRes.valid, false);
+  const issueCodes = new Set(invalidRes.issues.map((i) => i.code));
+  assert.ok(issueCodes.has('SELECT_OPTIONS_REQUIRED'));
+  assert.ok(issueCodes.has('UNKNOWN_PERMISSION_FIELD'));
+  assert.ok(issueCodes.has('UNKNOWN_CONDITION_FIELD'));
+  assert.ok(issueCodes.has('CATEGORY_NOT_FOUND'));
+  assert.ok(issueCodes.has('ROLE_NOT_FOUND'));
+  assert.ok(issueCodes.has('USER_NOT_FOUND'));
+
+  const roleIssue = invalidRes.issues.find((i) => i.code === 'ROLE_NOT_FOUND');
+  assert.match(roleIssue.suggestion, /finance_review/);
+  assert.match(roleIssue.suggestion, /type: "group"/);
+
+  // Valid self-healed proposal: switched to finance_review group and fixed condition field to amount
+  const validRes = await designTool.validateBeforeHitl(
+    {
+      mode: 'draft',
+      code: 'purchase_ok',
+      name: '采购申请',
+      groupCode: 'finance',
+      fields: [
+        { key: 'amount', label: '金额', type: 'number', required: true },
+      ],
+      steps: [
+        {
+          id: 'fin',
+          name: '财务审批',
+          condition: 'amount > 5000',
+          approver: { type: 'group', groupNameOrId: 'finance_review' },
+        },
+      ],
+    },
+    execCtx,
+  );
+
+  assert.equal(validRes.valid, true);
+  assert.equal(validRes.issues, undefined);
+});

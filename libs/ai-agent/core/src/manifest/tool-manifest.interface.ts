@@ -101,6 +101,32 @@ export interface BaseToolManifest<TParams = any, TResult = any> {
 }
 
 /**
+ * Structured issue returned by validateBeforeHitl so the model can self-heal
+ * before a HITL confirmation card pauses execution for user review.
+ */
+export interface HitlPreflightIssue {
+  /** Stable machine-readable issue code (e.g. ROLE_NOT_FOUND, UNKNOWN_CONDITION_FIELD) */
+  code: string;
+  /** Optional field or step path identifying where the issue occurred */
+  path?: string;
+  /** Human- and model-readable explanation of what is invalid */
+  message: string;
+  /** Actionable instruction telling the model how to fix the issue */
+  suggestion?: string;
+  /** Candidate valid values from current tenant/schema to guide repair */
+  allowedValues?: Array<string | Record<string, unknown>>;
+}
+
+/**
+ * Result returned by ServerToolManifest.validateBeforeHitl.
+ */
+export interface HitlPreflightResult {
+  valid: boolean;
+  summary?: string;
+  issues?: HitlPreflightIssue[];
+}
+
+/**
  * 服务端工具契约（强制提供 execute 方法）
  */
 export interface ServerToolManifest<TParams = any, TResult = any>
@@ -108,6 +134,16 @@ export interface ServerToolManifest<TParams = any, TResult = any>
   target: 'server';
   /** 服务端核心业务执行器 */
   execute: (args: TParams, ctx: ToolExecutionContext) => Promise<TResult>;
+  /**
+   * Optional pre-flight validator invoked before pausing for HITL confirmation.
+   * When returning `{ valid: false, issues }`, the gateway skips emitting the
+   * approval card and feeds the structured issues back to the model so it can
+   * repair its arguments automatically within the same turn.
+   */
+  validateBeforeHitl?: (
+    args: TParams,
+    ctx: ToolExecutionContext,
+  ) => Promise<HitlPreflightResult>;
 }
 
 /**

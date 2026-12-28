@@ -183,6 +183,14 @@ export class ProcessDesignToolProvider {
       execute: async (args, ctx) => {
         return this.queryFacade.safeDesignProcess(args, ctx);
       },
+      validateBeforeHitl: async (args, ctx) => {
+        const res = await this.queryFacade.safeValidateDesignProcess(args, ctx);
+        return {
+          valid: res.valid,
+          summary: res.summary,
+          issues: res.issues,
+        };
+      },
     });
   }
 }

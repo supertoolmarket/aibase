@@ -15,8 +15,8 @@ export const ProcessDesignContextOutputSchema = z.object({
   categories: z.array(z.object({ code: z.string(), name: z.string() })),
   existingProcesses: z.array(z.object({ code: z.string(), name: z.string() })),
   directory: z.object({
-    roles: z.array(z.object({ id: z.string(), name: z.string(), displayName: z.string().optional() })),
-    groups: z.array(z.object({ id: z.string(), name: z.string() })),
+    roles: z.array(z.object({ id: z.string(), code: z.string().optional(), name: z.string() })),
+    groups: z.array(z.object({ id: z.string(), code: z.string().optional(), name: z.string() })),
     departments: z.array(z.object({ id: z.string(), name: z.string() })),
     members: z.array(z.object({ id: z.string(), name: z.string(), username: z.string().optional() })),
   }),

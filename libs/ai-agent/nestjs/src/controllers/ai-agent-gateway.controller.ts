@@ -844,6 +844,19 @@ export class AiAgentGatewayControllerBase {
     return expectedHitlIds.some((id) => !Object.prototype.hasOwnProperty.call(received, id));
   }
 
+  private hasHitlPreflightTools(data: any): boolean {
+    const expectedHitlIds = this.collectExpectedHitlToolIds(data);
+    if (expectedHitlIds.length === 0) return false;
+    const received = data?.receivedHitlResults || {};
+    const pendingTools = Array.isArray(data?.pendingTools) ? data.pendingTools : [];
+    return expectedHitlIds.some((id) => {
+      if (Object.prototype.hasOwnProperty.call(received, id)) return false;
+      const pt = pendingTools.find((item: any) => item?.toolCallId === id);
+      const manifest = pt?.toolName ? this.serverToolRegistry?.getTool(pt.toolName) : undefined;
+      return typeof manifest?.validateBeforeHitl === 'function';
+    });
+  }
+
   /**
    * M13 统一处理流式 9: tool-call 元数据装配与 HITL 防伪票据自动签发
    */
@@ -1907,6 +1920,7 @@ export class AiAgentGatewayControllerBase {
         this.processToolCallMetadataAndTicket(id, rec, tc, toolMap, lastMsg, opts),
       collectExpectedClientToolIds: (data) => this.collectExpectedClientToolIds(data),
       collectExpectedHitlToolIds: (data) => this.collectExpectedHitlToolIds(data),
+      hasHitlPreflightTools: (data) => this.hasHitlPreflightTools(data),
     });
 
     if (typeof res.on === 'function') {
@@ -2272,8 +2286,8 @@ export class AiAgentGatewayControllerBase {
       finalizeTaskLifecycle: (id, rec, outcome, writeFn) =>
         this.finalizeTaskLifecycle(id, rec, outcome, writeFn),
       persistAssistantProgress: (id, rec) => this.persistAssistantProgress(id, rec),
-      handleToolCallsStepFinish: (id, rec, ctx, b) =>
-        this.handleToolCallsStepFinish(id, rec, ctx, b),
+      handleToolCallsStepFinish: (id, rec, ctx, b, writeFn) =>
+        this.handleToolCallsStepFinish(id, rec, ctx, b, writeFn),
     }).catch((streamErr) => {
       this.logger.debug(`[AiAgentGateway] Stream wrapper caught: ${streamErr?.message || streamErr}`);
     });
@@ -2579,8 +2593,9 @@ export class AiAgentGatewayControllerBase {
     record: any,
     context: AiAgentChatContext,
     body: any,
+    writeToRes?: (frame: any) => void,
   ) {
-    return runHandleToolCallsStepFinish(this, taskId, record, context, body);
+    return runHandleToolCallsStepFinish(this, taskId, record, context, body, writeToRes);
   }
 
   private async continueModelStep(

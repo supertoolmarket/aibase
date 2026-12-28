@@ -5,6 +5,8 @@ import { TenantContextService } from '@supertoolmarket/admin-core';
 import {
   BusinessException,
   ErrorCode,
+  type HitlPreflightIssue,
+  type HitlPreflightResult,
   type ReconcileVerdict,
   type ToolExecutionContext,
 } from '@supertoolmarket/ai-agent-core';
@@ -73,6 +75,76 @@ interface ExtractedStartFormField {
 
 const DISPLAY_ONLY_COMPONENT_TYPES = new Set(['text', 'separator', 'html', 'spacer', 'button']);
 const USER_SELECT_KEY_PATTERN = /^(applicantId|directManagerId|handoverUserId|.*UserId|.*ManagerId)$/;
+const CONDITION_IGNORED_IDENTIFIERS = new Set([
+  'true',
+  'false',
+  'null',
+  'undefined',
+  'and',
+  'or',
+  'not',
+  'eq',
+  'ne',
+  'gt',
+  'lt',
+  'ge',
+  'le',
+  'empty',
+  'div',
+  'mod',
+  'instanceof',
+  'new',
+  'return',
+  'Math',
+  'String',
+  'Number',
+  'Boolean',
+  'Object',
+  'Array',
+  'currentUser',
+  'currentDept',
+  'starter',
+  'applicant',
+  'execution',
+  'task',
+  'now',
+  'date',
+  'currentDate',
+]);
+
+function extractConditionRootIdentifiers(condition: string): string[] {
+  const withoutWrappers = condition.replace(/^\s*\$\{/, '').replace(/\}\s*$/, '');
+  const withoutStrings = withoutWrappers
+    .replace(/'(?:\\.|[^'\\])*'/g, ' ')
+    .replace(/"(?:\\.|[^"\\])*"/g, ' ');
+  const identifiers = new Set<string>();
+  const pattern = /(?<!\.)\b([A-Za-z_][A-Za-z0-9_]*)\b(?!\s*\()/g;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(withoutStrings)) !== null) {
+    const token = match[1];
+    if (!CONDITION_IGNORED_IDENTIFIERS.has(token)) {
+      identifiers.add(token);
+    }
+  }
+  return Array.from(identifiers);
+}
+
+function matchesDirectoryEntry(
+  entry: { id?: string; code?: string; name?: string; i18nName?: Record<string, string> | null },
+  keyword: string,
+): boolean {
+  const lower = keyword.trim().toLowerCase();
+  if (!lower) return false;
+  const haystacks = [
+    entry.id,
+    entry.code,
+    entry.name,
+    entry.i18nName ? JSON.stringify(entry.i18nName) : undefined,
+  ]
+    .filter((v): v is string => typeof v === 'string' && v.length > 0)
+    .map((v) => v.toLowerCase());
+  return haystacks.some((h) => h.includes(lower));
+}
 type ToolLocaleLang = 'zh' | 'en' | 'ja';
 
 function normalizeToolLocale(locale?: string): ToolLocaleLang {
@@ -1344,8 +1416,16 @@ export class ApprovalCancellableQueryFacade {
         categories,
         existingProcesses,
         directory: {
-          roles: rawDirectory.roles || [],
-          groups: rawDirectory.groups || [],
+          roles: (rawDirectory.roles || []).map((r: any) => ({
+            id: String(r.id),
+            ...(r.code ? { code: String(r.code) } : {}),
+            name: resolveLocalizedField(r.i18nName, r.name, String(r.code || r.id), ctx.locale),
+          })),
+          groups: (rawDirectory.groups || []).map((g: any) => ({
+            id: String(g.id),
+            ...(g.code ? { code: String(g.code) } : {}),
+            name: resolveLocalizedField(g.i18nName, g.name, String(g.code || g.id), ctx.locale),
+          })),
           departments: (rawDirectory.departments || []).map((d: any) => ({
             id: String(d.id),
             name: resolveLocalizedField(d.i18nName, d.name, String(d.id), ctx.locale),
@@ -1362,6 +1442,349 @@ export class ApprovalCancellableQueryFacade {
         supportedApproverTypes: SUPPORTED_APPROVER_TYPES,
       };
     });
+  }
+
+  /**
+   * Collect all structural, permission, condition, and tenant-directory issues
+   * for a workflow design blueprint before showing a HITL confirmation card.
+   */
+  async safeValidateDesignProcess(
+    args: ProcessDesignInput,
+    ctx: ToolExecutionContext,
+  ): Promise<HitlPreflightResult & { resolvedIdentities?: ResolvedStepIdentities }> {
+    throwIfToolAborted(ctx.abortSignal);
+    if (!ctx.tenantId) {
+      return {
+        valid: false,
+        summary: 'Missing tenantId in tool execution context.',
+        issues: [
+          {
+            code: 'MISSING_TENANT_CONTEXT',
+            message: 'Execution context requires tenantId.',
+          },
+        ],
+      };
+    }
+
+    const issues: HitlPreflightIssue[] = [];
+    const fields = Array.isArray(args?.fields) ? args.fields : [];
+    const steps = Array.isArray(args?.steps) ? args.steps : [];
+
+    // 1. Field declarations
+    const seenFieldKeys = new Set<string>();
+    const dataFieldKeys = new Set<string>();
+    const userFieldKeys = new Set<string>();
+    fields.forEach((field, index) => {
+      if (seenFieldKeys.has(field.key)) {
+        issues.push({
+          code: 'DUPLICATE_FIELD_KEY',
+          path: `fields[${index}].key`,
+          message: `Duplicate field key "${field.key}".`,
+          suggestion: 'Rename one of the duplicate fields so every key is unique.',
+        });
+      }
+      seenFieldKeys.add(field.key);
+      if (field.type !== 'text') {
+        dataFieldKeys.add(field.key);
+      }
+      if (field.type === 'userSelect') {
+        userFieldKeys.add(field.key);
+      }
+      if (field.type === 'select' && (!Array.isArray(field.options) || field.options.length === 0)) {
+        issues.push({
+          code: 'SELECT_OPTIONS_REQUIRED',
+          path: `fields[${index}].options`,
+          message: `Select field "${field.key}" must define at least one option.`,
+          suggestion: 'Provide options: [{ value, label, labelI18n }].',
+        });
+      }
+    });
+
+    // 2. Step structure, permissions, and condition identifiers
+    const seenStepIds = new Set<string>();
+    const allowedDataFields = Array.from(dataFieldKeys);
+    const allowedUserFields = Array.from(userFieldKeys);
+    steps.forEach((step, index) => {
+      if (seenStepIds.has(step.id)) {
+        issues.push({
+          code: 'DUPLICATE_STEP_ID',
+          path: `steps[${index}].id`,
+          message: `Duplicate step id "${step.id}".`,
+          suggestion: 'Assign a unique ASCII step id for each approval step.',
+        });
+      }
+      seenStepIds.add(step.id);
+
+      if (step.approver?.type === 'form_user_field' && !userFieldKeys.has(step.approver.fieldKey)) {
+        issues.push({
+          code: 'INVALID_FORM_USER_FIELD',
+          path: `steps[${index}].approver.fieldKey`,
+          message: `Step "${step.name}" references form_user_field "${step.approver.fieldKey}", which is not a userSelect field in this form.`,
+          suggestion:
+            allowedUserFields.length > 0
+              ? `Use one of the declared userSelect field keys: ${allowedUserFields.join(', ')}.`
+              : 'Add a field with type "userSelect" or choose a different approver type.',
+          allowedValues: allowedUserFields,
+        });
+      }
+
+      for (const permProp of ['editableFields', 'requiredFields', 'hiddenFields'] as const) {
+        const list = step[permProp];
+        if (!Array.isArray(list)) continue;
+        for (const fieldKey of list) {
+          if (!dataFieldKeys.has(fieldKey)) {
+            issues.push({
+              code: 'UNKNOWN_PERMISSION_FIELD',
+              path: `steps[${index}].${permProp}`,
+              message: `Step "${step.name}" lists unknown field "${fieldKey}" in ${permProp}.`,
+              suggestion: `Use only declared data field keys: ${allowedDataFields.join(', ')}.`,
+              allowedValues: allowedDataFields,
+            });
+          }
+        }
+      }
+
+      if (typeof step.condition === 'string' && step.condition.trim()) {
+        const refs = extractConditionRootIdentifiers(step.condition);
+        for (const ref of refs) {
+          if (!dataFieldKeys.has(ref)) {
+            issues.push({
+              code: 'UNKNOWN_CONDITION_FIELD',
+              path: `steps[${index}].condition`,
+              message: `Condition "${step.condition}" on step "${step.name}" references undeclared field "${ref}".`,
+              suggestion: `Replace "${ref}" with a declared form field key (${allowedDataFields.join(', ')}) or add the field first.`,
+              allowedValues: allowedDataFields,
+            });
+          }
+        }
+      }
+    });
+
+    // 3. Tenant directory, category, and approver identity checks
+    const resolvedIdentities: ResolvedStepIdentities = {};
+    await this.runInCancellableContext(ctx, async () => {
+      throwIfToolAborted(ctx.abortSignal);
+
+      if (args.groupCode?.trim() && this.procCategories && typeof this.procCategories.list === 'function') {
+        try {
+          const list = await this.procCategories.list();
+          const categories = (Array.isArray(list) ? list : []).map((c: any) => ({
+            code: String(c.code || c.id || ''),
+            name: resolveLocalizedField(c.i18nName, c.name, String(c.code || ''), ctx.locale),
+          }));
+          if (
+            categories.length > 0 &&
+            !categories.some((c) => c.code === args.groupCode!.trim())
+          ) {
+            issues.push({
+              code: 'CATEGORY_NOT_FOUND',
+              path: 'groupCode',
+              message: `Process category "${args.groupCode}" does not exist in current tenant.`,
+              suggestion: `Choose one of the existing category codes: ${categories.map((c) => `${c.code} (${c.name})`).join(', ')}.`,
+              allowedValues: categories,
+            });
+          }
+        } catch {
+          // Non-fatal if category catalog cannot be queried during pre-flight
+        }
+      }
+
+      const rawDirectory =
+        this.approverResolver && typeof this.approverResolver.listDesignDirectory === 'function'
+          ? await this.approverResolver.listDesignDirectory(ctx.tenantId).catch(() => ({
+              roles: [],
+              groups: [],
+              departments: [],
+              members: [],
+            }))
+          : { roles: [], groups: [], departments: [], members: [] };
+
+      const availableRoles = (rawDirectory.roles || []).map((r: any) => ({
+        id: String(r.id),
+        ...(r.code ? { code: String(r.code) } : {}),
+        name: resolveLocalizedField(r.i18nName, r.name, String(r.code || r.id), ctx.locale),
+      }));
+      const availableGroups = (rawDirectory.groups || []).map((g: any) => ({
+        id: String(g.id),
+        ...(g.code ? { code: String(g.code) } : {}),
+        name: resolveLocalizedField(g.i18nName, g.name, String(g.code || g.id), ctx.locale),
+      }));
+
+      for (let i = 0; i < steps.length; i += 1) {
+        const step = steps[i];
+        if (step.approver?.type === 'users') {
+          const userIds: string[] = [];
+          const memberOptions = (rawDirectory.members || []).slice(0, 15).map((m: any) => ({
+            id: String(m.id),
+            name: resolveLocalizedField(m.i18nName, m.name, String(m.username || m.id), ctx.locale),
+            ...(m.username ? { username: String(m.username) } : {}),
+          }));
+          for (const rawUser of step.approver.namesOrIds) {
+            const trimmed = String(rawUser || '').trim();
+            let resolved: string | null = null;
+            let ambiguousError: string | null = null;
+
+            if (this.approverResolver && typeof this.approverResolver.resolveUserId === 'function') {
+              try {
+                const exactId = await this.approverResolver.resolveUserId(trimmed, ctx.tenantId!);
+                if (exactId) resolved = String(exactId).trim();
+              } catch {
+                // Fall through to keyword / directory lookup
+              }
+            }
+            if (
+              !resolved &&
+              this.approverResolver &&
+              typeof this.approverResolver.resolveUserIdsByKeyword === 'function'
+            ) {
+              try {
+                const matches = await this.approverResolver.resolveUserIdsByKeyword(
+                  trimmed,
+                  ctx.tenantId!,
+                );
+                if (Array.isArray(matches)) {
+                  if (matches.length === 1) {
+                    resolved = String(matches[0]).trim();
+                  } else if (matches.length > 1) {
+                    ambiguousError = `User "${trimmed}" matched multiple members (${matches.length}).`;
+                  }
+                }
+              } catch {
+                // Fall through to directory lookup
+              }
+            }
+            if (!resolved && !ambiguousError) {
+              const lower = trimmed.toLowerCase();
+              const dirMatches = (rawDirectory.members || []).filter((m: any) => {
+                if (String(m.id) === trimmed) return true;
+                if (m.username && String(m.username).toLowerCase() === lower) return true;
+                return matchesDirectoryEntry(m, trimmed);
+              });
+              if (dirMatches.length === 1) {
+                resolved = String(dirMatches[0].id);
+              } else if (dirMatches.length > 1) {
+                ambiguousError = `User "${trimmed}" matched multiple members: ${dirMatches.map((m: any) => `${m.name} (${m.id})`).join(', ')}.`;
+              }
+            }
+
+            if (ambiguousError) {
+              issues.push({
+                code: 'USER_AMBIGUOUS',
+                path: `steps[${i}].approver.namesOrIds`,
+                message: ambiguousError,
+                suggestion: 'Use an exact member ID or username from directory.members.',
+                allowedValues: memberOptions,
+              });
+            } else if (!resolved) {
+              issues.push({
+                code: 'USER_NOT_FOUND',
+                path: `steps[${i}].approver.namesOrIds`,
+                message: `User "${rawUser}" on step "${step.name}" was not found in current tenant.`,
+                suggestion: 'Use a valid member ID, username, or display name from bpmn_get_design_context directory.members.',
+                allowedValues: memberOptions,
+              });
+            } else {
+              userIds.push(resolved);
+            }
+          }
+          if (userIds.length > 0) {
+            resolvedIdentities[step.id] = { userIds };
+          }
+        } else if (step.approver?.type === 'role') {
+          const keyword = step.approver.roleNameOrId;
+          const roleId =
+            this.approverResolver && typeof this.approverResolver.resolveRoleIdByKeyword === 'function'
+              ? await this.approverResolver.resolveRoleIdByKeyword(keyword, ctx.tenantId!)
+              : null;
+          if (!roleId) {
+            const matchingGroups = (rawDirectory.groups || [])
+              .filter((g: any) => matchesDirectoryEntry(g, keyword))
+              .map((g: any) => ({
+                id: String(g.id),
+                ...(g.code ? { code: String(g.code) } : {}),
+                name: resolveLocalizedField(g.i18nName, g.name, String(g.code || g.id), ctx.locale),
+              }));
+            const suggestion =
+              matchingGroups.length > 0
+                ? `No role matched "${keyword}", but matching user group(s) were found: ${matchingGroups.map((g: any) => `${g.name}${g.code ? ` [${g.code}]` : ''} (id: ${g.id})`).join(', ')}. Switch approver to { type: "group", groupNameOrId: "${matchingGroups[0].code || matchingGroups[0].id}" }.`
+                : `Use one of the available roles (${availableRoles.map((r: any) => `${r.name}${r.code ? ` [${r.code}]` : ''}`).join(', ') || 'none'}) or switch to an existing user group (${availableGroups.map((g: any) => `${g.name}${g.code ? ` [${g.code}]` : ''}`).join(', ') || 'none'}).`;
+            issues.push({
+              code: 'ROLE_NOT_FOUND',
+              path: `steps[${i}].approver.roleNameOrId`,
+              message: `Role "${keyword}" not found in current tenant.`,
+              suggestion,
+              allowedValues: [
+                ...availableRoles.map((r: any) => ({ kind: 'role', ...r })),
+                ...(matchingGroups.length > 0
+                  ? matchingGroups.map((g: any) => ({ kind: 'group', ...g }))
+                  : availableGroups.map((g: any) => ({ kind: 'group', ...g }))),
+              ],
+            });
+          } else {
+            resolvedIdentities[step.id] = { roleId };
+          }
+        } else if (step.approver?.type === 'group') {
+          const keyword = step.approver.groupNameOrId;
+          const groupId =
+            this.approverResolver && typeof this.approverResolver.resolveGroupIdByKeyword === 'function'
+              ? await this.approverResolver.resolveGroupIdByKeyword(keyword, ctx.tenantId!)
+              : null;
+          if (!groupId) {
+            const matchingRoles = (rawDirectory.roles || [])
+              .filter((r: any) => matchesDirectoryEntry(r, keyword))
+              .map((r: any) => ({
+                id: String(r.id),
+                ...(r.code ? { code: String(r.code) } : {}),
+                name: resolveLocalizedField(r.i18nName, r.name, String(r.code || r.id), ctx.locale),
+              }));
+            const suggestion =
+              matchingRoles.length > 0
+                ? `No user group matched "${keyword}", but matching role(s) were found: ${matchingRoles.map((r: any) => `${r.name}${r.code ? ` [${r.code}]` : ''} (id: ${r.id})`).join(', ')}. Switch approver to { type: "role", roleNameOrId: "${matchingRoles[0].code || matchingRoles[0].id}" }.`
+                : `Use one of the available user groups (${availableGroups.map((g: any) => `${g.name}${g.code ? ` [${g.code}]` : ''}`).join(', ') || 'none'}) or switch to an existing role (${availableRoles.map((r: any) => `${r.name}${r.code ? ` [${r.code}]` : ''}`).join(', ') || 'none'}).`;
+            issues.push({
+              code: 'GROUP_NOT_FOUND',
+              path: `steps[${i}].approver.groupNameOrId`,
+              message: `User group "${keyword}" not found in current tenant.`,
+              suggestion,
+              allowedValues: [
+                ...availableGroups.map((g: any) => ({ kind: 'group', ...g })),
+                ...(matchingRoles.length > 0
+                  ? matchingRoles.map((r: any) => ({ kind: 'role', ...r }))
+                  : availableRoles.map((r: any) => ({ kind: 'role', ...r }))),
+              ],
+            });
+          } else {
+            resolvedIdentities[step.id] = { groupId };
+          }
+        }
+      }
+    });
+
+    // 4. Dry-run blueprint compilation to guarantee valid FormJS & BPMN XML with DI
+    if (issues.length === 0) {
+      try {
+        compileProcessBlueprint(args, resolvedIdentities);
+      } catch (err: any) {
+        issues.push({
+          code: 'COMPILE_ERROR',
+          message: err?.message || String(err),
+          suggestion: 'Adjust the workflow blueprint fields or step definitions and retry.',
+        });
+      }
+    }
+
+    if (issues.length > 0) {
+      return {
+        valid: false,
+        summary: `Workflow blueprint validation failed with ${issues.length} issue(s): ${issues.map((i) => i.message).join(' ')}`,
+        issues,
+      };
+    }
+
+    return {
+      valid: true,
+      resolvedIdentities,
+    };
   }
 
   async safeDesignProcess(
@@ -1397,62 +1820,18 @@ export class ApprovalCancellableQueryFacade {
       );
     }
 
-    // Validate form_user_field references against declared userSelect fields
-    const userFieldKeys = new Set(
-      args.fields.filter((f) => f.type === 'userSelect').map((f) => f.key),
-    );
-    for (const step of args.steps) {
-      if (step.approver.type === 'form_user_field' && !userFieldKeys.has(step.approver.fieldKey)) {
-        throw new BusinessException(
-          ErrorCode.AI_TOOL_VALIDATION_FAILED,
-          `Step "${step.name}" references form_user_field "${step.approver.fieldKey}", which is not a userSelect field in this form.`,
-        );
-      }
+    const validation = await this.safeValidateDesignProcess(args, ctx);
+    if (!validation.valid) {
+      throw new BusinessException(
+        ErrorCode.AI_TOOL_VALIDATION_FAILED,
+        validation.summary || 'Workflow blueprint validation failed.',
+        { issues: validation.issues },
+      );
     }
 
     return this.runInCancellableContext(ctx, async () => {
       throwIfToolAborted(ctx.abortSignal);
-
-      const resolvedIdentities: ResolvedStepIdentities = {};
-      for (const step of args.steps) {
-        if (step.approver.type === 'users') {
-          const userIds: string[] = [];
-          for (const rawUser of step.approver.namesOrIds) {
-            const resolved = await this.resolveUserSelectValue(rawUser, ctx.tenantId!);
-            const userId = String(resolved || rawUser).trim();
-            if (userId) userIds.push(userId);
-          }
-          resolvedIdentities[step.id] = { userIds };
-        } else if (step.approver.type === 'role') {
-          const keyword = step.approver.roleNameOrId;
-          const roleId =
-            this.approverResolver && typeof this.approverResolver.resolveRoleIdByKeyword === 'function'
-              ? await this.approverResolver.resolveRoleIdByKeyword(keyword, ctx.tenantId!)
-              : null;
-          if (!roleId) {
-            throw new BusinessException(
-              ErrorCode.AI_TOOL_VALIDATION_FAILED,
-              `Role "${keyword}" not found in current tenant. Call bpmn_get_design_context first to inspect available roles.`,
-            );
-          }
-          resolvedIdentities[step.id] = { roleId };
-        } else if (step.approver.type === 'group') {
-          const keyword = step.approver.groupNameOrId;
-          const groupId =
-            this.approverResolver && typeof this.approverResolver.resolveGroupIdByKeyword === 'function'
-              ? await this.approverResolver.resolveGroupIdByKeyword(keyword, ctx.tenantId!)
-              : null;
-          if (!groupId) {
-            throw new BusinessException(
-              ErrorCode.AI_TOOL_VALIDATION_FAILED,
-              `User group "${keyword}" not found in current tenant. Call bpmn_get_design_context first to inspect available groups.`,
-            );
-          }
-          resolvedIdentities[step.id] = { groupId };
-        }
-      }
-
-      const compiled = compileProcessBlueprint(args, resolvedIdentities);
+      const compiled = compileProcessBlueprint(args, validation.resolvedIdentities ?? {});
       const persistRes =
         mode === 'publish'
           ? await this.integratedPublish.publish(compiled.publishDto)

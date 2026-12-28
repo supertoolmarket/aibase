@@ -176,6 +176,7 @@ export interface WrapGatewayResponseStreamParams {
   };
   collectExpectedClientToolIds: (data: any) => string[];
   collectExpectedHitlToolIds: (data: any) => string[];
+  hasHitlPreflightTools?: (data: any) => boolean;
 }
 
 /**
@@ -207,6 +208,7 @@ export function wrapGatewayResponseStream(params: WrapGatewayResponseStreamParam
     processToolCallMetadataAndTicket,
     collectExpectedClientToolIds,
     collectExpectedHitlToolIds,
+    hasHitlPreflightTools,
   } = params;
 
   let lineBuffer = '';
@@ -673,7 +675,8 @@ export function wrapGatewayResponseStream(params: WrapGatewayResponseStreamParam
                 }
                 if (
                   expectedHitlIds.length > 0 &&
-                  !taskRecord?.data?.waitingApprovalLifecycleEmitted
+                  !taskRecord?.data?.waitingApprovalLifecycleEmitted &&
+                  !hasHitlPreflightTools?.(taskRecord?.data)
                 ) {
                   taskRecord.data.waitingApprovalLifecycleEmitted = true;
                   const lifecycleChunk = `8:${JSON.stringify([{ type: 'task_lifecycle', status: TaskStatus.WAITING_APPROVAL }])}`;
@@ -741,6 +744,7 @@ export interface ConsumeDataStreamReaderParams {
     record: any,
     context: any,
     body: any,
+    writeToRes?: (frame: ChunkItem) => void,
   ) => Promise<void>;
 }
 
@@ -869,7 +873,13 @@ export async function consumeDataStreamReader(params: ConsumeDataStreamReaderPar
 
             if (isToolCallsStep) {
               await persistAssistantProgress(taskId, currentRecord);
-              await handleToolCallsStepFinish(taskId, currentRecord, currentRecord.data?.latestContext || context, body);
+              await handleToolCallsStepFinish(
+                taskId,
+                currentRecord,
+                currentRecord.data?.latestContext || context,
+                body,
+                writeToRes,
+              );
             } else {
               const finishReason = lastFinishReason || 'stop';
               const exitReason: AgentExitReason =
