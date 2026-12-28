@@ -2,6 +2,7 @@
   "brand": "AIBase",
   "sidebar": {
     "workspace": "ワークスペース",
+    "business": "業務アプリ",
     "approval": "承認センター",
     "bpmn": "プロセスセンター",
     "system": "システム管理",

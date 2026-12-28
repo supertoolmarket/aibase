@@ -2,6 +2,7 @@
   "brand": "AIBase",
   "sidebar": {
     "workspace": "Workspace",
+    "business": "Business Apps",
     "approval": "Approvals",
     "bpmn": "Process Center",
     "system": "System",

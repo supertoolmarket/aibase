@@ -2,6 +2,7 @@
   "brand": "智搭 AIBase",
   "sidebar": {
     "workspace": "工作空间",
+    "business": "业务应用",
     "approval": "协同审批",
     "bpmn": "流程中台",
     "system": "系统管理",

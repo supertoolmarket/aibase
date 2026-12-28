@@ -9,6 +9,13 @@ export const STANDARD_SECTION_PRESETS: NavMenuItem[] = [
     order: 10,
   },
   {
+    code: 'business',
+    label: '业务应用',
+    path: '',
+    i18nKey: 'ui:sidebar.business',
+    order: 15,
+  },
+  {
     code: 'bpm',
     label: '流程中台',
     path: '',

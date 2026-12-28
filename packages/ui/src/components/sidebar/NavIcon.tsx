@@ -54,6 +54,14 @@ import {
   ShieldAlert,
   AlarmClock,
   Network,
+  CalendarCheck,
+  CalendarDays,
+  Briefcase,
+  Receipt,
+  ShoppingBag,
+  Truck,
+  Store,
+  Cpu,
 } from 'lucide-react';
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -112,6 +120,14 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   ShieldAlert,
   AlarmClock,
   Network,
+  CalendarCheck,
+  CalendarDays,
+  Briefcase,
+  Receipt,
+  ShoppingBag,
+  Truck,
+  Store,
+  Cpu,
 };
 
 export function NavIcon({ name, className }: { name?: string; className?: string }) {
