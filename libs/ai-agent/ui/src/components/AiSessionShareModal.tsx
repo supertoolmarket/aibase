@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   FileDown,
   FileJson,
@@ -61,6 +61,18 @@ export function AiSessionShareModal({
   const [shareError, setShareError] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [lastSignature, setLastSignature] = useState<string | null>(null);
+
+  // Close modal on Escape key press
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onOpenChange(false);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [open, onOpenChange]);
 
   if (!open) return null;
 
@@ -125,6 +137,11 @@ export function AiSessionShareModal({
       aria-label={isZh ? '导出与团队合规共享' : 'Export & Share Session'}
       data-testid="ai-session-share-modal"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 stm-agent-root"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) {
+          onOpenChange(false);
+        }
+      }}
     >
       <div className="w-full max-w-md rounded-xl border border-border bg-background text-foreground shadow-2xl overflow-hidden">
         <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-card">

@@ -78,4 +78,26 @@ describe('M20 SkillSwitchModal 会话即时开关与治理透明度面板', () =
     fireEvent.click(screen.getByTestId('skill-switch-todo-efficiency'));
     expect(onToggleSkill).toHaveBeenCalledWith('todo-efficiency', false);
   });
+
+  it('3. closes when clicking the backdrop or pressing Escape, but not when clicking inside the card', () => {
+    const onOpenChange = vi.fn();
+    render(
+      <SkillSwitchModal
+        open={true}
+        onOpenChange={onOpenChange}
+        skills={MOCK_SKILLS}
+        onToggleSkill={vi.fn()}
+      />,
+    );
+
+    fireEvent.mouseDown(screen.getByText('审批合规审查专家'));
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    fireEvent.mouseDown(screen.getByRole('dialog'));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+
+    onOpenChange.mockClear();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
 });

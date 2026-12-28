@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
   BookOpen,
@@ -70,6 +70,18 @@ export function SkillSwitchModal({
   const isZh = !locale || locale.startsWith('zh');
   const [busySkillId, setBusySkillId] = useState<string | null>(null);
 
+  // Close modal on Escape key press
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onOpenChange(false);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [open, onOpenChange]);
+
   if (!open) return null;
 
   const enabledCount = skills.filter((s) => s.effectiveEnabled).length;
@@ -89,6 +101,11 @@ export function SkillSwitchModal({
       role="dialog"
       aria-modal="true"
       aria-label={isZh ? '会话技能装载开关' : 'Session Agent Skills'}
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) {
+          onOpenChange(false);
+        }
+      }}
     >
       <div className="w-full max-w-2xl max-h-[84vh] flex flex-col rounded-xl border border-border bg-background shadow-2xl overflow-hidden">
         <div className="px-5 py-3.5 border-b border-border/70 flex items-center justify-between gap-3 bg-muted/20">
