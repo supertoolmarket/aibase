@@ -9,6 +9,7 @@ const config: AdminHostConfigFile = {
     '@supertoolmarket/admin-plugin-api-key',
     '@supertoolmarket/admin-plugin-message',
     '@supertoolmarket/admin-plugin-bpmn',
+    '@supertoolmarket/admin-plugin-hr-leave',
     '@supertoolmarket/admin-plugin-ai-agent',
     '@supertoolmarket/admin-plugin-system-tools',
   ],

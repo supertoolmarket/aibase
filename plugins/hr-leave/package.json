@@ -1,0 +1,58 @@
+{
+  "name": "@supertoolmarket/admin-plugin-hr-leave",
+  "version": "0.8.1",
+  "description": "Standalone HR Leave Ledger plugin for AIBase with BPMN workflow sync, WC document replay, and AI query tool",
+  "type": "module",
+  "main": "dist/index.js",
+  "module": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client/index.d.ts",
+      "import": "./dist/client/index.js",
+      "default": "./dist/client/index.js"
+    }
+  },
+  "admin": {
+    "dashboard": "./dist/client/index.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "node --test test/unit-hr-leave.spec.mjs"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.0.0",
+    "@nestjs/core": "^11.0.0",
+    "@supertoolmarket/admin-common": "workspace:*",
+    "@supertoolmarket/admin-core": "workspace:*",
+    "@supertoolmarket/admin-plugin-bpmn": "workspace:*",
+    "@supertoolmarket/admin-ui": "workspace:*",
+    "@supertoolmarket/ai-agent-core": "0.8.1",
+    "@supertoolmarket/bpmn-engine": "0.8.1",
+    "lucide-react": "^1.96.0",
+    "pg": "^8.13.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-i18next": "^18.0.5",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/pg": "^8.11.10",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "reflect-metadata": "^0.2.2",
+    "typescript": "^5.7.0"
+  },
+  "license": "Apache-2.0",
+  "author": "SuperToolMarket",
+  "files": [
+    "dist",
+    "README.md"
+  ]
+}

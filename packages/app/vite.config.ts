@@ -81,6 +81,7 @@ export function createViteConfig(options: { mode?: string; isWsl?: boolean } = {
             '@supertoolmarket/admin-plugin-api-key',
             '@supertoolmarket/admin-plugin-message',
             '@supertoolmarket/admin-plugin-bpmn',
+            '@supertoolmarket/admin-plugin-hr-leave',
             '@supertoolmarket/admin-plugin-ai-agent',
             '@supertoolmarket/ai-agent-core',
             '@supertoolmarket/ai-agent-react',

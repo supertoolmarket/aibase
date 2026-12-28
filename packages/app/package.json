@@ -21,6 +21,7 @@
     "@supertoolmarket/admin-plugin-audit": "workspace:*",
     "@supertoolmarket/admin-plugin-bpmn": "workspace:*",
     "@supertoolmarket/admin-plugin-dict": "workspace:*",
+    "@supertoolmarket/admin-plugin-hr-leave": "workspace:*",
     "@supertoolmarket/admin-plugin-message": "workspace:*",
     "@supertoolmarket/admin-plugin-org": "workspace:*",
     "@supertoolmarket/admin-plugin-sample": "workspace:*",
