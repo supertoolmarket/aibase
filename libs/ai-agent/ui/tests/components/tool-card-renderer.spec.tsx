@@ -10,6 +10,7 @@ import {
 
 describe('ToolCardRendererProvider & ToolStateCard custom body slot', () => {
   const MockCustomBody: ToolCardBodyRenderer = ({
+    locale,
     args,
     isWaitingApproval,
     isTicketExpired,
@@ -19,7 +20,7 @@ describe('ToolCardRendererProvider & ToolStateCard custom body slot', () => {
   }) => (
     <div data-testid="mock-custom-body">
       <div data-testid="mock-custom-summary">
-        title={String(args?.title ?? '')};expired={String(isTicketExpired)};waiting={String(isWaitingApproval)}
+        title={String(args?.title ?? '')};expired={String(isTicketExpired)};waiting={String(isWaitingApproval)};locale={String(locale ?? '')}
       </div>
       <button type="button" data-testid="mock-toggle-raw" onClick={onToggleRawArgs}>
         {showRawArgs ? 'hide-raw' : 'show-raw'}
@@ -64,10 +65,11 @@ describe('ToolCardRendererProvider & ToolStateCard custom body slot', () => {
     expect(screen.queryByText('调用入参')).toBeNull();
     expect(screen.queryByTestId('hitl-edit-args-btn')).toBeNull();
 
-    // Shared HITL footer stays intact.
-    expect(screen.getByTestId('hitl-approve-btn')).toBeTruthy();
-    expect(screen.getByTestId('hitl-reject-btn')).toBeTruthy();
-    expect(screen.getByTestId('hitl-refresh-ticket-btn')).toBeTruthy();
+    // Streamlined HITL footer keeps confirm/cancel verbs and hides ticket clutter in normal state.
+    expect(screen.getByTestId('hitl-approve-btn').textContent).toContain('确认发起');
+    expect(screen.getByTestId('hitl-reject-btn').textContent).toContain('取消');
+    expect(screen.queryByTestId('hitl-refresh-ticket-btn')).toBeNull();
+    expect(screen.queryByTestId('hitl-reject-reason-input')).toBeNull();
 
     // Toggle raw JSON on.
     fireEvent.click(screen.getByTestId('mock-toggle-raw'));
@@ -142,6 +144,25 @@ describe('ToolCardRendererProvider & ToolStateCard custom body slot', () => {
     expect(screen.getByTestId('hitl-expired-notice')).toBeTruthy();
     expect(screen.getByTestId('hitl-regenerate-btn')).toBeTruthy();
     expect(screen.queryByTestId('hitl-approve-btn')).toBeNull();
+  });
+
+  it('forwards locale to custom body renderer and translates footer verbs', () => {
+    render(
+      <ToolCardRendererProvider renderers={{ bpmn_start_process: MockCustomBody }}>
+        <ToolStateCard
+          toolName="bpmn_start_process"
+          locale="en-US"
+          status={TaskStatus.WAITING_APPROVAL}
+          args={{ processKeyOrId: 'leave_demo', title: 'Leave Request' }}
+          onApprove={vi.fn()}
+          onReject={vi.fn()}
+        />
+      </ToolCardRendererProvider>,
+    );
+
+    expect(screen.getByTestId('mock-custom-summary').textContent).toContain('locale=en-US');
+    expect(screen.getByTestId('hitl-approve-btn').textContent).toContain('Confirm & Start');
+    expect(screen.getByTestId('hitl-reject-btn').textContent).toContain('Cancel');
   });
 
   it('falls back to L0 raw JSON view for unregistered tools', () => {

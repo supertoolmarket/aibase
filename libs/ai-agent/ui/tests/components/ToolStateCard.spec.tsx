@@ -20,14 +20,14 @@ describe('ToolStateCard Component', () => {
     );
 
     expect(screen.getByText('bpm_batch_assign')).toBeDefined();
-    expect(screen.getByText('待审批确认')).toBeDefined();
+    expect(screen.getByText('待确认')).toBeDefined();
     expect(screen.getByText(/"processInstanceId": "pi-123"/)).toBeDefined();
 
-    const approveButton = screen.getByRole('button', { name: '批准执行' });
+    const approveButton = screen.getByRole('button', { name: '确认执行' });
     fireEvent.click(approveButton);
     expect(handleApprove).toHaveBeenCalledTimes(1);
 
-    const rejectButton = screen.getByRole('button', { name: '拒绝' });
+    const rejectButton = screen.getByRole('button', { name: '取消' });
     fireEvent.click(rejectButton);
     expect(handleReject).toHaveBeenCalledTimes(1);
   });
@@ -69,7 +69,45 @@ describe('ToolStateCard Component', () => {
         status={TaskStatus.REJECTED}
       />,
     );
-    expect(screen.getByText('已拒绝')).toBeDefined();
+    expect(screen.getByText('已取消')).toBeDefined();
+  });
+
+  it('renders native English labels for HITL and expired states when locale is en-US', () => {
+    const { rerender } = render(
+      <ToolStateCard
+        toolName="bpmn_start_process"
+        toolLabel="发起审批流程"
+        locale="en-US"
+        status={TaskStatus.WAITING_APPROVAL}
+        args={{ processKeyOrId: 'leave_multi_form_demo' }}
+        onApprove={vi.fn()}
+        onReject={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Server')).toBeDefined();
+    expect(screen.getByText('Start Approval Process')).toBeDefined();
+    expect(screen.getByText('Needs confirmation')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Confirm & Start' })).toBeDefined();
+    expect(screen.queryByTestId('hitl-reject-reason-input')).toBeNull();
+    expect(screen.queryByTestId('hitl-refresh-ticket-btn')).toBeNull();
+
+    rerender(
+      <ToolStateCard
+        toolName="bpmn_start_process"
+        locale="en-US"
+        status={TaskStatus.WAITING_APPROVAL}
+        ticketExpiresAt={Date.now() - 5_000}
+        args={{ processKeyOrId: 'leave_multi_form_demo' }}
+        onApprove={vi.fn()}
+        onRegenerate={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId('hitl-expired-badge').textContent).toContain('Expired');
+    expect(screen.getByTestId('hitl-expired-notice').textContent).toContain('Confirmation expired');
+    expect(screen.getByTestId('hitl-regenerate-btn').textContent).toContain('Regenerate confirmation');
   });
 
   it('精准区分前端动作与后端服务工具徽标与别名展示', () => {

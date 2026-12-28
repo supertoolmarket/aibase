@@ -235,7 +235,7 @@ describe('UI Style Scoping & Theme Isolation Verification (TC-UI-THEME-ISO-01)',
         status={TaskStatus.WAITING_APPROVAL}
       />,
     );
-    const waitingBadge = screen.getByText('待审批确认');
+    const waitingBadge = screen.getByText('待确认');
     expect(waitingBadge.classList.contains('bg-amber-500/10')).toBe(true);
     expect(waitingBadge.classList.contains('text-amber-700')).toBe(true);
     expect(waitingBadge.classList.contains('dark:text-amber-300')).toBe(true);

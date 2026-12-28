@@ -460,7 +460,7 @@ describe('v0.35 Phase 2: Final 100% Branch Coverage Lock', () => {
       />,
     );
 
-    const approveBtn = screen.getByRole('button', { name: /批准执行/ });
+    const approveBtn = screen.getByRole('button', { name: /确认执行/ });
     fireEvent.click(approveBtn);
     fireEvent.click(approveBtn);
     unmount();

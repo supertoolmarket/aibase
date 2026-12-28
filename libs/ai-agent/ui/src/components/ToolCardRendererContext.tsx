@@ -9,6 +9,7 @@ import type { TaskStatus } from '@supertoolmarket/ai-agent-core';
 export interface ToolCardCustomBodyProps {
   toolName: string;
   toolCallId?: string;
+  locale?: string;
   status: TaskStatus | 'calling' | 'executing' | 'success' | 'error';
   args?: Record<string, unknown>;
   result?: unknown;

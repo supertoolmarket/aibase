@@ -31,7 +31,9 @@ describe('M13 ToolStateCard & AiMessageList HITL 交互测试 (TC-M13-UI-001)', 
     );
 
     expect(screen.getByText('转办审批任务')).toBeDefined();
-    expect(screen.getByText('提案 v1')).toBeDefined();
+    expect(screen.queryByText('提案 v1')).toBeNull();
+    expect(screen.queryByTestId('hitl-reject-reason-input')).toBeNull();
+    expect(screen.queryByTestId('hitl-refresh-ticket-btn')).toBeNull();
 
     // 展开内联参数编辑
     fireEvent.click(screen.getByTestId('hitl-edit-args-btn'));
@@ -76,26 +78,24 @@ describe('M13 ToolStateCard & AiMessageList HITL 交互测试 (TC-M13-UI-001)', 
       />,
     );
 
-    // 点击批准触发异步拒绝 -> 卡片内部 Alert 展示错误
+    // 点击批准触发异步拒绝 -> 卡片内部 Alert 展示错误，并按需显现刷新票据按钮
     fireEvent.click(screen.getByTestId('hitl-approve-btn'));
     await waitFor(() => {
       const alertEl = screen.getByTestId('hitl-card-error-alert');
       expect(alertEl.textContent).toContain('审批票据已失效或被占用');
     });
 
-    // 刷新票据
+    // 上下文刷新票据按钮仅在票据异常时出现
     fireEvent.click(screen.getByTestId('hitl-refresh-ticket-btn'));
     await waitFor(() => {
       expect(onRefreshTicket).toHaveBeenCalledTimes(1);
     });
 
-    // 输入拒绝原因并拒绝
-    const reasonInput = screen.getByTestId('hitl-reject-reason-input');
-    fireEvent.change(reasonInput, { target: { value: '收件人不对' } });
+    // 点击取消触发 onReject(undefined)
     fireEvent.click(screen.getByTestId('hitl-reject-btn'));
 
     await waitFor(() => {
-      expect(onReject).toHaveBeenCalledWith('收件人不对');
+      expect(onReject).toHaveBeenCalledWith(undefined);
     });
   });
 
@@ -124,7 +124,7 @@ describe('M13 ToolStateCard & AiMessageList HITL 交互测试 (TC-M13-UI-001)', 
         />,
       );
 
-      expect(screen.getByText('待审批确认')).toBeDefined();
+      expect(screen.getByText('待确认')).toBeDefined();
       expect(screen.getByTestId('hitl-approve-btn')).toBeDefined();
       expect(screen.queryByTestId('hitl-expired-notice')).toBeNull();
 
@@ -133,7 +133,7 @@ describe('M13 ToolStateCard & AiMessageList HITL 交互测试 (TC-M13-UI-001)', 
       });
 
       expect(screen.getByTestId('hitl-expired-badge').textContent).toContain('已过期');
-      expect(screen.getByTestId('hitl-expired-notice').textContent).toContain('审批票据已过期');
+      expect(screen.getByTestId('hitl-expired-notice').textContent).toContain('确认已过期');
       expect(screen.getByTestId('hitl-expired-notice').textContent).toContain('系统未执行任何操作');
       expect(screen.queryByTestId('hitl-approve-btn')).toBeNull();
       expect(screen.queryByTestId('hitl-reject-btn')).toBeNull();
@@ -149,7 +149,7 @@ describe('M13 ToolStateCard & AiMessageList HITL 交互测试 (TC-M13-UI-001)', 
   });
 
   it('transitions HITL card to expired notice when backend reports Task ... not found', async () => {
-    const onRefreshTicket = vi.fn().mockRejectedValue(new Error('Task aisess_stale123 not found'));
+    const onApprove = vi.fn().mockRejectedValue(new Error('Task aisess_stale123 not found'));
     const onRegenerate = vi.fn();
 
     render(
@@ -161,14 +161,14 @@ describe('M13 ToolStateCard & AiMessageList HITL 交互测试 (TC-M13-UI-001)', 
         actionTicket="v1.stale"
         ticketExpiresAt={Date.now() + 60_000}
         proposalVersion={1}
-        onApprove={vi.fn()}
+        onApprove={onApprove}
         onReject={vi.fn()}
-        onRefreshTicket={onRefreshTicket}
+        onRefreshTicket={vi.fn()}
         onRegenerate={onRegenerate}
       />,
     );
 
-    fireEvent.click(screen.getByTestId('hitl-refresh-ticket-btn'));
+    fireEvent.click(screen.getByTestId('hitl-approve-btn'));
     await waitFor(() => {
       expect(screen.getByTestId('hitl-expired-notice')).toBeDefined();
     });
@@ -195,8 +195,8 @@ describe('M13 ToolStateCard & AiMessageList HITL 交互测试 (TC-M13-UI-001)', 
       />,
     );
 
-    expect(screen.getByText('已拒绝')).toBeDefined();
-    expect(screen.getByText('拒绝原因：暂由本人处理')).toBeDefined();
+    expect(screen.getByText('已取消')).toBeDefined();
+    expect(screen.getByText('取消原因：暂由本人处理')).toBeDefined();
 
     rerender(
       <ToolStateCard
@@ -261,8 +261,8 @@ describe('M13 ToolStateCard & AiMessageList HITL 交互测试 (TC-M13-UI-001)', 
       />,
     );
 
-    expect(screen.getByText('待审批确认')).toBeDefined();
-    expect(screen.getByText('已拒绝')).toBeDefined();
+    expect(screen.getByText('待确认')).toBeDefined();
+    expect(screen.getByText('已取消')).toBeDefined();
 
     fireEvent.click(screen.getByTestId('hitl-approve-btn'));
     await waitFor(() => {

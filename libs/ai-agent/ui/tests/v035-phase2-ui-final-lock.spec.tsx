@@ -1744,8 +1744,9 @@ describe('v0.35 Phase 2: UI Final 100% Lock Suite', () => {
   /* ------------------------------------------------------------------ */
   /* 33. AiMessageList scrollend, ticket refresh, & download artifact   */
   /* ------------------------------------------------------------------ */
-  it('covers AiMessageList scrollend event, onRefreshTicket callback, and download artifact click', () => {
+  it('covers AiMessageList scrollend event, onRefreshTicket callback, and download artifact click', async () => {
     const onRefreshToolTicket = vi.fn();
+    const onApproveTool = vi.fn().mockRejectedValueOnce(new Error('审批票据已失效或被占用'));
 
     const { container } = render(
       <AiMessageList
@@ -1779,6 +1780,7 @@ describe('v0.35 Phase 2: UI Final 100% Lock Suite', () => {
             ],
           },
         ]}
+        onApproveTool={onApproveTool}
         onRefreshToolTicket={onRefreshToolTicket}
       />,
     );
@@ -1788,11 +1790,14 @@ describe('v0.35 Phase 2: UI Final 100% Lock Suite', () => {
       fireEvent(scrollContainer, new Event('scrollend'));
     }
 
-    const refreshBtn = screen.getByTestId('hitl-refresh-ticket-btn');
+    fireEvent.click(screen.getByTestId('hitl-approve-btn'));
+    const refreshBtn = await screen.findByTestId('hitl-refresh-ticket-btn');
     fireEvent.click(refreshBtn);
-    expect(onRefreshToolTicket).toHaveBeenCalledWith({
-      toolCallId: 'tc-refresh',
-      modifiedArgs: { note: 'orig note' },
+    await waitFor(() => {
+      expect(onRefreshToolTicket).toHaveBeenCalledWith({
+        toolCallId: 'tc-refresh',
+        modifiedArgs: { note: 'orig note' },
+      });
     });
 
     const dlBtn = screen.getByTestId('artifact-download-btn-art-report');

@@ -634,12 +634,12 @@ describe('v0.35 Phase 2 Components 100% Coverage', () => {
       // 2. Enter array JSON (must be object)
       fireEvent.change(textarea, { target: { value: '[1, 2, 3]' } });
       fireEvent.click(formModeBtn);
-      expect(screen.getByText('参数 JSON 必须为对象格式')).toBeDefined();
+      expect(screen.getByText('参数 JSON 必须为键值对对象')).toBeDefined();
 
       // 3. Enter valid object JSON
       fireEvent.change(textarea, { target: { value: '{"amount": 500, "note": "ok"}' } });
       fireEvent.click(formModeBtn);
-      expect(screen.queryByText('参数 JSON 必须为对象格式')).toBeNull();
+      expect(screen.queryByText('参数 JSON 必须为键值对对象')).toBeNull();
 
       // Approve with modified args
       const approveBtn = screen.getByTestId('hitl-approve-btn');

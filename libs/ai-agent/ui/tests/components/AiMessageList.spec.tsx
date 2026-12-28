@@ -222,7 +222,7 @@ describe('AiMessageList Component (UT-UI-12, UT-UI-13, REQ-01-03)', () => {
     // Default collapsed: inner steps body is hidden until toggled
     expect(screen.queryByTestId('worked-steps-body')).toBeNull();
     // Final HITL card remains directly visible outside the folded group
-    expect(screen.getByText('待审批确认')).toBeDefined();
+    expect(screen.getByText('待确认')).toBeDefined();
     expect(screen.getByText('发起审批流程')).toBeDefined();
 
     // Expand folded group to inspect preparatory steps

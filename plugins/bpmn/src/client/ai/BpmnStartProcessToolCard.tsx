@@ -1,12 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { apiGet, spaNavigate } from '@supertoolmarket/admin-ui';
+import { apiGet, spaNavigate, useTranslation } from '@supertoolmarket/admin-ui';
 import { AlertCircle, ExternalLink, FileEdit, Loader2, Code2, X } from 'lucide-react';
 import BpmnEmbed from '../BpmnEmbed.js';
 import {
   resolveAdminCustomFormEntry,
   type FormVariable,
 } from '../custom-forms/bpmn-custom-forms.js';
+
+type CardLang = 'zh' | 'en' | 'ja';
+
+function normalizeCardLang(raw?: string | null): CardLang {
+  const lower = (raw || 'zh').toLowerCase();
+  if (lower.startsWith('en')) return 'en';
+  if (lower.startsWith('ja')) return 'ja';
+  return 'zh';
+}
 
 interface StartFormContextPayload {
   formKey?: string | null;
@@ -19,6 +28,8 @@ interface StartFormContextPayload {
 interface LaunchableDefPayload {
   id?: string;
   name?: string;
+  nameI18n?: Record<string, string> | null;
+  i18nName?: Record<string, string> | null;
   procDefId?: string;
   procDefKey?: string;
   code?: string;
@@ -28,6 +39,7 @@ interface LaunchableDefPayload {
 
 interface ProcessFormMeta {
   processName?: string;
+  processNameI18n?: Record<string, string> | null;
   procDefId?: string;
   formKey?: string | null;
   startCtx: StartFormContextPayload | null;
@@ -46,6 +58,7 @@ interface FieldDescriptor {
 export interface BpmnStartProcessToolCardProps {
   toolName: string;
   toolCallId?: string;
+  locale?: string;
   status: string;
   args?: Record<string, unknown>;
   result?: unknown;
@@ -65,36 +78,151 @@ export interface BpmnStartProcessToolCardProps {
 
 const META_CACHE_TTL_MS = 60_000;
 const metaCache = new Map<string, ProcessFormMeta>();
+const CJK_RE = /[\u4e00-\u9fff]/;
 
-const FALLBACK_FIELD_LABELS: Record<string, string> = {
-  leaveType: '请假类型',
-  startDate: '开始日期',
-  endDate: '结束日期',
-  requestedDays: '申请天数',
-  leaveDays: '核准天数',
-  days: '请假天数',
-  reason: '事由说明',
-  handoverUserId: '工作交接人',
-  contactPhone: '联系电话',
-  targetTenantId: '目标租户',
-  requestedMinutes: '申请时长（分钟）',
-  hrRemark: '人事备注',
-  managerRemark: '经理说明',
-  amount: '金额',
-  title: '申请标题',
+const DEMO_PROCESS_NAMES: Record<string, Record<CardLang, string>> = {
+  leave_multi_form_demo: {
+    zh: '员工请假',
+    en: 'Employee Leave',
+    ja: '従業員休暇申請',
+  },
+  expense_reimbursement_approval: {
+    zh: '企业差旅及费用报销审批',
+    en: 'Travel & Expense Reimbursement',
+    ja: '出張・経費精算承認',
+  },
 };
 
-const FALLBACK_ENUM_LABELS: Record<string, Record<string, string>> = {
+const BPMN_CARD_COPY: Record<
+  CardLang,
+  {
+    defaultProcessTitle: string;
+    processPrefix: string;
+    noPreviewFields: string;
+    moreFieldsHint: (count: number) => string;
+    openFullForm: string;
+    showRawJson: string;
+    hideRawJson: string;
+    modalAriaPrefix: string;
+    modalSubtitle: string;
+    closeForm: string;
+    titleLabel: string;
+    titlePlaceholderPrefix: string;
+    selectPlaceholder: string;
+    goToLaunchPage: string;
+    cancel: string;
+    saveChanges: string;
+    saveAndStart: string;
+    saveFailed: string;
+    yes: string;
+    no: string;
+    daysUnit: (n: number) => string;
+    minutesUnit: (n: number) => string;
+  }
+> = {
+  zh: {
+    defaultProcessTitle: '流程申请',
+    processPrefix: '流程：',
+    noPreviewFields: '暂无可预览的业务字段',
+    moreFieldsHint: (count) => `还有 ${count} 项字段，可在完整表单中查看与编辑`,
+    openFullForm: '在完整表单中编辑',
+    showRawJson: '查看原始 JSON',
+    hideRawJson: '收起原始 JSON',
+    modalAriaPrefix: '编辑流程申请 - ',
+    modalSubtitle: '修改表单内容后可保存更新，或直接保存并确认发起',
+    closeForm: '关闭表单',
+    titleLabel: '申请标题',
+    titlePlaceholderPrefix: '例如：',
+    selectPlaceholder: '请选择',
+    goToLaunchPage: '前往「发起申请」页面查看完整表单',
+    cancel: '取消',
+    saveChanges: '保存修改',
+    saveAndStart: '保存并确认发起',
+    saveFailed: '保存失败，请检查表单内容后重试',
+    yes: '是',
+    no: '否',
+    daysUnit: (n) => `${n} 天`,
+    minutesUnit: (n) => `${n} 分钟`,
+  },
+  en: {
+    defaultProcessTitle: 'Process Request',
+    processPrefix: 'Process: ',
+    noPreviewFields: 'No business fields to preview',
+    moreFieldsHint: (count) => `${count} more field${count === 1 ? '' : 's'} available in the full form`,
+    openFullForm: 'Edit in full form',
+    showRawJson: 'View raw JSON',
+    hideRawJson: 'Hide raw JSON',
+    modalAriaPrefix: 'Edit process request - ',
+    modalSubtitle: 'Update the form fields, or save and start the request immediately',
+    closeForm: 'Close form',
+    titleLabel: 'Request Title',
+    titlePlaceholderPrefix: 'e.g. ',
+    selectPlaceholder: 'Select an option',
+    goToLaunchPage: 'Open the full Launch page',
+    cancel: 'Cancel',
+    saveChanges: 'Save changes',
+    saveAndStart: 'Save & Start',
+    saveFailed: 'Failed to save. Please check the form fields and try again.',
+    yes: 'Yes',
+    no: 'No',
+    daysUnit: (n) => `${n} day${n === 1 ? '' : 's'}`,
+    minutesUnit: (n) => `${n} min`,
+  },
+  ja: {
+    defaultProcessTitle: 'プロセス申請',
+    processPrefix: 'プロセス：',
+    noPreviewFields: 'プレビュー可能な項目がありません',
+    moreFieldsHint: (count) => `他に ${count} 項目あります（完全フォームで確認・編集可能）`,
+    openFullForm: '完全フォームで編集',
+    showRawJson: '元の JSON を表示',
+    hideRawJson: 'JSON を閉じる',
+    modalAriaPrefix: 'プロセス申請を編集 - ',
+    modalSubtitle: 'フォーム内容を更新して保存するか、そのまま申請を開始できます',
+    closeForm: 'フォームを閉じる',
+    titleLabel: '申請タイトル',
+    titlePlaceholderPrefix: '例：',
+    selectPlaceholder: '選択してください',
+    goToLaunchPage: '「申請開始」ページで完全フォームを開く',
+    cancel: 'キャンセル',
+    saveChanges: '変更を保存',
+    saveAndStart: '保存して開始',
+    saveFailed: '保存に失敗しました。入力内容をご確認のうえ再試行してください。',
+    yes: 'はい',
+    no: 'いいえ',
+    daysUnit: (n) => `${n} 日`,
+    minutesUnit: (n) => `${n} 分`,
+  },
+};
+
+const FALLBACK_FIELD_LABELS: Record<string, Record<CardLang, string>> = {
+  leaveType: { zh: '请假类型', en: 'Leave Type', ja: '休暇種別' },
+  startDate: { zh: '开始日期', en: 'Start Date', ja: '開始日' },
+  endDate: { zh: '结束日期', en: 'End Date', ja: '終了日' },
+  requestedDays: { zh: '申请天数', en: 'Requested Days', ja: '申請日数' },
+  leaveDays: { zh: '核准天数', en: 'Approved Days', ja: '承認日数' },
+  days: { zh: '请假天数', en: 'Leave Days', ja: '休暇日数' },
+  reason: { zh: '事由说明', en: 'Reason', ja: '理由' },
+  handoverUserId: { zh: '工作交接人', en: 'Handover To', ja: '引継担当者' },
+  contactPhone: { zh: '联系电话', en: 'Emergency Phone', ja: '緊急連絡先' },
+  targetTenantId: { zh: '目标租户', en: 'Target Tenant', ja: '対象テナント' },
+  requestedMinutes: { zh: '申请时长（分钟）', en: 'Duration (min)', ja: '申請時間（分）' },
+  hrRemark: { zh: '人事备注', en: 'HR Remark', ja: '人事備考' },
+  managerRemark: { zh: '经理说明', en: 'Manager Remark', ja: 'マネージャー備考' },
+  amount: { zh: '金额', en: 'Amount', ja: '金額' },
+  title: { zh: '申请标题', en: 'Request Title', ja: '申請タイトル' },
+};
+
+const FALLBACK_ENUM_LABELS: Record<string, Record<string, Record<CardLang, string>>> = {
   leaveType: {
-    annual: '年假',
-    sick: '病假',
-    personal: '事假',
-    marriage: '婚假',
-    maternity: '产假',
-    paternity: '陪产假',
-    bereavement: '丧假',
-    comp: '调休',
-    other: '其他',
+    annual: { zh: '年假', en: 'Annual Leave', ja: '年次有給休暇' },
+    sick: { zh: '病假', en: 'Sick Leave', ja: '病気休暇' },
+    personal: { zh: '事假', en: 'Personal Leave', ja: '私用休暇' },
+    marriage: { zh: '婚假', en: 'Marriage Leave', ja: '結婚休暇' },
+    maternity: { zh: '产假', en: 'Maternity Leave', ja: '産前産後休暇' },
+    paternity: { zh: '陪产假', en: 'Paternity Leave', ja: '育児休暇' },
+    bereavement: { zh: '丧假', en: 'Bereavement Leave', ja: '慶弔休暇' },
+    comp: { zh: '调休', en: 'Comp Time', ja: '代休' },
+    other: { zh: '其他', en: 'Other', ja: 'その他' },
   },
 };
 
@@ -151,11 +279,19 @@ function unwrapEnvelope<T>(raw: unknown): T {
   return cur as T;
 }
 
-function resolveLocalizedLabel(label: FormVariable['label']): string | undefined {
+function resolveLocalizedLabel(
+  label: FormVariable['label'] | Record<string, string> | null | undefined,
+  lang: CardLang,
+): string | undefined {
   if (!label) return undefined;
   if (typeof label === 'string') return label.trim() || undefined;
   if (typeof label === 'object') {
-    const candidate = label.zh_cn || label.zh || label.en_us || label.en || label.ja_jp;
+    const candidate =
+      lang === 'en'
+        ? label.en_us || label.en || label.zh_cn || label.zh || label.ja_jp || label.ja
+        : lang === 'ja'
+          ? label.ja_jp || label.ja || label.en_us || label.en || label.zh_cn || label.zh
+          : label.zh_cn || label.zh || label.en_us || label.en || label.ja_jp || label.ja;
     return typeof candidate === 'string' && candidate.trim() ? candidate.trim() : undefined;
   }
   return undefined;
@@ -201,15 +337,23 @@ function extractFormJsFields(schema: Record<string, unknown> | null | undefined)
   return fields;
 }
 
-function buildFieldDescriptorMap(meta: ProcessFormMeta | null): Map<string, FieldDescriptor> {
+function buildFieldDescriptorMap(
+  meta: ProcessFormMeta | null,
+  lang: CardLang,
+): Map<string, FieldDescriptor> {
   const map = new Map<string, FieldDescriptor>();
 
-  // Lowest priority: built-in friendly fallback dictionary.
-  for (const [key, label] of Object.entries(FALLBACK_FIELD_LABELS)) {
+  // Lowest priority: built-in localized fallback dictionary.
+  for (const [key, labels] of Object.entries(FALLBACK_FIELD_LABELS)) {
+    const enumSource = FALLBACK_ENUM_LABELS[key] ?? {};
+    const options: Record<string, string> = {};
+    for (const [enumVal, enumLabels] of Object.entries(enumSource)) {
+      options[enumVal] = enumLabels[lang] || enumLabels.zh;
+    }
     map.set(key, {
       key,
-      label,
-      options: { ...(FALLBACK_ENUM_LABELS[key] ?? {}) },
+      label: labels[lang] || labels.zh,
+      options,
     });
   }
 
@@ -220,10 +364,10 @@ function buildFieldDescriptorMap(meta: ProcessFormMeta | null): Map<string, Fiel
       const existing = map.get(v.key);
       map.set(v.key, {
         key: v.key,
-        label: resolveLocalizedLabel(v.label) || existing?.label || v.key,
+        label: resolveLocalizedLabel(v.label, lang) || existing?.label || v.key,
         type: v.type || existing?.type,
         required: v.required ?? existing?.required,
-        options: existing?.options ?? { ...(FALLBACK_ENUM_LABELS[v.key] ?? {}) },
+        options: existing?.options ?? {},
       });
     }
   }
@@ -232,12 +376,19 @@ function buildFieldDescriptorMap(meta: ProcessFormMeta | null): Map<string, Fiel
   if (Array.isArray(meta?.startCtx?.variables)) {
     for (const v of meta.startCtx.variables) {
       const existing = map.get(v.key);
+      const candidate = resolveLocalizedLabel(v.label, lang);
+      const useExistingFallback =
+        lang !== 'zh' &&
+        candidate &&
+        CJK_RE.test(candidate) &&
+        existing?.label &&
+        !CJK_RE.test(existing.label);
       map.set(v.key, {
         key: v.key,
-        label: resolveLocalizedLabel(v.label) || existing?.label || v.key,
+        label: useExistingFallback ? existing!.label : candidate || existing?.label || v.key,
         type: v.type || existing?.type,
         required: v.required ?? existing?.required,
-        options: existing?.options ?? { ...(FALLBACK_ENUM_LABELS[v.key] ?? {}) },
+        options: existing?.options ?? {},
       });
     }
   }
@@ -245,9 +396,15 @@ function buildFieldDescriptorMap(meta: ProcessFormMeta | null): Map<string, Fiel
   // Highest priority: form-js schema components (exact labels and enum option lists).
   for (const field of extractFormJsFields(meta?.startCtx?.schema)) {
     const existing = map.get(field.key);
+    const useExistingFallback =
+      lang !== 'zh' &&
+      field.label &&
+      CJK_RE.test(field.label) &&
+      existing?.label &&
+      !CJK_RE.test(existing.label);
     map.set(field.key, {
       key: field.key,
-      label: field.label || existing?.label || field.key,
+      label: useExistingFallback ? existing!.label : field.label || existing?.label || field.key,
       type: field.type || existing?.type,
       required: field.required ?? existing?.required,
       options: { ...(existing?.options ?? {}), ...field.options },
@@ -260,17 +417,19 @@ function buildFieldDescriptorMap(meta: ProcessFormMeta | null): Map<string, Fiel
 function formatSummaryValue(
   key: string,
   value: unknown,
-  descriptor?: FieldDescriptor,
+  descriptor: FieldDescriptor | undefined,
+  lang: CardLang,
 ): string {
+  const copy = BPMN_CARD_COPY[lang];
   if (value === null || value === undefined || value === '') return '—';
-  if (typeof value === 'boolean') return value ? '是' : '否';
+  if (typeof value === 'boolean') return value ? copy.yes : copy.no;
   if (typeof value === 'number') {
-    if (key.toLowerCase().includes('days')) return `${value} 天`;
-    if (key === 'requestedMinutes') return `${value} 分钟`;
+    if (key.toLowerCase().includes('days')) return copy.daysUnit(value);
+    if (key === 'requestedMinutes') return copy.minutesUnit(value);
     return String(value);
   }
   if (typeof value === 'string') {
-    const mapped = descriptor?.options[value] ?? FALLBACK_ENUM_LABELS[key]?.[value];
+    const mapped = descriptor?.options[value] ?? FALLBACK_ENUM_LABELS[key]?.[value]?.[lang];
     if (mapped) return mapped;
     return value;
   }
@@ -321,6 +480,7 @@ async function fetchProcessFormMeta(processKeyOrId: string): Promise<ProcessForm
 
   const meta: ProcessFormMeta = {
     processName: def.name || def.procDefKey || def.code || processKeyOrId,
+    processNameI18n: def.nameI18n ?? def.i18nName ?? null,
     procDefId,
     formKey: startCtx?.formKey ?? def.formKey ?? null,
     startCtx,
@@ -332,9 +492,11 @@ async function fetchProcessFormMeta(processKeyOrId: string): Promise<ProcessForm
 
 /**
  * Pluggable L1 semantic summary card + L3 wide portal modal for `bpmn_start_process`.
- * Supports custom React forms, form-js WebComponents, and a structured fallback editor.
+ * Supports custom React forms, form-js WebComponents, structured fallback editing,
+ * and zh / en / ja localization.
  */
 export function BpmnStartProcessToolCard({
+  locale,
   args,
   isWaitingApproval,
   isTicketExpired,
@@ -344,6 +506,10 @@ export function BpmnStartProcessToolCard({
   onApplyModifiedArgs,
   onApprove,
 }: BpmnStartProcessToolCardProps) {
+  const { i18n } = useTranslation();
+  const lang = normalizeCardLang(locale || i18n?.language);
+  const copy = BPMN_CARD_COPY[lang];
+
   const processKeyOrId = typeof args?.processKeyOrId === 'string' ? args.processKeyOrId.trim() : '';
   const initialTitle = typeof args?.title === 'string' ? args.title : '';
   const businessKey = typeof args?.businessKey === 'string' ? args.businessKey : undefined;
@@ -392,7 +558,7 @@ export function BpmnStartProcessToolCard({
     };
   }, [processKeyOrId]);
 
-  const fieldMap = useMemo(() => buildFieldDescriptorMap(meta), [meta]);
+  const fieldMap = useMemo(() => buildFieldDescriptorMap(meta, lang), [lang, meta]);
   const customFormEntry = useMemo(
     () => resolveAdminCustomFormEntry(meta?.formKey),
     [meta?.formKey],
@@ -438,7 +604,7 @@ export function BpmnStartProcessToolCard({
       entries.push({
         key,
         label: descriptor?.label || key,
-        displayValue: formatSummaryValue(key, value, descriptor),
+        displayValue: formatSummaryValue(key, value, descriptor, lang),
       });
     };
 
@@ -452,7 +618,7 @@ export function BpmnStartProcessToolCard({
       pushEntry(key, value);
     }
     return entries;
-  }, [declaredFieldOrder, declaredFormKeys, fieldMap, rawVariables]);
+  }, [declaredFieldOrder, declaredFormKeys, fieldMap, lang, rawVariables]);
 
   const MAX_SUMMARY_FIELDS = 6;
   const visibleEntries = summaryEntries.slice(0, MAX_SUMMARY_FIELDS);
@@ -515,7 +681,7 @@ export function BpmnStartProcessToolCard({
       if (customFormEntry?.validate) {
         const errors = customFormEntry.validate(nextVars);
         if (errors.length > 0) {
-          setModalError(errors.join('；'));
+          setModalError(errors.join('; '));
           return;
         }
       }
@@ -551,7 +717,7 @@ export function BpmnStartProcessToolCard({
         await onApplyModifiedArgs(nextArgs, { approve: mode === 'approve' });
         setIsModalOpen(false);
       } catch (err: any) {
-        setModalError(err?.message || '保存失败，请检查表单内容后重试');
+        setModalError(err?.message || copy.saveFailed);
       } finally {
         setModalSavingMode(null);
       }
@@ -559,6 +725,7 @@ export function BpmnStartProcessToolCard({
     [
       args,
       businessKey,
+      copy.saveFailed,
       customFormEntry,
       declaredFormKeys,
       modalTitle,
@@ -576,7 +743,16 @@ export function BpmnStartProcessToolCard({
   }, [meta?.startCtx?.schema, meta?.startCtx?.variables, modalFormData]);
 
   const canEditInModal = isWaitingApproval && !isTicketExpired;
-  const displayProcessName = meta?.processName || processKeyOrId || '流程申请';
+  const localizedMetaName = resolveLocalizedLabel(meta?.processNameI18n, lang);
+  const demoFallbackName = DEMO_PROCESS_NAMES[processKeyOrId]?.[lang];
+  const displayProcessName =
+    lang !== 'zh'
+      ? (localizedMetaName && !CJK_RE.test(localizedMetaName) ? localizedMetaName : undefined) ||
+        demoFallbackName ||
+        (meta?.processName && !CJK_RE.test(meta.processName) ? meta.processName : undefined) ||
+        processKeyOrId ||
+        copy.defaultProcessTitle
+      : localizedMetaName || meta?.processName || demoFallbackName || processKeyOrId || copy.defaultProcessTitle;
 
   return (
     <div className="space-y-2" data-testid="bpmn-start-process-card">
@@ -592,7 +768,8 @@ export function BpmnStartProcessToolCard({
             </div>
             {initialTitle && (
               <div className="text-[11px] text-muted-foreground truncate">
-                流程：{displayProcessName}
+                {copy.processPrefix}
+                {displayProcessName}
               </div>
             )}
           </div>
@@ -622,13 +799,13 @@ export function BpmnStartProcessToolCard({
           </div>
         ) : (
           <div className="text-[11px] text-muted-foreground pt-1 border-t border-border/40 dark:border-neutral-800/70">
-            暂无可预览的业务字段
+            {copy.noPreviewFields}
           </div>
         )}
 
         {hiddenCount > 0 && (
           <div className="text-[10px] text-muted-foreground">
-            还有 {hiddenCount} 项字段，可在完整表单中查看与编辑
+            {copy.moreFieldsHint(hiddenCount)}
           </div>
         )}
 
@@ -643,7 +820,7 @@ export function BpmnStartProcessToolCard({
                 className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-border/70 dark:border-neutral-700 bg-background hover:bg-muted/70 dark:bg-neutral-900 dark:hover:bg-neutral-800 text-[11px] font-medium text-foreground transition-colors cursor-pointer disabled:opacity-50"
               >
                 <FileEdit className="w-3 h-3" />
-                <span>在完整表单中编辑</span>
+                <span>{copy.openFullForm}</span>
               </button>
             )}
           </div>
@@ -654,7 +831,7 @@ export function BpmnStartProcessToolCard({
             className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] text-muted-foreground hover:text-foreground hover:bg-muted/50 dark:hover:bg-neutral-800/60 transition-colors cursor-pointer"
           >
             <Code2 className="w-3 h-3" />
-            <span>{showRawArgs ? '收起原始 JSON' : '查看原始 JSON'}</span>
+            <span>{showRawArgs ? copy.hideRawJson : copy.showRawJson}</span>
           </button>
         </div>
       </div>
@@ -674,7 +851,7 @@ export function BpmnStartProcessToolCard({
             <div
               role="dialog"
               aria-modal="true"
-              aria-label={`编辑流程申请 - ${displayProcessName}`}
+              aria-label={`${copy.modalAriaPrefix}${displayProcessName}`}
               className="w-full max-w-3xl max-h-[88vh] flex flex-col rounded-xl border border-border dark:border-neutral-800 bg-background dark:bg-neutral-950 text-foreground shadow-2xl overflow-hidden"
             >
               {/* Modal header */}
@@ -684,12 +861,12 @@ export function BpmnStartProcessToolCard({
                     {displayProcessName}
                   </h2>
                   <p className="text-[11px] text-muted-foreground truncate">
-                    修改表单内容后可刷新票据确认，或直接保存并批准发起
+                    {copy.modalSubtitle}
                   </p>
                 </div>
                 <button
                   type="button"
-                  aria-label="关闭表单"
+                  aria-label={copy.closeForm}
                   disabled={Boolean(modalSavingMode)}
                   onClick={closeModal}
                   className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/70 dark:hover:bg-neutral-800 transition-colors cursor-pointer disabled:opacity-50"
@@ -712,12 +889,12 @@ export function BpmnStartProcessToolCard({
                 )}
 
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-muted-foreground">申请标题</span>
+                  <span className="text-xs font-medium text-muted-foreground">{copy.titleLabel}</span>
                   <input
                     type="text"
                     value={modalTitle}
                     onChange={(e) => setModalTitle(e.target.value)}
-                    placeholder={`例如：${displayProcessName}`}
+                    placeholder={`${copy.titlePlaceholderPrefix}${displayProcessName}`}
                     className="w-full rounded-md border border-border dark:border-neutral-700 bg-background dark:bg-neutral-900 px-3 py-1.5 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
                   />
                 </label>
@@ -737,6 +914,7 @@ export function BpmnStartProcessToolCard({
                   ) : hasFormJsSchema && meta?.startCtx?.schema ? (
                     <BpmnEmbed
                       tag="stm-bpmn-form"
+                      lang={lang}
                       attributes={{
                         schema: JSON.stringify(meta.startCtx.schema),
                         data: modalInitialJson,
@@ -774,7 +952,7 @@ export function BpmnStartProcessToolCard({
                                   onChange={(e) => updateField(e.target.value)}
                                   className="w-full rounded-md border border-border dark:border-neutral-700 bg-background dark:bg-neutral-900 px-2.5 py-1.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
                                 >
-                                  <option value="">请选择</option>
+                                  <option value="">{copy.selectPlaceholder}</option>
                                   {options.map(([optVal, optLabel]) => (
                                     <option key={optVal} value={optVal}>
                                       {optLabel}
@@ -829,7 +1007,7 @@ export function BpmnStartProcessToolCard({
                           className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground underline cursor-pointer"
                         >
                           <ExternalLink className="w-3 h-3" />
-                          <span>前往「发起申请」页面查看完整表单</span>
+                          <span>{copy.goToLaunchPage}</span>
                         </button>
                       </div>
                     </div>
@@ -845,7 +1023,7 @@ export function BpmnStartProcessToolCard({
                   onClick={closeModal}
                   className="px-3 py-1.5 rounded-md border border-border dark:border-neutral-700 bg-background dark:bg-neutral-900 hover:bg-muted/70 dark:hover:bg-neutral-800 text-xs font-medium text-foreground/85 transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  取消
+                  {copy.cancel}
                 </button>
                 <button
                   type="button"
@@ -855,7 +1033,7 @@ export function BpmnStartProcessToolCard({
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-border dark:border-neutral-700 bg-background dark:bg-neutral-900 hover:bg-muted/70 dark:hover:bg-neutral-800 text-xs font-medium text-foreground transition-colors cursor-pointer disabled:opacity-50"
                 >
                   {modalSavingMode === 'save' && <Loader2 className="w-3 h-3 animate-spin" />}
-                  <span>保存修改</span>
+                  <span>{copy.saveChanges}</span>
                 </button>
                 {onApprove && (
                   <button
@@ -866,7 +1044,7 @@ export function BpmnStartProcessToolCard({
                     className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
                   >
                     {modalSavingMode === 'approve' && <Loader2 className="w-3 h-3 animate-spin" />}
-                    <span>保存并批准发起</span>
+                    <span>{copy.saveAndStart}</span>
                   </button>
                 )}
               </div>

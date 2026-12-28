@@ -339,6 +339,7 @@ function WorkedStepsGroup({
                       executor={(inv as any).executor}
                       executionMode={(inv as any).executionMode}
                       toolLabel={(inv as any).toolLabel}
+                      locale={locale}
                       status={status}
                       args={parsedArgs}
                       result={inv.result}
@@ -674,6 +675,7 @@ export function AiMessageList({
                         executor={(inv as any).executor}
                         executionMode={(inv as any).executionMode}
                         toolLabel={(inv as any).toolLabel}
+                        locale={locale}
                         status={status}
                         args={parsedArgs}
                         result={inv.result}
