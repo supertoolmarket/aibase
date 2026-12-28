@@ -1,0 +1,766 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { apiGet, spaNavigate } from '@supertoolmarket/admin-ui';
+import { AlertCircle, ExternalLink, FileEdit, Loader2, Code2, X } from 'lucide-react';
+import BpmnEmbed from '../BpmnEmbed.js';
+import {
+  resolveAdminCustomFormEntry,
+  type FormVariable,
+} from '../custom-forms/bpmn-custom-forms.js';
+
+interface StartFormContextPayload {
+  formKey?: string | null;
+  procDefId?: string | null;
+  schema?: Record<string, unknown> | null;
+  data?: Record<string, unknown> | null;
+  variables?: FormVariable[];
+}
+
+interface LaunchableDefPayload {
+  id?: string;
+  name?: string;
+  procDefId?: string;
+  procDefKey?: string;
+  code?: string;
+  key?: string;
+  formKey?: string | null;
+}
+
+interface ProcessFormMeta {
+  processName?: string;
+  procDefId?: string;
+  formKey?: string | null;
+  startCtx: StartFormContextPayload | null;
+  fetchedAt: number;
+}
+
+interface FieldDescriptor {
+  key: string;
+  label: string;
+  type?: string;
+  required?: boolean;
+  options: Record<string, string>;
+}
+
+/** Minimal local copy of ToolCardCustomBodyProps to avoid a hard runtime dependency on ai-agent-ui. */
+export interface BpmnStartProcessToolCardProps {
+  toolName: string;
+  toolCallId?: string;
+  status: string;
+  args?: Record<string, unknown>;
+  result?: unknown;
+  isWaitingApproval: boolean;
+  isTicketExpired: boolean;
+  isSubmitting: boolean;
+  proposalVersion?: number;
+  showRawArgs: boolean;
+  onToggleRawArgs: () => void;
+  onApplyModifiedArgs: (
+    nextArgs: Record<string, unknown>,
+    options?: { approve?: boolean },
+  ) => Promise<void>;
+  onApprove?: (finalArgs?: Record<string, unknown>) => void | Promise<void>;
+  onReject?: (reason?: string) => void | Promise<void>;
+}
+
+const META_CACHE_TTL_MS = 60_000;
+const metaCache = new Map<string, ProcessFormMeta>();
+
+const FALLBACK_FIELD_LABELS: Record<string, string> = {
+  leaveType: '请假类型',
+  startDate: '开始日期',
+  endDate: '结束日期',
+  requestedDays: '申请天数',
+  leaveDays: '核准天数',
+  days: '请假天数',
+  reason: '事由说明',
+  handoverUserId: '工作交接人',
+  contactPhone: '联系电话',
+  targetTenantId: '目标租户',
+  requestedMinutes: '申请时长（分钟）',
+  hrRemark: '人事备注',
+  managerRemark: '经理说明',
+  amount: '金额',
+  title: '申请标题',
+};
+
+const FALLBACK_ENUM_LABELS: Record<string, Record<string, string>> = {
+  leaveType: {
+    annual: '年假',
+    sick: '病假',
+    personal: '事假',
+    marriage: '婚假',
+    maternity: '产假',
+    paternity: '陪产假',
+    bereavement: '丧假',
+    comp: '调休',
+    other: '其他',
+  },
+};
+
+const OPAQUE_ID_KEYS = new Set(['applicantId', 'applicantDeptId', 'initiatorId', 'initiatorDeptId']);
+const OPAQUE_ID_VALUE_RE =
+  /^(?:un|dept|usr|org|mem|tnt|acct)_[A-Za-z0-9_-]{6,}$|^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function unwrapEnvelope<T>(raw: unknown): T {
+  let cur: unknown = raw;
+  for (let i = 0; i < 3; i++) {
+    if (cur && typeof cur === 'object' && 'code' in cur && 'data' in cur) {
+      cur = (cur as { data: unknown }).data;
+    } else {
+      break;
+    }
+  }
+  return cur as T;
+}
+
+function resolveLocalizedLabel(label: FormVariable['label']): string | undefined {
+  if (!label) return undefined;
+  if (typeof label === 'string') return label.trim() || undefined;
+  if (typeof label === 'object') {
+    const candidate = label.zh_cn || label.zh || label.en_us || label.en || label.ja_jp;
+    return typeof candidate === 'string' && candidate.trim() ? candidate.trim() : undefined;
+  }
+  return undefined;
+}
+
+function extractFormJsFields(schema: Record<string, unknown> | null | undefined): FieldDescriptor[] {
+  if (!schema || !Array.isArray(schema.components)) return [];
+  const fields: FieldDescriptor[] = [];
+
+  const visit = (nodes: unknown[]) => {
+    for (const node of nodes) {
+      if (!node || typeof node !== 'object') continue;
+      const comp = node as Record<string, unknown>;
+      if (Array.isArray(comp.components)) {
+        visit(comp.components);
+      }
+      if (typeof comp.key === 'string' && comp.key.trim()) {
+        const options: Record<string, string> = {};
+        if (Array.isArray(comp.values)) {
+          for (const opt of comp.values) {
+            if (opt && typeof opt === 'object') {
+              const value = (opt as Record<string, unknown>).value;
+              const label = (opt as Record<string, unknown>).label;
+              if (value !== undefined && typeof label === 'string' && label.trim()) {
+                options[String(value)] = label.trim();
+              }
+            }
+          }
+        }
+        const validate = comp.validate as Record<string, unknown> | undefined;
+        fields.push({
+          key: comp.key.trim(),
+          label: typeof comp.label === 'string' && comp.label.trim() ? comp.label.trim() : comp.key.trim(),
+          type: typeof comp.type === 'string' ? comp.type : undefined,
+          required: Boolean(validate?.required),
+          options,
+        });
+      }
+    }
+  };
+
+  visit(schema.components);
+  return fields;
+}
+
+function buildFieldDescriptorMap(meta: ProcessFormMeta | null): Map<string, FieldDescriptor> {
+  const map = new Map<string, FieldDescriptor>();
+
+  // Lowest priority: built-in friendly fallback dictionary.
+  for (const [key, label] of Object.entries(FALLBACK_FIELD_LABELS)) {
+    map.set(key, {
+      key,
+      label,
+      options: { ...(FALLBACK_ENUM_LABELS[key] ?? {}) },
+    });
+  }
+
+  // Next: custom React form metadata.
+  const customEntry = resolveAdminCustomFormEntry(meta?.formKey);
+  if (customEntry?.variables) {
+    for (const v of customEntry.variables) {
+      const existing = map.get(v.key);
+      map.set(v.key, {
+        key: v.key,
+        label: resolveLocalizedLabel(v.label) || existing?.label || v.key,
+        type: v.type || existing?.type,
+        required: v.required ?? existing?.required,
+        options: existing?.options ?? { ...(FALLBACK_ENUM_LABELS[v.key] ?? {}) },
+      });
+    }
+  }
+
+  // Next: backend start-context variables.
+  if (Array.isArray(meta?.startCtx?.variables)) {
+    for (const v of meta.startCtx.variables) {
+      const existing = map.get(v.key);
+      map.set(v.key, {
+        key: v.key,
+        label: resolveLocalizedLabel(v.label) || existing?.label || v.key,
+        type: v.type || existing?.type,
+        required: v.required ?? existing?.required,
+        options: existing?.options ?? { ...(FALLBACK_ENUM_LABELS[v.key] ?? {}) },
+      });
+    }
+  }
+
+  // Highest priority: form-js schema components (exact labels and enum option lists).
+  for (const field of extractFormJsFields(meta?.startCtx?.schema)) {
+    const existing = map.get(field.key);
+    map.set(field.key, {
+      key: field.key,
+      label: field.label || existing?.label || field.key,
+      type: field.type || existing?.type,
+      required: field.required ?? existing?.required,
+      options: { ...(existing?.options ?? {}), ...field.options },
+    });
+  }
+
+  return map;
+}
+
+function formatSummaryValue(
+  key: string,
+  value: unknown,
+  descriptor?: FieldDescriptor,
+): string {
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'boolean') return value ? '是' : '否';
+  if (typeof value === 'number') {
+    if (key.toLowerCase().includes('days')) return `${value} 天`;
+    if (key === 'requestedMinutes') return `${value} 分钟`;
+    return String(value);
+  }
+  if (typeof value === 'string') {
+    const mapped = descriptor?.options[value] ?? FALLBACK_ENUM_LABELS[key]?.[value];
+    if (mapped) return mapped;
+    return value;
+  }
+  return JSON.stringify(value);
+}
+
+function isOpaqueInternalField(key: string, value: unknown): boolean {
+  if (OPAQUE_ID_KEYS.has(key)) return true;
+  if (typeof value === 'string' && OPAQUE_ID_VALUE_RE.test(value.trim())) return true;
+  return false;
+}
+
+async function fetchProcessFormMeta(processKeyOrId: string): Promise<ProcessFormMeta | null> {
+  const cached = metaCache.get(processKeyOrId);
+  if (cached && Date.now() - cached.fetchedAt < META_CACHE_TTL_MS) {
+    return cached;
+  }
+
+  const defRaw = await apiGet<unknown>(`/bpmn/defs/launchable/${encodeURIComponent(processKeyOrId)}`);
+  const def = unwrapEnvelope<LaunchableDefPayload | null>(defRaw);
+  if (!def) return null;
+
+  const procDefId = def.procDefId || def.id;
+  let startCtx: StartFormContextPayload | null = null;
+  if (procDefId) {
+    try {
+      const ctxRaw = await apiGet<unknown>(
+        `/form/start-context/${encodeURIComponent(procDefId)}`,
+        { usage: 'apply' },
+      );
+      startCtx = unwrapEnvelope<StartFormContextPayload | null>(ctxRaw) ?? null;
+    } catch {
+      startCtx = null;
+    }
+  }
+
+  const meta: ProcessFormMeta = {
+    processName: def.name || def.procDefKey || def.code || processKeyOrId,
+    procDefId,
+    formKey: startCtx?.formKey ?? def.formKey ?? null,
+    startCtx,
+    fetchedAt: Date.now(),
+  };
+  metaCache.set(processKeyOrId, meta);
+  return meta;
+}
+
+/**
+ * Pluggable L1 semantic summary card + L3 wide portal modal for `bpmn_start_process`.
+ * Supports custom React forms, form-js WebComponents, and a structured fallback editor.
+ */
+export function BpmnStartProcessToolCard({
+  args,
+  isWaitingApproval,
+  isTicketExpired,
+  isSubmitting,
+  showRawArgs,
+  onToggleRawArgs,
+  onApplyModifiedArgs,
+  onApprove,
+}: BpmnStartProcessToolCardProps) {
+  const processKeyOrId = typeof args?.processKeyOrId === 'string' ? args.processKeyOrId.trim() : '';
+  const initialTitle = typeof args?.title === 'string' ? args.title : '';
+  const businessKey = typeof args?.businessKey === 'string' ? args.businessKey : undefined;
+  const rawVariables =
+    args?.variables && typeof args.variables === 'object' && !Array.isArray(args.variables)
+      ? (args.variables as Record<string, unknown>)
+      : {};
+
+  const [meta, setMeta] = useState<ProcessFormMeta | null>(() =>
+    processKeyOrId ? metaCache.get(processKeyOrId) ?? null : null,
+  );
+  const [metaLoading, setMetaLoading] = useState(false);
+
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [modalTitle, setModalTitle] = useState(initialTitle);
+  const [modalFormData, setModalFormData] = useState<Record<string, unknown>>({});
+  const [modalInitialJson, setModalInitialJson] = useState('{}');
+  const [modalError, setModalError] = useState<string | null>(null);
+  const [modalSavingMode, setModalSavingMode] = useState<'save' | 'approve' | null>(null);
+  const modalFormDataRef = useRef<Record<string, unknown>>({});
+
+  useEffect(() => {
+    if (!processKeyOrId) {
+      setMeta(null);
+      return;
+    }
+    const cached = metaCache.get(processKeyOrId);
+    if (cached && Date.now() - cached.fetchedAt < META_CACHE_TTL_MS) {
+      setMeta(cached);
+      return;
+    }
+    let alive = true;
+    setMetaLoading(true);
+    fetchProcessFormMeta(processKeyOrId)
+      .then((loaded) => {
+        if (alive && loaded) setMeta(loaded);
+      })
+      .catch(() => {
+        // Silently degrade to built-in friendly labels and structured fallback form.
+      })
+      .finally(() => {
+        if (alive) setMetaLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [processKeyOrId]);
+
+  const fieldMap = useMemo(() => buildFieldDescriptorMap(meta), [meta]);
+  const customFormEntry = useMemo(
+    () => resolveAdminCustomFormEntry(meta?.formKey),
+    [meta?.formKey],
+  );
+  const hasFormJsSchema = Boolean(
+    !customFormEntry &&
+      meta?.startCtx?.schema &&
+      typeof meta.startCtx.schema === 'object' &&
+      Array.isArray((meta.startCtx.schema as Record<string, unknown>).components),
+  );
+
+  const summaryEntries = useMemo(() => {
+    const entries: Array<{ key: string; label: string; displayValue: string }> = [];
+    const requestedDays = rawVariables.requestedDays;
+
+    for (const [key, value] of Object.entries(rawVariables)) {
+      if (value === undefined || value === null || value === '') continue;
+      if (isOpaqueInternalField(key, value)) continue;
+      // Omit duplicate leaveDays when it mirrors requestedDays.
+      if (key === 'leaveDays' && requestedDays !== undefined && Number(value) === Number(requestedDays)) {
+        continue;
+      }
+      const descriptor = fieldMap.get(key);
+      entries.push({
+        key,
+        label: descriptor?.label || key,
+        displayValue: formatSummaryValue(key, value, descriptor),
+      });
+    }
+    return entries;
+  }, [fieldMap, rawVariables]);
+
+  const MAX_SUMMARY_FIELDS = 6;
+  const visibleEntries = summaryEntries.slice(0, MAX_SUMMARY_FIELDS);
+  const hiddenCount = Math.max(0, summaryEntries.length - MAX_SUMMARY_FIELDS);
+
+  const openModal = useCallback(() => {
+    const seeded: Record<string, unknown> = {
+      ...(meta?.startCtx?.data ?? {}),
+      ...rawVariables,
+    };
+    setModalTitle(initialTitle);
+    setModalFormData(seeded);
+    modalFormDataRef.current = seeded;
+    setModalInitialJson(JSON.stringify(seeded));
+    setModalError(null);
+    setIsModalOpen(true);
+  }, [initialTitle, meta?.startCtx?.data, rawVariables]);
+
+  const closeModal = useCallback(() => {
+    if (modalSavingMode) return;
+    setIsModalOpen(false);
+    setModalError(null);
+  }, [modalSavingMode]);
+
+  useEffect(() => {
+    if (!isModalOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        closeModal();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isModalOpen, closeModal]);
+
+  const handleFormJsChange = useCallback((event: Event) => {
+    const customEvent = event as CustomEvent<{ data?: Record<string, unknown> }>;
+    const next = customEvent.detail?.data;
+    if (next && typeof next === 'object') {
+      const merged = { ...modalFormDataRef.current, ...next };
+      modalFormDataRef.current = merged;
+      setModalFormData(merged);
+    }
+  }, []);
+
+  const handleSubmitModal = useCallback(
+    async (mode: 'save' | 'approve') => {
+      setModalError(null);
+      let nextVars: Record<string, unknown> = { ...modalFormDataRef.current };
+
+      if (customFormEntry?.validate) {
+        const errors = customFormEntry.validate(nextVars);
+        if (errors.length > 0) {
+          setModalError(errors.join('；'));
+          return;
+        }
+      }
+      if (customFormEntry?.normalizeSubmitData) {
+        nextVars = customFormEntry.normalizeSubmitData(nextVars);
+      }
+
+      const nextArgs: Record<string, unknown> = {
+        ...args,
+        processKeyOrId,
+        ...(modalTitle.trim() ? { title: modalTitle.trim() } : {}),
+        ...(businessKey ? { businessKey } : {}),
+        variables: nextVars,
+      };
+
+      setModalSavingMode(mode);
+      try {
+        await onApplyModifiedArgs(nextArgs, { approve: mode === 'approve' });
+        setIsModalOpen(false);
+      } catch (err: any) {
+        setModalError(err?.message || '保存失败，请检查表单内容后重试');
+      } finally {
+        setModalSavingMode(null);
+      }
+    },
+    [args, businessKey, customFormEntry, modalTitle, onApplyModifiedArgs, processKeyOrId],
+  );
+
+  const fallbackFields = useMemo(() => {
+    const keys = new Set<string>(Object.keys(modalFormData));
+    for (const v of meta?.startCtx?.variables ?? []) keys.add(v.key);
+    for (const f of extractFormJsFields(meta?.startCtx?.schema)) keys.add(f.key);
+    return Array.from(keys).filter((k) => !OPAQUE_ID_KEYS.has(k));
+  }, [meta?.startCtx?.schema, meta?.startCtx?.variables, modalFormData]);
+
+  const canEditInModal = isWaitingApproval && !isTicketExpired;
+  const displayProcessName = meta?.processName || processKeyOrId || '流程申请';
+
+  return (
+    <div className="space-y-2" data-testid="bpmn-start-process-card">
+      {/* L1 Semantic Summary Card */}
+      <div className="rounded-lg border border-border/60 dark:border-neutral-800 bg-background/70 dark:bg-neutral-950/45 px-3 py-2.5 space-y-2">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 space-y-0.5">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-foreground truncate">
+              <span className="truncate">{initialTitle || displayProcessName}</span>
+              {metaLoading && (
+                <Loader2 className="w-3 h-3 animate-spin text-muted-foreground shrink-0" />
+              )}
+            </div>
+            {initialTitle && (
+              <div className="text-[11px] text-muted-foreground truncate">
+                流程：{displayProcessName}
+              </div>
+            )}
+          </div>
+          {processKeyOrId && (
+            <span className="shrink-0 font-mono text-[10px] px-1.5 py-0.5 rounded bg-muted/60 dark:bg-neutral-800/70 text-muted-foreground">
+              {processKeyOrId}
+            </span>
+          )}
+        </div>
+
+        {visibleEntries.length > 0 ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 pt-1.5 border-t border-border/40 dark:border-neutral-800/70">
+            {visibleEntries.map((item) => (
+              <div key={item.key} className="flex items-baseline gap-1.5 min-w-0 text-[11px]">
+                <span className="text-muted-foreground shrink-0">{item.label}</span>
+                <span
+                  className="text-foreground/90 font-medium truncate"
+                  title={item.displayValue}
+                >
+                  {item.displayValue}
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="text-[11px] text-muted-foreground pt-1 border-t border-border/40 dark:border-neutral-800/70">
+            暂无可预览的业务字段
+          </div>
+        )}
+
+        {hiddenCount > 0 && (
+          <div className="text-[10px] text-muted-foreground">
+            还有 {hiddenCount} 项字段，可在完整表单中查看与编辑
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-border/40 dark:border-neutral-800/70">
+          <div className="flex items-center gap-2">
+            {canEditInModal && (
+              <button
+                type="button"
+                data-testid="bpmn-hitl-open-form-btn"
+                disabled={isSubmitting}
+                onClick={openModal}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-border/70 dark:border-neutral-700 bg-background hover:bg-muted/70 dark:bg-neutral-900 dark:hover:bg-neutral-800 text-[11px] font-medium text-foreground transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <FileEdit className="w-3 h-3" />
+                <span>在完整表单中编辑</span>
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            data-testid="bpmn-hitl-toggle-raw-btn"
+            onClick={onToggleRawArgs}
+            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] text-muted-foreground hover:text-foreground hover:bg-muted/50 dark:hover:bg-neutral-800/60 transition-colors cursor-pointer"
+          >
+            <Code2 className="w-3 h-3" />
+            <span>{showRawArgs ? '收起原始 JSON' : '查看原始 JSON'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* L3 Wide Business Form Modal */}
+      {isModalOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/50 backdrop-blur-[1px] p-4 stm-agent-root"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) {
+                closeModal();
+              }
+            }}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={`编辑流程申请 - ${displayProcessName}`}
+              className="w-full max-w-3xl max-h-[88vh] flex flex-col rounded-xl border border-border dark:border-neutral-800 bg-background dark:bg-neutral-950 text-foreground shadow-2xl overflow-hidden"
+            >
+              {/* Modal header */}
+              <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-border/70 dark:border-neutral-800 shrink-0">
+                <div className="min-w-0">
+                  <h2 className="text-sm font-semibold text-foreground truncate">
+                    {displayProcessName}
+                  </h2>
+                  <p className="text-[11px] text-muted-foreground truncate">
+                    修改表单内容后可刷新票据确认，或直接保存并批准发起
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="关闭表单"
+                  disabled={Boolean(modalSavingMode)}
+                  onClick={closeModal}
+                  className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/70 dark:hover:bg-neutral-800 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Modal body */}
+              <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+                {modalError && (
+                  <div
+                    role="alert"
+                    data-testid="bpmn-hitl-form-error"
+                    className="flex items-start gap-2 rounded-lg border border-red-200/90 dark:border-red-900/60 bg-red-50/80 dark:bg-red-950/40 px-3 py-2 text-xs text-red-700 dark:text-red-300"
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600 dark:text-red-400" />
+                    <span className="break-words">{modalError}</span>
+                  </div>
+                )}
+
+                <label className="block space-y-1">
+                  <span className="text-xs font-medium text-muted-foreground">申请标题</span>
+                  <input
+                    type="text"
+                    value={modalTitle}
+                    onChange={(e) => setModalTitle(e.target.value)}
+                    placeholder={`例如：${displayProcessName}`}
+                    className="w-full rounded-md border border-border dark:border-neutral-700 bg-background dark:bg-neutral-900 px-3 py-1.5 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                  />
+                </label>
+
+                <div className="rounded-lg border border-border/60 dark:border-neutral-800 p-4 bg-muted/15 dark:bg-neutral-900/30">
+                  {customFormEntry ? (
+                    <customFormEntry.Component
+                      context={{ usage: 'apply', data: modalFormData }}
+                      value={modalFormData}
+                      readonly={false}
+                      onChange={(nextVal) => {
+                        const merged = { ...modalFormDataRef.current, ...nextVal };
+                        modalFormDataRef.current = merged;
+                        setModalFormData(merged);
+                      }}
+                    />
+                  ) : hasFormJsSchema && meta?.startCtx?.schema ? (
+                    <BpmnEmbed
+                      tag="stm-bpmn-form"
+                      attributes={{
+                        schema: JSON.stringify(meta.startCtx.schema),
+                        data: modalInitialJson,
+                        usage: 'apply',
+                      }}
+                      events={{
+                        'stm-form-change': handleFormJsChange,
+                      }}
+                    />
+                  ) : (
+                    <div className="space-y-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {fallbackFields.map((key) => {
+                          const descriptor = fieldMap.get(key);
+                          const value = modalFormData[key];
+                          const label = descriptor?.label || key;
+                          const options = descriptor?.options ? Object.entries(descriptor.options) : [];
+                          const updateField = (nextVal: unknown) => {
+                            const merged = { ...modalFormDataRef.current, [key]: nextVal };
+                            modalFormDataRef.current = merged;
+                            setModalFormData(merged);
+                          };
+
+                          return (
+                            <label key={key} className="block space-y-1">
+                              <span className="text-xs font-medium text-muted-foreground">
+                                {label}
+                                {descriptor?.required && (
+                                  <span className="text-red-500 ml-0.5">*</span>
+                                )}
+                              </span>
+                              {options.length > 0 ? (
+                                <select
+                                  value={value == null ? '' : String(value)}
+                                  onChange={(e) => updateField(e.target.value)}
+                                  className="w-full rounded-md border border-border dark:border-neutral-700 bg-background dark:bg-neutral-900 px-2.5 py-1.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                                >
+                                  <option value="">请选择</option>
+                                  {options.map(([optVal, optLabel]) => (
+                                    <option key={optVal} value={optVal}>
+                                      {optLabel}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : typeof value === 'boolean' ? (
+                                <div className="flex items-center h-8">
+                                  <input
+                                    type="checkbox"
+                                    checked={value}
+                                    onChange={(e) => updateField(e.target.checked)}
+                                  />
+                                </div>
+                              ) : key === 'reason' || (typeof value === 'string' && value.length > 60) ? (
+                                <textarea
+                                  rows={3}
+                                  value={value == null ? '' : String(value)}
+                                  onChange={(e) => updateField(e.target.value)}
+                                  className="w-full rounded-md border border-border dark:border-neutral-700 bg-background dark:bg-neutral-900 px-2.5 py-1.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                                />
+                              ) : (
+                                <input
+                                  type={
+                                    typeof value === 'number' || descriptor?.type === 'number'
+                                      ? 'number'
+                                      : key.toLowerCase().includes('date')
+                                        ? 'date'
+                                        : 'text'
+                                  }
+                                  value={value == null ? '' : String(value)}
+                                  onChange={(e) => {
+                                    const raw = e.target.value;
+                                    const isNumeric =
+                                      typeof value === 'number' || descriptor?.type === 'number';
+                                    updateField(isNumeric && raw !== '' ? Number(raw) : raw);
+                                  }}
+                                  className="w-full rounded-md border border-border dark:border-neutral-700 bg-background dark:bg-neutral-900 px-2.5 py-1.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                                />
+                              )}
+                            </label>
+                          );
+                        })}
+                      </div>
+                      <div className="flex justify-end pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            closeModal();
+                            spaNavigate('/bpm/launch');
+                          }}
+                          className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground underline cursor-pointer"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                          <span>前往「发起申请」页面查看完整表单</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Modal footer */}
+              <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-border/70 dark:border-neutral-800 bg-muted/20 dark:bg-neutral-900/40 shrink-0">
+                <button
+                  type="button"
+                  disabled={Boolean(modalSavingMode)}
+                  onClick={closeModal}
+                  className="px-3 py-1.5 rounded-md border border-border dark:border-neutral-700 bg-background dark:bg-neutral-900 hover:bg-muted/70 dark:hover:bg-neutral-800 text-xs font-medium text-foreground/85 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  data-testid="bpmn-hitl-form-save-btn"
+                  disabled={Boolean(modalSavingMode) || isSubmitting}
+                  onClick={() => void handleSubmitModal('save')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-border dark:border-neutral-700 bg-background dark:bg-neutral-900 hover:bg-muted/70 dark:hover:bg-neutral-800 text-xs font-medium text-foreground transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {modalSavingMode === 'save' && <Loader2 className="w-3 h-3 animate-spin" />}
+                  <span>保存修改</span>
+                </button>
+                {onApprove && (
+                  <button
+                    type="button"
+                    data-testid="bpmn-hitl-form-approve-btn"
+                    disabled={Boolean(modalSavingMode) || isSubmitting}
+                    onClick={() => void handleSubmitModal('approve')}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {modalSavingMode === 'approve' && <Loader2 className="w-3 h-3 animate-spin" />}
+                    <span>保存并批准发起</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+    </div>
+  );
+}

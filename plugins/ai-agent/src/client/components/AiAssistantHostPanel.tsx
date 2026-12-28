@@ -1,5 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { spaNavigate, useAuthStore } from '@supertoolmarket/admin-ui';
+import {
+  spaNavigate,
+  useAuthStore,
+  useExtensionAiToolCardRenderers,
+} from '@supertoolmarket/admin-ui';
 import {
   AI_PERMISSIONS,
   type AiMemorySettings,
@@ -8,7 +12,11 @@ import {
   type AiUserMemoryItem,
   type ResolvedSkillView,
 } from '@supertoolmarket/ai-agent-core';
-import { AiAssistantWorkspace } from '@supertoolmarket/ai-agent-ui';
+import {
+  AiAssistantWorkspace,
+  ToolCardRendererProvider,
+  type ToolCardBodyRenderer,
+} from '@supertoolmarket/ai-agent-ui';
 import { admin2SilentAiAdminApi } from '../context/Admin2AiHostAdapter.js';
 import { useAiAssistant, useOptionalAiAssistant } from '../context/AiAssistantProvider.js';
 import { AiAssistantChat } from './AiAssistantChat.js';
@@ -212,6 +220,17 @@ function AiAssistantHostPanelInner() {
     return base;
   }, [skillViews]);
 
+  const extensionToolCardRenderers = useExtensionAiToolCardRenderers();
+  const toolCardRenderers = useMemo(() => {
+    const map: Record<string, ToolCardBodyRenderer> = {};
+    for (const entry of extensionToolCardRenderers) {
+      if (entry?.toolName && entry?.component && !map[entry.toolName]) {
+        map[entry.toolName] = entry.component as ToolCardBodyRenderer;
+      }
+    }
+    return map;
+  }, [extensionToolCardRenderers]);
+
   const draftStorageKey = `ai-agent:draft:${currentTenantId || 'default'}:${currentSessionId || 'new'}`;
 
   return (
@@ -304,65 +323,67 @@ function AiAssistantHostPanelInner() {
       onManageExtensions={() => spaNavigate('/ai-agent/skills')}
       pinnedStorageKey="admin2_ai_pinned_tools"
       renderChat={({ inputPlusMenuItems, onOpenArtifact }) => (
-        <AiAssistantChat
-          key={currentSessionId}
-          isOpen={isOpen}
-          messages={messages}
-          isLoading={isLoading}
-          onSend={handleSendMessage}
-          onStop={stop}
-          onRetry={handleReload}
-          error={chatError}
-          isRetryable={isRetryable}
-          retryCountdown={retryCountdown}
-          cancelStage={cancelStage}
-          confirmedOperations={confirmedOperations}
-          reconcileRequired={reconcileRequired}
-          mode={effectiveMode}
-          onModeChange={setMode}
-          locale={locale}
-          onApproveTool={(params) => approveHitlTool(params)}
-          onRejectTool={(params) => rejectHitlTool(params)}
-          onRefreshToolTicket={(params) => refreshHitlTicket(params)}
-          onCardAction={handleCardAction}
-          onSubmitMcpElicitation={handleSubmitMcpElicitation}
-          onRefreshMcpOAuth={handleRefreshMcpOAuth}
-          viewport={sanitizedViewport}
-          mentionCandidates={mentionCandidates}
-          slashCommands={slashCommands}
-          draftStorageKey={draftStorageKey}
-          onOpenArtifact={onOpenArtifact}
-          onRegenerateMessage={(params) => {
-            void handleRegenerateMessage(params);
-          }}
-          onSwitchMessageRevision={handleSwitchMessageRevision}
-          onEditResendMessage={(messageId, newContent) => {
-            void handleEditResendMessage(messageId, newContent);
-          }}
-          onForkFromMessage={(messageId) => {
-            void handleForkFromMessage(messageId);
-          }}
-          sessionId={currentSessionId || undefined}
-          onSubmitFeedback={async (dto: any) => {
-            await admin2SilentAiAdminApi.submitAiMessageFeedback(dto);
-          }}
-          inputPlusMenuItems={inputPlusMenuItems}
-          modelReasoningConfig={{
-            models: availableModels,
-            selectedModelId,
-            onSelectModel: setSelectedModelId,
-            reasoningEffort,
-            supportedReasoningEfforts,
-            defaultReasoningEffort,
-            onChangeReasoningEffort: setReasoningEffort,
-          }}
-          onSubmitSchemaCard={async (event) => {
-            const summary = JSON.stringify(event.values);
-            await handleSendMessage(
-              `已提交动态表单 [${event.actionName}]（卡片 ${event.cardId}）：${summary}`,
-            );
-          }}
-        />
+        <ToolCardRendererProvider renderers={toolCardRenderers}>
+          <AiAssistantChat
+            key={currentSessionId}
+            isOpen={isOpen}
+            messages={messages}
+            isLoading={isLoading}
+            onSend={handleSendMessage}
+            onStop={stop}
+            onRetry={handleReload}
+            error={chatError}
+            isRetryable={isRetryable}
+            retryCountdown={retryCountdown}
+            cancelStage={cancelStage}
+            confirmedOperations={confirmedOperations}
+            reconcileRequired={reconcileRequired}
+            mode={effectiveMode}
+            onModeChange={setMode}
+            locale={locale}
+            onApproveTool={(params) => approveHitlTool(params)}
+            onRejectTool={(params) => rejectHitlTool(params)}
+            onRefreshToolTicket={(params) => refreshHitlTicket(params)}
+            onCardAction={handleCardAction}
+            onSubmitMcpElicitation={handleSubmitMcpElicitation}
+            onRefreshMcpOAuth={handleRefreshMcpOAuth}
+            viewport={sanitizedViewport}
+            mentionCandidates={mentionCandidates}
+            slashCommands={slashCommands}
+            draftStorageKey={draftStorageKey}
+            onOpenArtifact={onOpenArtifact}
+            onRegenerateMessage={(params) => {
+              void handleRegenerateMessage(params);
+            }}
+            onSwitchMessageRevision={handleSwitchMessageRevision}
+            onEditResendMessage={(messageId, newContent) => {
+              void handleEditResendMessage(messageId, newContent);
+            }}
+            onForkFromMessage={(messageId) => {
+              void handleForkFromMessage(messageId);
+            }}
+            sessionId={currentSessionId || undefined}
+            onSubmitFeedback={async (dto: any) => {
+              await admin2SilentAiAdminApi.submitAiMessageFeedback(dto);
+            }}
+            inputPlusMenuItems={inputPlusMenuItems}
+            modelReasoningConfig={{
+              models: availableModels,
+              selectedModelId,
+              onSelectModel: setSelectedModelId,
+              reasoningEffort,
+              supportedReasoningEfforts,
+              defaultReasoningEffort,
+              onChangeReasoningEffort: setReasoningEffort,
+            }}
+            onSubmitSchemaCard={async (event) => {
+              const summary = JSON.stringify(event.values);
+              await handleSendMessage(
+                `已提交动态表单 [${event.actionName}]（卡片 ${event.cardId}）：${summary}`,
+              );
+            }}
+          />
+        </ToolCardRendererProvider>
       )}
     />
   );

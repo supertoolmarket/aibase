@@ -887,6 +887,119 @@ export function LeaveHrDemoForm({ context, value, readonly, onChange }: HostForm
 
 let adminCustomFormsRegistered = false;
 
+const SUDO_FORM_VARIABLES: FormVariable[] = [
+  { key: 'reason', label: { zh_cn: '提权原因', en_us: 'Elevation Reason', ja_jp: '昇格理由' }, type: 'string', required: true },
+  { key: 'targetTenantId', label: { zh_cn: '目标租户', en_us: 'Target Tenant', ja_jp: '対象テナント' }, type: 'string' },
+  { key: 'requestedMinutes', label: { zh_cn: '申请时长(分钟)', en_us: 'Duration (Minutes)', ja_jp: '申請時間(分)' }, type: 'number' },
+];
+
+const CUSTOM_LEAVE_FORM_VARIABLES: FormVariable[] = [
+  { key: 'days', label: { zh_cn: '请假天数', en_us: 'Leave Days', ja_jp: '休暇日数' }, type: 'number', required: true },
+  { key: 'reason', label: { zh_cn: '请假事由', en_us: 'Leave Reason', ja_jp: '休暇理由' }, type: 'string', required: true },
+];
+
+const LEAVE_APPLY_DEMO_VARIABLES: FormVariable[] = [
+  { key: 'applicantId', label: { zh_cn: '发起人', en_us: 'Applicant', ja_jp: '申請者' }, type: 'string', required: true },
+  { key: 'applicantDeptId', label: { zh_cn: '发起人部门', en_us: 'Department', ja_jp: '所属部署' }, type: 'string', required: true },
+  { key: 'handoverUserId', label: { zh_cn: '工作交接人', en_us: 'Handover To', ja_jp: '引継担当者' }, type: 'string' },
+  { key: 'leaveType', label: { zh_cn: '请假类型', en_us: 'Leave Type', ja_jp: '休暇種別' }, type: 'string', required: true },
+  { key: 'startDate', label: { zh_cn: '开始日期', en_us: 'Start Date', ja_jp: '開始日' }, type: 'string', required: true },
+  { key: 'endDate', label: { zh_cn: '结束日期', en_us: 'End Date', ja_jp: '終了日' }, type: 'string', required: true },
+  { key: 'requestedDays', label: { zh_cn: '申请天数', en_us: 'Requested Days', ja_jp: '申請日数' }, type: 'number', required: true },
+  { key: 'reason', label: { zh_cn: '请假事由', en_us: 'Reason', ja_jp: '休暇理由' }, type: 'string', required: true },
+  { key: 'contactPhone', label: { zh_cn: '紧急联系电话', en_us: 'Emergency Phone', ja_jp: '緊急連絡先' }, type: 'string' },
+  { key: 'leaveDays', label: { zh_cn: '核准天数', en_us: 'Approved Days', ja_jp: '承認日数' }, type: 'number' },
+];
+
+const LEAVE_HR_DEMO_VARIABLES: FormVariable[] = [
+  { key: 'applicantId', label: { zh_cn: '发起人', en_us: 'Applicant', ja_jp: '申請者' }, type: 'string' },
+  { key: 'applicantDeptId', label: { zh_cn: '发起人部门', en_us: 'Department', ja_jp: '所属部署' }, type: 'string' },
+  { key: 'leaveType', label: { zh_cn: '请假类型', en_us: 'Leave Type', ja_jp: '休暇種別' }, type: 'string' },
+  { key: 'startDate', label: { zh_cn: '开始日期', en_us: 'Start Date', ja_jp: '開始日' }, type: 'string' },
+  { key: 'endDate', label: { zh_cn: '结束日期', en_us: 'End Date', ja_jp: '終了日' }, type: 'string' },
+  { key: 'requestedDays', label: { zh_cn: '申请天数', en_us: 'Requested Days', ja_jp: '申請日数' }, type: 'number' },
+  { key: 'leaveDays', label: { zh_cn: '核准天数', en_us: 'Approved Days', ja_jp: '承認日数' }, type: 'number' },
+  { key: 'managerRemark', label: { zh_cn: '经理说明', en_us: 'Manager Remark', ja_jp: 'マネージャー備考' }, type: 'string' },
+  { key: 'yearUsedDays', label: { zh_cn: '年内已休天数', en_us: 'Year Used Days', ja_jp: '年内取得済日数' }, type: 'number', required: true },
+  { key: 'yearTotalDays', label: { zh_cn: '本次后累计天数', en_us: 'Year Total Days', ja_jp: '今回後累計日数' }, type: 'number', required: true },
+  { key: 'hrRemark', label: { zh_cn: '人事备注', en_us: 'HR Remark', ja_jp: '人事備考' }, type: 'string' },
+];
+
+export interface AdminCustomFormEntry {
+  key: string;
+  name: string;
+  Component: React.ComponentType<HostFormProps>;
+  variables: FormVariable[];
+  validate?: (data: Record<string, unknown>) => string[];
+  normalizeSubmitData?: (data: Record<string, unknown>) => Record<string, unknown>;
+}
+
+const ADMIN_CUSTOM_FORM_ENTRIES: Record<string, AdminCustomFormEntry> = {
+  sudo_apply: {
+    key: 'sudo_apply',
+    name: 'Sudo 提权申请表单',
+    Component: SudoApplyForm,
+    variables: SUDO_FORM_VARIABLES,
+    validate: (data) => {
+      const reason = (data.reason as string)?.trim();
+      if (!reason) return ['请填写提权原因'];
+      if (reason.length < 8) return ['提权原因至少需要 8 个字符'];
+      return [];
+    },
+  },
+  custom_leave_flow: {
+    key: 'custom_leave_flow',
+    name: '请假申请表单 (React)',
+    Component: CustomLeaveForm,
+    variables: CUSTOM_LEAVE_FORM_VARIABLES,
+    validate: (data) => {
+      const days = data.days != null ? Number(data.days) : 0;
+      const errors: string[] = [];
+      if (!days || days <= 0) errors.push('请假天数必须大于 0');
+      const reason = (data.reason as string)?.trim();
+      if (!reason) errors.push('请假事由不能为空');
+      return errors;
+    },
+  },
+  leave_apply_demo: {
+    key: 'leave_apply_demo',
+    name: '请假申请表 (React 自定义)',
+    Component: LeaveApplyDemoForm,
+    variables: LEAVE_APPLY_DEMO_VARIABLES,
+    validate: (data) => {
+      const copy = LEAVE_FORM_COPY[normalizeFormLang()];
+      const days = data.requestedDays != null ? Number(data.requestedDays) : 0;
+      const errors: string[] = [];
+      if (!days || days <= 0) errors.push(copy.errDaysPositive);
+      const reason = (data.reason as string)?.trim();
+      if (!reason) errors.push(copy.errReasonRequired);
+      return errors;
+    },
+    normalizeSubmitData: (data) => ({
+      ...data,
+      requestedDays: Number(data.requestedDays),
+      leaveDays: Number(data.requestedDays),
+    }),
+  },
+  leave_hr_demo: {
+    key: 'leave_hr_demo',
+    name: '人事核算表 (React 自定义)',
+    Component: LeaveHrDemoForm,
+    variables: LEAVE_HR_DEMO_VARIABLES,
+  },
+};
+
+/**
+ * Resolve a built-in React custom form entry by raw formKey (supports optional "custom:" prefix).
+ */
+export function resolveAdminCustomFormEntry(formKey?: string | null): AdminCustomFormEntry | null {
+  if (!formKey || typeof formKey !== 'string') return null;
+  const trimmed = formKey.trim();
+  if (!trimmed) return null;
+  const normalized = trimmed.startsWith('custom:') ? trimmed.slice('custom:'.length) : trimmed;
+  return ADMIN_CUSTOM_FORM_ENTRIES[normalized] ?? ADMIN_CUSTOM_FORM_ENTRIES[trimmed] ?? null;
+}
+
 export async function registerAdminCustomForms(): Promise<void> {
   await ensureWcAssets();
   registerAdminCustomFields();
@@ -937,11 +1050,7 @@ export async function registerAdminCustomForms(): Promise<void> {
         },
       };
     },
-    variables: [
-      { key: 'reason', label: { zh_cn: '提权原因', en_us: 'Elevation Reason', ja_jp: '昇格理由' }, type: 'string', required: true },
-      { key: 'targetTenantId', label: { zh_cn: '目标租户', en_us: 'Target Tenant', ja_jp: '対象テナント' }, type: 'string' },
-      { key: 'requestedMinutes', label: { zh_cn: '申请时长(分钟)', en_us: 'Duration (Minutes)', ja_jp: '申請時間(分)' }, type: 'number' },
-    ],
+    variables: SUDO_FORM_VARIABLES,
   });
 
   const mountLeave = (container: HTMLElement, initialProps: HostFormProps) => {
@@ -983,11 +1092,6 @@ export async function registerAdminCustomForms(): Promise<void> {
     };
   };
 
-  const leaveVars: FormVariable[] = [
-    { key: 'days', label: { zh_cn: '请假天数', en_us: 'Leave Days', ja_jp: '休暇日数' }, type: 'number', required: true },
-    { key: 'reason', label: { zh_cn: '请假事由', en_us: 'Leave Reason', ja_jp: '休暇理由' }, type: 'string', required: true },
-  ];
-
   register('custom_leave_flow', {
     name: '请假申请表单 (React)',
     description: '员工请假申请详细信息，包含天数与请假事由',
@@ -995,7 +1099,7 @@ export async function registerAdminCustomForms(): Promise<void> {
     tags: ['请假', '人事', '考勤'],
     recommendedFor: ['leave_flow', 'annual_leave_flow', 'custom_leave_flow'],
     mount: mountLeave,
-    variables: leaveVars,
+    variables: CUSTOM_LEAVE_FORM_VARIABLES,
   });
 
   register('leave_apply_demo', {
@@ -1066,18 +1170,7 @@ export async function registerAdminCustomForms(): Promise<void> {
         },
       };
     },
-    variables: [
-      { key: 'applicantId', label: { zh_cn: '发起人', en_us: 'Applicant', ja_jp: '申請者' }, type: 'string', required: true },
-      { key: 'applicantDeptId', label: { zh_cn: '发起人部门', en_us: 'Department', ja_jp: '所属部署' }, type: 'string', required: true },
-      { key: 'handoverUserId', label: { zh_cn: '工作交接人', en_us: 'Handover To', ja_jp: '引継担当者' }, type: 'string' },
-      { key: 'leaveType', label: { zh_cn: '请假类型', en_us: 'Leave Type', ja_jp: '休暇種別' }, type: 'string', required: true },
-      { key: 'startDate', label: { zh_cn: '开始日期', en_us: 'Start Date', ja_jp: '開始日' }, type: 'string', required: true },
-      { key: 'endDate', label: { zh_cn: '结束日期', en_us: 'End Date', ja_jp: '終了日' }, type: 'string', required: true },
-      { key: 'requestedDays', label: { zh_cn: '申请天数', en_us: 'Requested Days', ja_jp: '申請日数' }, type: 'number', required: true },
-      { key: 'reason', label: { zh_cn: '请假事由', en_us: 'Reason', ja_jp: '休暇理由' }, type: 'string', required: true },
-      { key: 'contactPhone', label: { zh_cn: '紧急联系电话', en_us: 'Emergency Phone', ja_jp: '緊急連絡先' }, type: 'string' },
-      { key: 'leaveDays', label: { zh_cn: '核准天数', en_us: 'Approved Days', ja_jp: '承認日数' }, type: 'number' },
-    ],
+    variables: LEAVE_APPLY_DEMO_VARIABLES,
   });
 
   register('leave_hr_demo', {
@@ -1139,19 +1232,7 @@ export async function registerAdminCustomForms(): Promise<void> {
         },
       };
     },
-    variables: [
-      { key: 'applicantId', label: { zh_cn: '发起人', en_us: 'Applicant', ja_jp: '申請者' }, type: 'string' },
-      { key: 'applicantDeptId', label: { zh_cn: '发起人部门', en_us: 'Department', ja_jp: '所属部署' }, type: 'string' },
-      { key: 'leaveType', label: { zh_cn: '请假类型', en_us: 'Leave Type', ja_jp: '休暇種別' }, type: 'string' },
-      { key: 'startDate', label: { zh_cn: '开始日期', en_us: 'Start Date', ja_jp: '開始日' }, type: 'string' },
-      { key: 'endDate', label: { zh_cn: '结束日期', en_us: 'End Date', ja_jp: '終了日' }, type: 'string' },
-      { key: 'requestedDays', label: { zh_cn: '申请天数', en_us: 'Requested Days', ja_jp: '申請日数' }, type: 'number' },
-      { key: 'leaveDays', label: { zh_cn: '核准天数', en_us: 'Approved Days', ja_jp: '承認日数' }, type: 'number' },
-      { key: 'managerRemark', label: { zh_cn: '经理说明', en_us: 'Manager Remark', ja_jp: 'マネージャー備考' }, type: 'string' },
-      { key: 'yearUsedDays', label: { zh_cn: '年内已休天数', en_us: 'Year Used Days', ja_jp: '年内取得済日数' }, type: 'number', required: true },
-      { key: 'yearTotalDays', label: { zh_cn: '本次后累计天数', en_us: 'Year Total Days', ja_jp: '今回後累計日数' }, type: 'number', required: true },
-      { key: 'hrRemark', label: { zh_cn: '人事备注', en_us: 'HR Remark', ja_jp: '人事備考' }, type: 'string' },
-    ],
+    variables: LEAVE_HR_DEMO_VARIABLES,
   });
 
   adminCustomFormsRegistered = true;

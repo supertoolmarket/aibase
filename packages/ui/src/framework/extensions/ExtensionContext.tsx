@@ -147,6 +147,18 @@ export function useExtensionFormFields(entityType: string): Array<any> {
   return useMemo(() => (scopeAligned ? registry.getFormFields(entityType) : EMPTY_ARRAY), [registry, version, entityType, scopeAligned]);
 }
 
+export function useExtensionAiToolCardRenderers(): NonNullable<AdminDashboardExtensionConfig['aiToolCardRenderers']> {
+  const ctx = useContext(ExtensionContext);
+  const registry = ctx ? ctx.registry : defaultExtensionRegistry;
+  const version = ctx ? ctx.resourceVersion : registry.getResourceVersion();
+  const scopeAligned = ctx ? ctx.scopeAligned : true;
+
+  return useMemo(
+    () => (scopeAligned ? registry.getAiToolCardRenderers() : EMPTY_ARRAY),
+    [registry, version, scopeAligned],
+  );
+}
+
 export function useExtensionCapability<T = any>(id: string): T | undefined {
   const ctx = useContext(ExtensionContext);
   const registry = ctx ? ctx.registry : defaultExtensionRegistry;

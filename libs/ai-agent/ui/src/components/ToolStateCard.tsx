@@ -19,6 +19,10 @@ import {
   Clock,
 } from 'lucide-react';
 import { useAgentTheme, type AgentThemeColorMode } from './AgentThemeContext';
+import {
+  useToolCardRenderer,
+  type ToolCardBodyRenderer,
+} from './ToolCardRendererContext';
 import { extractErrorMessage } from '../utils/error';
 
 /**
@@ -80,6 +84,8 @@ export interface ToolStateCardProps extends React.HTMLAttributes<HTMLDivElement>
   regenerateDisabled?: boolean;
   /** Optional retry handler rendered on failed tool cards */
   onRetry?: () => void;
+  /** Optional custom body renderer overriding the default raw JSON args view */
+  customBodyRenderer?: ToolCardBodyRenderer;
   /** Compact spacing for steps nested inside a folded timeline */
   compact?: boolean;
   /** 自定义类名 */
@@ -130,6 +136,7 @@ export function ToolStateCard({
   onRegenerate,
   regenerateDisabled = false,
   onRetry,
+  customBodyRenderer,
   compact = false,
   className = '',
   themeColor,
@@ -139,6 +146,8 @@ export function ToolStateCard({
   const contextTheme = useAgentTheme();
   const effectiveThemeColor = themeColor ?? contextTheme.themeColor;
   const dataThemeAttr = effectiveThemeColor === 'full' ? 'full' : undefined;
+  const contextCustomBodyRenderer = useToolCardRenderer(toolName);
+  const CustomBodyRenderer = customBodyRenderer ?? contextCustomBodyRenderer;
 
   const isWaitingApproval = status === TaskStatus.WAITING_APPROVAL;
   const isRunning = status === TaskStatus.RUNNING || status === 'calling' || status === 'executing';
@@ -150,6 +159,7 @@ export function ToolStateCard({
 
   const [isEditingArgs, setIsEditingArgs] = useState(false);
   const [isJsonEditMode, setIsJsonEditMode] = useState(false);
+  const [showRawArgs, setShowRawArgs] = useState(false);
   const [draftArgs, setDraftArgs] = useState<Record<string, unknown>>(() => parsedObjectArgs ?? {});
   const [rawJsonText, setRawJsonText] = useState(() =>
     parsedObjectArgs ? JSON.stringify(parsedObjectArgs, null, 2) : '',
@@ -304,8 +314,38 @@ export function ToolStateCard({
       setDraftArgs(parsed as Record<string, unknown>);
       return parsed as Record<string, unknown>;
     }
-    return isEditingArgs ? draftArgs : parsedObjectArgs;
-  }, [draftArgs, isEditingArgs, isJsonEditMode, parsedObjectArgs, rawJsonText]);
+    if (isEditingArgs) return draftArgs;
+    if (CustomBodyRenderer && Object.keys(draftArgs).length > 0) return draftArgs;
+    return parsedObjectArgs;
+  }, [CustomBodyRenderer, draftArgs, isEditingArgs, isJsonEditMode, parsedObjectArgs, rawJsonText]);
+
+  const handleApplyModifiedArgs = useCallback(
+    async (nextArgs: Record<string, unknown>, options?: { approve?: boolean }) => {
+      setActionError(null);
+      setDraftArgs(nextArgs);
+      setRawJsonText(JSON.stringify(nextArgs, null, 2));
+      setIsSubmitting(true);
+      try {
+        if (options?.approve && onApprove) {
+          await onApprove(nextArgs);
+        } else if (onRefreshTicket) {
+          await onRefreshTicket(nextArgs);
+        }
+      } catch (err: any) {
+        const msg = extractErrorMessage(err, '操作失败，请重试');
+        if (isWaitingApproval && /task\s+\S+\s+not\s+found|票据已过期|ticket\s+expired/i.test(msg)) {
+          setServerInvalidated(true);
+          setActionError(null);
+        }
+        throw err;
+      } finally {
+        setIsSubmitting(false);
+      }
+    },
+    [isWaitingApproval, onApprove, onRefreshTicket],
+  );
+
+  const hasCustomBody = Boolean(CustomBodyRenderer && (parsedObjectArgs || Object.keys(draftArgs).length > 0));
 
   const handleCopyArgs = useCallback(
     (e: React.MouseEvent) => {
@@ -495,8 +535,28 @@ export function ToolStateCard({
 
       {isExpanded && (
         <div className={detailsClass}>
+          {/* Custom domain body renderer (L1 semantic summary / L3 business modal) */}
+          {CustomBodyRenderer && hasCustomBody && (
+            <CustomBodyRenderer
+              toolName={toolName}
+              toolCallId={toolCallId}
+              status={status}
+              args={Object.keys(draftArgs).length > 0 ? draftArgs : parsedObjectArgs}
+              result={result}
+              isWaitingApproval={isWaitingApproval}
+              isTicketExpired={isTicketExpired}
+              isSubmitting={isSubmitting}
+              proposalVersion={proposalVersion}
+              showRawArgs={showRawArgs}
+              onToggleRawArgs={() => setShowRawArgs((prev) => !prev)}
+              onApplyModifiedArgs={handleApplyModifiedArgs}
+              onApprove={onApprove}
+              onReject={onReject}
+            />
+          )}
+
           {/* 调用入参 */}
-          {hasArgs && (
+          {hasArgs && (!hasCustomBody || showRawArgs) && (
             <div className="space-y-1">
               <div className="flex items-center justify-between text-[11px] text-muted-foreground/80 font-medium">
                 <span>调用入参</span>
@@ -710,7 +770,7 @@ export function ToolStateCard({
                         )}
                       </div>
 
-                  {parsedObjectArgs && (
+                  {parsedObjectArgs && (!hasCustomBody || showRawArgs) && (
                     <div className="flex items-center gap-2">
                       {isEditingArgs && (
                         <>

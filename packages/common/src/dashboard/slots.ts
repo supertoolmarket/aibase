@@ -133,6 +133,13 @@ export interface AdminDashboardExtensionConfig {
       disabled?: boolean;
     }>;
   }>;
+
+  /** Optional custom HITL/tool card body renderers keyed by tool name. */
+  aiToolCardRenderers?: Array<{
+    toolName: string;
+    component: DashboardComponent<any>;
+    priority?: number;
+  }>;
 }
 
 export function defineAdminExtension(

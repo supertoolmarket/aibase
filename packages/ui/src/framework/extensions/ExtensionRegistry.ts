@@ -251,6 +251,12 @@ export class ExtensionRegistry {
       .filter((field: any) => field.entityType === entityType);
   }
 
+  public getAiToolCardRenderers(): NonNullable<AdminDashboardExtensionConfig['aiToolCardRenderers']> {
+    return this.getAllExtensions()
+      .flatMap((ext) => ext.aiToolCardRenderers || [])
+      .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
+  }
+
   public hasCapability(id: string): boolean {
     return this.getAllExtensions().some((ext) =>
       (ext.capabilities || []).some((cap) => cap.id === id),

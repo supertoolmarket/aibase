@@ -7,6 +7,7 @@ import {
   WorkbenchBpmnActionBar,
   WorkbenchBpmnDashboard,
 } from './WorkbenchBpmnBlocks.js';
+import { BpmnStartProcessToolCard } from './ai/BpmnStartProcessToolCard.js';
 
 const TaskGovernancePage = lazy(() => import('./task-governance/TaskGovernancePage.js'));
 
@@ -378,6 +379,12 @@ export const bpmnDashboardExtension = {
       blockId: 'bpmn-approval-timeline',
       component: ApprovalTimelineBlock as any,
       order: 90,
+    },
+  ],
+  aiToolCardRenderers: [
+    {
+      toolName: 'bpmn_start_process',
+      component: BpmnStartProcessToolCard as any,
     },
   ],
 };

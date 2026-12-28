@@ -6,6 +6,7 @@ export * from './components/AiSessionSidebar';
 export * from './drawer/ChatDrawer';
 export * from './drawer/SessionSidebar';
 export * from './components/ToolStateCard';
+export * from './components/ToolCardRendererContext';
 export * from './components/AgentThemeContext';
 export * from './components/ReasoningAccordion';
 export * from './cards/AiReasoningCard';
