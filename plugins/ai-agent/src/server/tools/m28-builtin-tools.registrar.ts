@@ -122,9 +122,20 @@ export class M28BuiltinToolsRegistrarService implements OnModuleInit {
       },
     );
 
-    this.toolRegistry.registerTools([httpTool, webSearchTool, precheckWorkflowTool]);
+    this.toolRegistry.registerModule({
+      key: 'builtin-utilities',
+      name: '外部联网与合规工具',
+      summary: '联网搜索实时信息、安全 HTTP 接口调用、审批前置合规核验工作流',
+      keywords: ['联网', '搜索', '查询网页', 'HTTP', '接口', '合规核验'],
+      category: 'integration',
+      loadMode: 'deferred',
+    });
+    this.toolRegistry.registerTools(
+      [httpTool, webSearchTool, precheckWorkflowTool],
+      { moduleKey: 'builtin-utilities' },
+    );
     this.logger.log(
-      'Registered 3 M28 built-in tools: universal_http_request, web_search, workflow_approval_precheck',
+      'Registered 3 M28 built-in tools under deferred module "builtin-utilities": universal_http_request, web_search, workflow_approval_precheck',
     );
   }
 }

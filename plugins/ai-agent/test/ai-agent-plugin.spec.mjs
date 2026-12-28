@@ -474,6 +474,9 @@ test('PluginAiContributorBridgeService bridges business plugin tools, prompts, s
 
   assert.deepEqual(bridge.getBridgedContributorKeys(), ['logistics']);
   assert.ok(serverToolRegistry.getTool('logistics_waybill_ship'));
+  assert.equal(serverToolRegistry.getToolModuleKey('logistics_waybill_ship'), 'logistics');
+  assert.equal(serverToolRegistry.getModule('logistics')?.loadMode, 'deferred');
+  assert.equal(serverToolRegistry.hasDeferredModules(), true);
   assert.equal(
     serverToolRegistry.getPromptFragmentsForPermissions(['bpmn:task:todo']).length,
     0,
@@ -482,15 +485,30 @@ test('PluginAiContributorBridgeService bridges business plugin tools, prompts, s
     serverToolRegistry.getPromptFragmentsForPermissions(['logistics:waybill:ship']).length,
     1,
   );
+  // Withholding unloaded deferred module fragments when loadedModules is provided
+  assert.equal(
+    serverToolRegistry.getPromptFragmentsForPermissions(['logistics:waybill:ship'], {
+      loadedModules: new Set(),
+    }).length,
+    0,
+  );
+  assert.equal(
+    serverToolRegistry.getPromptFragmentsForPermissions(['logistics:waybill:ship'], {
+      loadedModules: new Set(['logistics']),
+    }).length,
+    1,
+  );
   assert.equal(serverToolRegistry.getPromptFragmentsForPermissions(['*']).length, 1);
   assert.equal(catalogItems.length, 1);
   assert.equal(catalogItems[0].pluginKey, 'logistics-tools');
   assert.ok(skillRegistry.getSkill('logistics-assistant'));
   assert.equal(skillRegistry.getSkill('missing-tool-skill'), undefined);
 
-  // Clean teardown unregisters tools & prompt fragments
+  // Clean teardown unregisters tools, prompt fragments & capability modules
   bridge.onModuleDestroy();
   assert.equal(serverToolRegistry.getTool('logistics_waybill_ship'), undefined);
+  assert.equal(serverToolRegistry.getModule('logistics'), undefined);
+  assert.equal(serverToolRegistry.getToolModuleKey('logistics_waybill_ship'), undefined);
   assert.equal(serverToolRegistry.getPromptFragmentsForPermissions(['*']).length, 0);
   assert.deepEqual(bridge.getBridgedContributorKeys(), []);
 });

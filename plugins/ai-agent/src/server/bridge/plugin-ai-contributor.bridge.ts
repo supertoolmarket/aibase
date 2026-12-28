@@ -24,6 +24,7 @@ export class PluginAiContributorBridgeService
 {
   private readonly logger = new Logger(PluginAiContributorBridgeService.name);
   private readonly bridgedContributorKeys: string[] = [];
+  private readonly registeredModuleKeys: string[] = [];
   private readonly registeredToolNames: string[] = [];
   private readonly registeredPromptKeys: string[] = [];
 
@@ -54,24 +55,48 @@ export class PluginAiContributorBridgeService
         const contribution = await contributor.getAiContribution();
         if (!contribution) continue;
 
-        if (Array.isArray(contribution.tools) && contribution.tools.length > 0) {
-          for (const rawTool of contribution.tools) {
+        const hasTools = Array.isArray(contribution.tools) && contribution.tools.length > 0;
+        const hasPrompts =
+          Array.isArray(contribution.promptFragments) && contribution.promptFragments.length > 0;
+
+        let moduleKey: string | undefined;
+        if (contribution.module || hasTools || hasPrompts) {
+          const fallbackGroup = contribution.marketplaceGroups?.[0];
+          const resolvedKey = contribution.module?.key?.trim() || contributor.key;
+          moduleKey = resolvedKey;
+          const moduleMeta = {
+            key: resolvedKey,
+            name: contribution.module?.name || fallbackGroup?.name || contributor.key,
+            summary:
+              contribution.module?.summary || fallbackGroup?.description || '',
+            keywords: contribution.module?.keywords,
+            category: contribution.module?.category || fallbackGroup?.category,
+            loadMode: contribution.module?.loadMode ?? 'deferred',
+          };
+          this.serverToolRegistry.registerModule(moduleMeta);
+          if (!this.registeredModuleKeys.includes(resolvedKey)) {
+            this.registeredModuleKeys.push(resolvedKey);
+          }
+        }
+
+        if (hasTools) {
+          for (const rawTool of contribution.tools!) {
             const tool = rawTool as ServerToolManifest<any, any>;
             if (!tool || typeof tool.name !== 'string') continue;
-            this.serverToolRegistry.registerTool(tool);
+            this.serverToolRegistry.registerTool(tool, moduleKey ? { moduleKey } : undefined);
             if (!this.registeredToolNames.includes(tool.name)) {
               this.registeredToolNames.push(tool.name);
             }
           }
         }
 
-        if (
-          Array.isArray(contribution.promptFragments) &&
-          contribution.promptFragments.length > 0
-        ) {
-          for (const fragment of contribution.promptFragments) {
+        if (hasPrompts) {
+          for (const fragment of contribution.promptFragments!) {
             if (!fragment?.key || !fragment?.content) continue;
-            this.serverToolRegistry.registerPromptFragment(fragment);
+            this.serverToolRegistry.registerPromptFragment({
+              ...fragment,
+              moduleKey: fragment.moduleKey ?? moduleKey,
+            });
             if (!this.registeredPromptKeys.includes(fragment.key)) {
               this.registeredPromptKeys.push(fragment.key);
             }
@@ -160,6 +185,11 @@ export class PluginAiContributorBridgeService
       this.serverToolRegistry.unregisterPromptFragment(promptKey);
     }
     this.registeredPromptKeys.length = 0;
+
+    for (const modKey of this.registeredModuleKeys) {
+      this.serverToolRegistry.unregisterModule(modKey);
+    }
+    this.registeredModuleKeys.length = 0;
 
     this.bridgedContributorKeys.length = 0;
   }

@@ -197,12 +197,14 @@ export class BpmnAiContributorService
     const promptFragments = [
       {
         key: 'bpmn:process-launch',
+        moduleKey: 'bpmn',
         requiredPermissions: [BPMN_PERMISSIONS.TASK_APPLY],
         content:
           '对话式发起流程：当用户提出发起请假、报销等流程申请时，先调用 bpmn_list_launchable_processes 定位流程模板，再调用 bpmn_get_process_start_form 获取启动表单字段、当前日期与服务端自动填充默认值。仅向用户追问缺失的必填业务字段（不要让用户手填自动填充的系统 ID，如申请人/部门/直属主管）；一旦必填字段齐备，直接调用 bpmn_start_process 弹出人工确认卡片（不要先用纯文本让用户回复“确认”再调用），严禁在用户批准前声称已发起成功。',
       },
       {
         key: 'bpmn:approval-safety',
+        moduleKey: 'bpmn',
         requiredPermissions: [BPMN_PERMISSIONS.TASK_HANDLE, BPMN_PERMISSIONS.PROCESS_MONITOR],
         content:
           '审批高敏操作安全规范：调用审批转办 (approval_transfer_task) 等 HITL 工具会暂停任务并弹出人工确认卡片，严禁在用户批准前声称已完成；强制终止流程 (approval_force_terminate) 属于 HUMAN_ONLY 操作，需引导用户前往流程监控页面 (/bpmn/monitor) 人工完成。',
@@ -210,6 +212,14 @@ export class BpmnAiContributorService
     ];
 
     return {
+      module: {
+        key: 'bpmn',
+        name: '审批流程中心',
+        summary: '查询可发起审批模板与启动表单、对话式发起流程申请、查询待办与单据详情、审批转办',
+        keywords: ['请假', '报销', '审批', '流程', '待办', '发起申请', '单据', '转办', '撤回'],
+        category: 'workflow',
+        loadMode: 'deferred',
+      },
       tools,
       skills: [...BPMN_BUILTIN_SKILLS],
       promptFragments,

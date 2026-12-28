@@ -26,6 +26,11 @@ import type { AiAuditService } from '../../audit/ai-audit.service';
 import type { AiModelModuleOptions } from '../../tokens/ai-model.tokens';
 import { estimateAttachmentTokens } from '../../services/attachment-parser.service';
 import {
+  applyDeferredCapabilityLoading,
+  extractLoadedModulesFromMessages,
+  type McpToolMeta,
+} from './gateway-capability-modules';
+import {
   estimateRequestInputTokens,
   normalizeToolsForAiSdk,
   type AiAgentChatContext,
@@ -54,6 +59,9 @@ export interface AssembleChatContextParams {
   capabilityRegistry?: ModelCapabilityRegistryService;
   aiAuditService?: AiAuditService;
   logger: Logger;
+  initialLoadedModules?: string[];
+  onModulesLoaded?: (keys: string[]) => void;
+  resolveLivePermissions?: () => Promise<string[] | undefined>;
   buildMergedTools: (
     context: AiAgentChatContext,
     body: any,
@@ -91,6 +99,8 @@ export interface AssembledChatContext {
   activeSkillsForStream: ActivatedSkillSummary[];
   kbCitationsForStream: any[];
   kbSearchErrorForStream: string | null;
+  loadedModules: Set<string>;
+  mcpToolsMeta?: McpToolMeta[];
 }
 
 /**
@@ -463,11 +473,12 @@ export function assembleChatRequestContext(
 
   serverToolRegistry?.assertNoClientToolConflicts(body?.tools);
   const activeReq = req || context?.req;
-  const tools = buildMergedTools(context, body, locale, () => taskRef.record, activeReq, taskId);
+  let tools = buildMergedTools(context, body, locale, () => taskRef.record, activeReq, taskId);
   const clientTools = normalizeToolsForAiSdk(body?.tools) || {};
-  const serverToolsCount = tools
-    ? Object.values(tools).filter((t: any) => typeof t?.execute === 'function' || t?.executor === 'server').length
-    : 0;
+  const loadedModules = new Set<string>([
+    ...(params.initialLoadedModules || []),
+    ...extractLoadedModulesFromMessages(body?.messages),
+  ]);
 
   const baseSystemPromptParts = formatBaseSystemPromptParts(body, locale, promptGuard);
 
@@ -526,7 +537,24 @@ export function assembleChatRequestContext(
     hasAsyncKb;
 
   if (!needsAsync) {
-    const composedSystemPrompt = baseSystemPromptParts.join('\n\n');
+    const deferredSync = applyDeferredCapabilityLoading({
+      tools,
+      serverToolRegistry,
+      loadedModules,
+      onModulesLoaded: params.onModulesLoaded,
+      resolveLivePermissions:
+        params.resolveLivePermissions ?? (async () => context?.permissions),
+      locale,
+    });
+    tools = deferredSync.tools;
+    const syncPromptParts = [...baseSystemPromptParts];
+    if (deferredSync.catalogPrompt) {
+      syncPromptParts.push(deferredSync.catalogPrompt);
+    }
+    const composedSystemPrompt = syncPromptParts.join('\n\n');
+    const serverToolsCount = tools
+      ? Object.values(tools).filter((t: any) => typeof t?.execute === 'function' || t?.executor === 'server').length
+      : 0;
     const { preparedMessages, effectiveMaxTokens } = compressAndValidateCapability({
       preparedMessages: initMessages,
       preparedPrompt,
@@ -558,6 +586,7 @@ export function assembleChatRequestContext(
       activeSkillsForStream: [],
       kbCitationsForStream: [],
       kbSearchErrorForStream: null,
+      loadedModules,
     };
   }
 
@@ -568,7 +597,7 @@ export function assembleChatRequestContext(
     locale,
     tools,
     clientTools,
-    serverToolsCount,
+    loadedModules,
     baseSystemPromptParts,
     initMessages,
     preparedPrompt,
@@ -587,7 +616,7 @@ interface AsyncEnrichmentContext {
   locale: string;
   tools: Record<string, any> | undefined;
   clientTools: Record<string, any>;
-  serverToolsCount: number;
+  loadedModules: Set<string>;
   baseSystemPromptParts: string[];
   initMessages: any[] | undefined;
   preparedPrompt: string | undefined;
@@ -605,7 +634,7 @@ async function enrichChatRequestContextAsync(
     params,
     locale,
     clientTools,
-    serverToolsCount,
+    loadedModules,
     baseSystemPromptParts,
     initMessages,
     hasAttachmentImages,
@@ -650,6 +679,7 @@ async function enrichChatRequestContextAsync(
     tools = await applyMarketplaceToolFilter(tools, context);
   }
 
+  let mcpToolsMeta: McpToolMeta[] = [];
   if (
     mcpClientService &&
     storageCtxForChat?.tenantId &&
@@ -659,6 +689,11 @@ async function enrichChatRequestContextAsync(
     try {
       const mcpTools = await mcpClientService.discoverTools(storageCtxForChat);
       if (mcpTools.length > 0) {
+        mcpToolsMeta = mcpTools.map((m: any) => ({
+          namespacedName: m.namespacedName,
+          serverKey: m.serverKey || String(m.namespacedName || '').split('__')[0] || 'external',
+          description: m.description,
+        }));
         tools = tools || {};
         for (const mcpTool of mcpTools) {
           if (!tools[mcpTool.namespacedName]) {
@@ -693,48 +728,9 @@ async function enrichChatRequestContextAsync(
     }
   }
 
-  if (toolSearchService) {
-    tools = await applyToolSearchIfEnabled(tools, body?.messages, body);
-  }
-
-  const systemPromptParts = [...baseSystemPromptParts];
-
-  if (typeof serverToolRegistry?.getPromptFragmentsForPermissions === 'function') {
-    const domainFragments = serverToolRegistry.getPromptFragmentsForPermissions(
-      context?.permissions,
-    );
-    if (domainFragments.length > 0) {
-      systemPromptParts.push(
-        `【已装载业务模块能力指引】\n${domainFragments.map((f) => f.content).join('\n\n')}`,
-      );
-    }
-  }
-
-  if (
-    userMemoryService &&
-    storageCtxForChat?.tenantId &&
-    storageCtxForChat?.memberId &&
-    storageCtxForChat.memberId.toLowerCase() !== 'anonymous'
-  ) {
-    try {
-      const memoryPromptBlock = await userMemoryService.buildMemoryPromptBlock(
-        storageCtxForChat,
-        locale,
-      );
-      if (memoryPromptBlock) {
-        systemPromptParts.push(memoryPromptBlock);
-      }
-    } catch (memErr: any) {
-      logger.warn(
-        `[AiAgentGateway] Failed to build long-term memory block: ${memErr?.message || memErr}`,
-      );
-    }
-  }
-
-  let composedSystemPrompt = systemPromptParts.join('\n\n');
-
   let activeSkillsForStream: ActivatedSkillSummary[] = [];
   let skillBoundKbCategoryIds: string[] = [];
+  let skillInstructionBlock = '';
   if (skillRouter && storageCtxForChat?.tenantId && latestUserText) {
     try {
       const normalizedRoleCodes = Array.isArray((context as any)?.roleCodes)
@@ -773,13 +769,34 @@ async function enrichChatRequestContextAsync(
         tools = filteredTools;
       }
       if (skillPlan?.instructionBlock) {
-        composedSystemPrompt = `${composedSystemPrompt}\n\n${skillPlan.instructionBlock}`;
+        skillInstructionBlock = skillPlan.instructionBlock;
       }
       if (skillPlan?.boundKbCategoryIds && skillPlan.boundKbCategoryIds.length > 0) {
         skillBoundKbCategoryIds = skillPlan.boundKbCategoryIds;
       }
       if (skillPlan?.activatedSkills && skillPlan.activatedSkills.length > 0) {
         activeSkillsForStream = skillPlan.activatedSkills;
+        // Pre-warm capability modules only for explicit or mandatory skills (not passive keyword matches)
+        if (serverToolRegistry && Array.isArray(skillPlan.resolvedSkills)) {
+          const explicitWarmKeys: string[] = [];
+          for (const activated of skillPlan.activatedSkills) {
+            if (activated.reason !== 'explicit' && activated.reason !== 'mandatory') {
+              continue;
+            }
+            const resolved = skillPlan.resolvedSkills.find((s) => s.id === activated.id);
+            if (!resolved) continue;
+            for (const reqTool of resolved.requiredTools || []) {
+              const modKey = serverToolRegistry.getToolModuleKey(reqTool);
+              if (modKey && !loadedModules.has(modKey)) {
+                loadedModules.add(modKey);
+                explicitWarmKeys.push(modKey);
+              }
+            }
+          }
+          if (explicitWarmKeys.length > 0) {
+            params.onModulesLoaded?.(explicitWarmKeys);
+          }
+        }
         await aiAuditService?.recordBestEffort(storageCtxForChat, {
           tenantId: storageCtxForChat.tenantId,
           traceId: taskId,
@@ -795,6 +812,71 @@ async function enrichChatRequestContextAsync(
     } catch (skillErr: any) {
       logger.warn(`[AiAgentGateway] Skill routing failed: ${skillErr?.message || skillErr}`);
     }
+  }
+
+  const deferredRes = applyDeferredCapabilityLoading({
+    tools,
+    serverToolRegistry,
+    loadedModules,
+    onModulesLoaded: params.onModulesLoaded,
+    toolSearchService,
+    resolveLivePermissions:
+      params.resolveLivePermissions ?? (async () => context?.permissions),
+    mcpToolsMeta,
+    locale,
+  });
+  tools = deferredRes.tools;
+
+  if (toolSearchService) {
+    tools = await applyToolSearchIfEnabled(tools, body?.messages, body);
+  }
+
+  const serverToolsCount = tools
+    ? Object.values(tools).filter((t: any) => typeof t?.execute === 'function' || t?.executor === 'server').length
+    : 0;
+
+  const systemPromptParts = [...baseSystemPromptParts];
+
+  if (typeof serverToolRegistry?.getPromptFragmentsForPermissions === 'function') {
+    const domainFragments = serverToolRegistry.getPromptFragmentsForPermissions(
+      context?.permissions,
+      deferredRes.hasDeferredModules ? { loadedModules } : undefined,
+    );
+    if (domainFragments.length > 0) {
+      systemPromptParts.push(
+        `【已装载业务模块能力指引】\n${domainFragments.map((f) => f.content).join('\n\n')}`,
+      );
+    }
+  }
+
+  if (deferredRes.catalogPrompt) {
+    systemPromptParts.push(deferredRes.catalogPrompt);
+  }
+
+  if (
+    userMemoryService &&
+    storageCtxForChat?.tenantId &&
+    storageCtxForChat?.memberId &&
+    storageCtxForChat.memberId.toLowerCase() !== 'anonymous'
+  ) {
+    try {
+      const memoryPromptBlock = await userMemoryService.buildMemoryPromptBlock(
+        storageCtxForChat,
+        locale,
+      );
+      if (memoryPromptBlock) {
+        systemPromptParts.push(memoryPromptBlock);
+      }
+    } catch (memErr: any) {
+      logger.warn(
+        `[AiAgentGateway] Failed to build long-term memory block: ${memErr?.message || memErr}`,
+      );
+    }
+  }
+
+  let composedSystemPrompt = systemPromptParts.join('\n\n');
+  if (skillInstructionBlock) {
+    composedSystemPrompt = `${composedSystemPrompt}\n\n${skillInstructionBlock}`;
   }
 
   let kbCitationsForStream: any[] = [];
@@ -918,5 +1000,7 @@ async function enrichChatRequestContextAsync(
     activeSkillsForStream,
     kbCitationsForStream,
     kbSearchErrorForStream,
+    loadedModules,
+    mcpToolsMeta: mcpToolsMeta.length > 0 ? mcpToolsMeta : undefined,
   };
 }

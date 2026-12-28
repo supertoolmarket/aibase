@@ -22,8 +22,20 @@ import { PolicyEngineService } from '../security/policy.engine';
  */
 export const TRUSTED_PRE_VALIDATED_TOOL_TOKEN = Symbol('@supertoolmarket/ai-agent/trusted-pre-validated-tool');
 
+export type CapabilityModuleLoadMode = 'deferred' | 'eager';
+
+export interface CapabilityModuleMetadata {
+  key: string;
+  name: string;
+  summary: string;
+  keywords?: string[];
+  category?: string;
+  loadMode: CapabilityModuleLoadMode;
+}
+
 export interface DomainPromptFragment {
   key: string;
+  moduleKey?: string;
   requiredPermissions?: string[];
   content: string;
 }
@@ -35,6 +47,8 @@ export interface DomainPromptFragment {
 @Injectable()
 export class ServerToolRegistry {
   private readonly tools = new Map<string, ServerToolManifest>();
+  private readonly modules = new Map<string, CapabilityModuleMetadata>();
+  private readonly toolModuleMap = new Map<string, string>();
   private readonly promptFragments = new Map<string, DomainPromptFragment>();
   private readonly logger = new Logger(ServerToolRegistry.name);
 
@@ -90,9 +104,72 @@ export class ServerToolRegistry {
   }
 
   /**
+   * Register a capability module descriptor for dynamic on-demand loading.
+   */
+  registerModule(meta: Omit<CapabilityModuleMetadata, 'loadMode'> & { loadMode?: CapabilityModuleLoadMode }): void {
+    const key = typeof meta?.key === 'string' ? meta.key.trim() : '';
+    if (!key) {
+      return;
+    }
+    this.modules.set(key, {
+      ...meta,
+      key,
+      name: meta.name || key,
+      summary: meta.summary || '',
+      loadMode: meta.loadMode ?? 'deferred',
+    });
+  }
+
+  /**
+   * Unregister a capability module descriptor and detach tool mappings pointing to it.
+   */
+  unregisterModule(key: string): boolean {
+    const removed = this.modules.delete(key);
+    for (const [toolName, modKey] of this.toolModuleMap.entries()) {
+      if (modKey === key) {
+        this.toolModuleMap.delete(toolName);
+      }
+    }
+    return removed;
+  }
+
+  /**
+   * Return registered capability module metadata by key.
+   */
+  getModule(key: string): CapabilityModuleMetadata | undefined {
+    return this.modules.get(key);
+  }
+
+  /**
+   * Return all registered capability module descriptors.
+   */
+  getAllModules(): CapabilityModuleMetadata[] {
+    return Array.from(this.modules.values());
+  }
+
+  /**
+   * Return whether any registered module uses deferred on-demand loading.
+   */
+  hasDeferredModules(): boolean {
+    for (const mod of this.modules.values()) {
+      if (mod.loadMode === 'deferred') {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Return the capability module key associated with a tool name, if any.
+   */
+  getToolModuleKey(toolName: string): string | undefined {
+    return this.toolModuleMap.get(toolName);
+  }
+
+  /**
    * 注册单个服务端原子工具
    */
-  registerTool(tool: ServerToolManifest): void {
+  registerTool(tool: ServerToolManifest, options?: { moduleKey?: string }): void {
     if (!tool || typeof tool.name !== 'string' || !TOOL_NAME_PATTERN.test(tool.name)) {
       throw new BusinessException(
         ErrorCode.AI_TOOL_VALIDATION_FAILED,
@@ -127,15 +204,18 @@ export class ServerToolRegistry {
       this.logger.warn(`Overwriting registered server tool: ${tool.name}`);
     }
     this.tools.set(tool.name, tool);
+    if (options?.moduleKey) {
+      this.toolModuleMap.set(tool.name, options.moduleKey);
+    }
     this.logger.log(`Registered server tool: ${tool.name} (${tool.label})`);
   }
 
   /**
    * 批量注册服务端原子工具
    */
-  registerTools(tools: ServerToolManifest[]): void {
+  registerTools(tools: ServerToolManifest[], options?: { moduleKey?: string }): void {
     for (const tool of tools) {
-      this.registerTool(tool);
+      this.registerTool(tool, options);
     }
   }
 
@@ -157,6 +237,7 @@ export class ServerToolRegistry {
    * Unregister a single server tool by name
    */
   unregisterTool(name: string): boolean {
+    this.toolModuleMap.delete(name);
     return this.tools.delete(name);
   }
 
@@ -178,19 +259,36 @@ export class ServerToolRegistry {
   }
 
   /**
-   * Return domain prompt fragments visible to the current permission set
+   * Return domain prompt fragments visible to the current permission set.
+   * When `options.onlyModuleKeys` is provided, returns only fragments belonging to those modules.
+   * When `options.loadedModules` is provided, withholds fragments belonging to unloaded deferred modules.
    */
-  getPromptFragmentsForPermissions(permissions?: string[]): DomainPromptFragment[] {
+  getPromptFragmentsForPermissions(
+    permissions?: string[],
+    options?: { loadedModules?: ReadonlySet<string>; onlyModuleKeys?: ReadonlySet<string> },
+  ): DomainPromptFragment[] {
     const userPerms = new Set(permissions || []);
     const hasWildcard = userPerms.has('*');
     return Array.from(this.promptFragments.values()).filter((fragment) => {
-      if (!fragment.requiredPermissions || fragment.requiredPermissions.length === 0) {
-        return true;
+      if (fragment.requiredPermissions && fragment.requiredPermissions.length > 0) {
+        if (!hasWildcard && !fragment.requiredPermissions.some((perm) => userPerms.has(perm))) {
+          return false;
+        }
       }
-      if (hasWildcard) {
-        return true;
+      if (options?.onlyModuleKeys) {
+        return Boolean(fragment.moduleKey && options.onlyModuleKeys.has(fragment.moduleKey));
       }
-      return fragment.requiredPermissions.some((perm) => userPerms.has(perm));
+      if (options?.loadedModules) {
+        if (!fragment.moduleKey) {
+          return true;
+        }
+        const mod = this.modules.get(fragment.moduleKey);
+        if (!mod || mod.loadMode === 'eager') {
+          return true;
+        }
+        return options.loadedModules.has(fragment.moduleKey);
+      }
+      return true;
     });
   }
 
@@ -199,6 +297,8 @@ export class ServerToolRegistry {
    */
   clear(): void {
     this.tools.clear();
+    this.modules.clear();
+    this.toolModuleMap.clear();
     this.promptFragments.clear();
   }
 

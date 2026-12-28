@@ -19,7 +19,7 @@ globalThis.requestAnimationFrame = (cb) => setTimeout(cb, 0);
 globalThis.cancelAnimationFrame = (id) => clearTimeout(id);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-import i18n from '../../../packages/ui/node_modules/i18next/index.js';
+import i18n from '../../../packages/ui/node_modules/i18next/dist/esm/i18next.js';
 import { initReactI18next } from 'react-i18next';
 
 if (!i18n.isInitialized) {

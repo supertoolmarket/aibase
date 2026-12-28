@@ -1,5 +1,11 @@
 import type { Request } from 'express';
-import { streamText, type LanguageModel } from 'ai';
+import { jsonSchema, streamText, type LanguageModel } from 'ai';
+import {
+  LOAD_CAPABILITY_MODULE_TOOL_NAME,
+  MAX_META_LOAD_STEPS,
+  applyDeferredCapabilityLoading,
+  extractLoadedModulesFromMessages,
+} from './gateway-capability-modules';
 import {
   convertGatewayMessagesToModelMessages,
   normalizeV7Usage,
@@ -580,11 +586,23 @@ export async function runAdvanceLoopOrTerminate(
       usage: record?.data?.usage,
     };
 
+    const isPureMetaLoadStep =
+      canonicalToolResults.length > 0 &&
+      canonicalToolResults.every((r) => r.toolName === LOAD_CAPABILITY_MODULE_TOOL_NAME);
+    if (isPureMetaLoadStep && record?.data) {
+      record.data.metaStepCount = (record.data.metaStepCount || 0) + 1;
+    }
+
+    const effectiveCompletedStepsForOutcome = Math.max(
+      0,
+      currentStep - Math.min(MAX_META_LOAD_STEPS, record?.data?.metaStepCount || 0),
+    );
+
     if (deps.loopController && canonicalToolResults.length > 0) {
       const loopSession = record?.data?.loopSession;
       const outcome = await deps.loopController.evaluateStepOutcome({
         step: currentStep,
-        completedSteps: currentStep,
+        completedSteps: effectiveCompletedStepsForOutcome,
         session: loopSession,
         options: {
           maxSteps: effectiveBody?.maxSteps ?? body?.maxSteps ?? 5,
@@ -836,8 +854,12 @@ export async function runContinueModelStep(
 
     // M08: 独立于 Force Settle 的硬步数准入门禁检查
     const currentCompletedSteps = record?.data?.stepCount || 1;
+    const effectiveCompletedSteps = Math.max(
+      0,
+      currentCompletedSteps - Math.min(MAX_META_LOAD_STEPS, record?.data?.metaStepCount || 0),
+    );
     const loopDecision = deps.loopController?.inspectNextStep({
-      completedSteps: currentCompletedSteps,
+      completedSteps: effectiveCompletedSteps,
       options: {
         maxSteps: (record?.data?.initialRequestBody || body)?.maxSteps ?? 5,
         enableForceSettle: (record?.data?.initialRequestBody || body)?.enableForceSettle ?? true,
@@ -883,6 +905,85 @@ export async function runContinueModelStep(
       taskId,
     );
     tools = await deps.applyMarketplaceToolFilter(tools, effectiveContext);
+
+    // Re-attach discovered MCP tools when continuing so deferred MCP modules can activate on demand
+    let mcpToolsMeta = record?.data?.mcpToolsMeta as
+      | Array<{ namespacedName: string; serverKey: string; description?: string }>
+      | undefined;
+    if (
+      deps.mcpClientService &&
+      effectiveBody?.mcp?.enabled !== false &&
+      effectiveBody?.regenerate?.disableWriteTools !== true
+    ) {
+      const storageCtxCont = deps.buildStorageContext?.(effectiveContext);
+      if (storageCtxCont?.tenantId) {
+        try {
+          const mcpTools = await deps.mcpClientService.discoverTools(storageCtxCont);
+          if (Array.isArray(mcpTools) && mcpTools.length > 0) {
+            mcpToolsMeta = mcpTools.map((m: any) => ({
+              namespacedName: m.namespacedName,
+              serverKey: m.serverKey || String(m.namespacedName || '').split('__')[0] || 'external',
+              description: m.description,
+            }));
+            if (record?.data) {
+              record.data.mcpToolsMeta = mcpToolsMeta;
+            }
+            tools = tools || {};
+            for (const mcpTool of mcpTools) {
+              if (!tools[mcpTool.namespacedName]) {
+                tools[mcpTool.namespacedName] = {
+                  description: mcpTool.description,
+                  inputSchema: jsonSchema(mcpTool.inputSchema),
+                  parameters: jsonSchema(mcpTool.inputSchema),
+                  executor: 'server',
+                  execute: async (args: Record<string, unknown>) =>
+                    deps.mcpClientService.callTool(storageCtxCont, mcpTool.namespacedName, args),
+                };
+              }
+            }
+          }
+        } catch (mcpErr: any) {
+          deps.logger?.warn?.(
+            `[AiAgentGateway] Continuation MCP discovery skipped: ${mcpErr?.message || mcpErr}`,
+          );
+        }
+      }
+    }
+
+    const loadedModules: Set<string> =
+      record?.data?.loadedModules instanceof Set
+        ? record.data.loadedModules
+        : new Set<string>(extractLoadedModulesFromMessages(messages));
+    if (record?.data) {
+      record.data.loadedModules = loadedModules;
+    }
+
+    const deferredCont = applyDeferredCapabilityLoading({
+      tools,
+      serverToolRegistry: deps.serverToolRegistry,
+      loadedModules,
+      onModulesLoaded: (keys) => {
+        for (const k of keys) loadedModules.add(k);
+        deps.recordSessionLoadedModules?.(
+          effectiveContext,
+          record?.data?.effectiveSessionId,
+          keys,
+        );
+      },
+      toolSearchService: deps.toolSearchService,
+      resolveLivePermissions: async () => {
+        const liveCtx = await deps.resolveLiveExecutionContext(
+          effectiveContext,
+          () => record,
+          record?.data?.latestReq || effectiveContext?.req,
+        );
+        return liveCtx?.permissions;
+      },
+      mcpToolsMeta,
+      locale: effectiveLocale,
+    });
+    tools = deferredCont.tools;
+
     if (deps.toolSearchService) {
       tools = await deps.applyToolSearchIfEnabled(
         tools,

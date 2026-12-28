@@ -69,6 +69,9 @@ export * from './constants';
 export {
   ServerToolRegistry,
   TRUSTED_PRE_VALIDATED_TOOL_TOKEN,
+  type CapabilityModuleLoadMode,
+  type CapabilityModuleMetadata,
+  type DomainPromptFragment,
 } from './tools/server-tool.registry';
 export * from './tools/server-tool.module';
 export * from './security/admin-auth';

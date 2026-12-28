@@ -26,6 +26,7 @@ import { extractErrorMessage } from '../utils/error';
  */
 export const KNOWN_TOOL_LABELS: Record<string, { label: string; executor?: 'server' | 'client' }> = {
   // 后端服务 (Server / API)
+  load_capability_module: { label: '按需装载业务能力模块', executor: 'server' },
   todo_overview: { label: '待办全貌统计', executor: 'server' },
   todo_query: { label: '查询待办列表', executor: 'server' },
   approval_detail: { label: '单据详情检索', executor: 'server' },

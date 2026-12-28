@@ -137,6 +137,9 @@ export * from './gateway/gateway-protocol.utils';
 export * from './gateway/gateway-stream-helpers';
 export * from './gateway/gateway-context-assembler';
 export * from './gateway/gateway-continuation-hitl';
+export * from './gateway/gateway-capability-modules';
+
+import { SessionLoadedModulesStore } from './gateway/gateway-capability-modules';
 
 import {
   runHandleClientTools,
@@ -165,6 +168,7 @@ import {
  */
 export class AiAgentGatewayControllerBase {
   protected readonly logger = new Logger(AiAgentGatewayControllerBase.name);
+  protected readonly sessionLoadedModules = new SessionLoadedModulesStore();
 
   constructor(
     @Inject(AI_AGENT_MODEL_FACTORY)
@@ -597,6 +601,17 @@ export class AiAgentGatewayControllerBase {
       }
     }
     return Array.from(seen);
+  }
+
+  protected recordSessionLoadedModules(
+    context: AiAgentChatContext | undefined,
+    sessionId: string | undefined,
+    keys: readonly string[],
+  ): void {
+    if (!sessionId || !keys || keys.length === 0) return;
+    const storageCtx = this.buildStorageContext(context);
+    const cacheKey = `${storageCtx.tenantId}:${storageCtx.memberId}:${sessionId}`;
+    this.sessionLoadedModules.record(cacheKey, keys);
   }
 
   private async applyMarketplaceToolFilter(
@@ -1526,6 +1541,30 @@ export class AiAgentGatewayControllerBase {
 
     const activeReq = req || context?.req;
     const storageCtxForChat = this.buildStorageContext(context);
+    const explicitSessionKeyId =
+      (typeof body?.sessionId === 'string' && body.sessionId.trim()) ||
+      (typeof body?.threadId === 'string' && body.threadId.trim()) ||
+      '';
+    const sessionCacheKey = explicitSessionKeyId
+      ? `${storageCtxForChat.tenantId}:${storageCtxForChat.memberId}:${explicitSessionKeyId}`
+      : '';
+    const initialLoadedModules =
+      sessionCacheKey && this.sessionLoadedModules
+        ? this.sessionLoadedModules.get(sessionCacheKey)
+        : [];
+    const onModulesLoaded = (keys: string[]) => {
+      if (sessionCacheKey && this.sessionLoadedModules) {
+        this.sessionLoadedModules.record(sessionCacheKey, keys);
+      }
+      if (taskRef.record?.data) {
+        const set: Set<string> =
+          taskRef.record.data.loadedModules instanceof Set
+            ? taskRef.record.data.loadedModules
+            : new Set<string>();
+        for (const k of keys) set.add(k);
+        taskRef.record.data.loadedModules = set;
+      }
+    };
     const taskRef: { record?: any } = {};
     const assembledOrPromise = assembleChatRequestContext({
       body,
@@ -1549,6 +1588,16 @@ export class AiAgentGatewayControllerBase {
       capabilityRegistry: this.capabilityRegistry,
       aiAuditService: this.aiAuditService,
       logger: this.logger,
+      initialLoadedModules,
+      onModulesLoaded,
+      resolveLivePermissions: async () => {
+        const liveCtx = await this.resolveLiveExecutionContext(
+          context,
+          () => taskRef.record,
+          activeReq,
+        );
+        return liveCtx?.permissions;
+      },
       buildMergedTools: (ctx, b, loc, getRec, r, tid) =>
         this.buildMergedTools(ctx, b, loc, getRec, r, tid),
       applyMarketplaceToolFilter: (t, ctx) => this.applyMarketplaceToolFilter(t, ctx),
@@ -1576,6 +1625,8 @@ export class AiAgentGatewayControllerBase {
       activeSkillsForStream,
       kbCitationsForStream,
       kbSearchErrorForStream,
+      loadedModules,
+      mcpToolsMeta,
     } = assembled;
 
     let taskRecord: any;
@@ -1800,6 +1851,9 @@ export class AiAgentGatewayControllerBase {
         budgetTracker,
         loopSession,
         tools,
+        loadedModules: loadedModules instanceof Set ? loadedModules : new Set<string>(),
+        metaStepCount: 0,
+        mcpToolsMeta,
       };
     }
 
