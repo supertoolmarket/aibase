@@ -425,7 +425,7 @@ test('AssignmentProviderService and AdminCcResolverService validateRule reject i
   // admin.group
   await assert.rejects(
     () => assignmentProvider.validateRule({ ruleId: 'r1', source: 'admin.group', sourceVersion: 1, config: {} }, {}),
-    /未选择用户组/,
+    (err) => err?.reasonCode === 'MISSING_GROUP_ID' && /未选择用户组/.test(err.message),
   );
   await assignmentProvider.validateRule(
     { ruleId: 'r1', source: 'admin.group', sourceVersion: 1, config: { groupId: 'grp_1' } },
@@ -445,7 +445,7 @@ test('AssignmentProviderService and AdminCcResolverService validateRule reject i
   // admin.role
   await assert.rejects(
     () => assignmentProvider.validateRule({ ruleId: 'r2', source: 'admin.role', sourceVersion: 1, config: { roleId: '  ' } }, {}),
-    /未选择角色/,
+    (err) => err?.reasonCode === 'MISSING_ROLE_ID' && /未选择角色/.test(err.message),
   );
   await assignmentProvider.validateRule(
     { ruleId: 'r2', source: 'admin.role', sourceVersion: 1, config: { roleId: 'role_1' } },
@@ -455,7 +455,7 @@ test('AssignmentProviderService and AdminCcResolverService validateRule reject i
   // admin.users
   await assert.rejects(
     () => assignmentProvider.validateRule({ ruleId: 'r3', source: 'admin.users', sourceVersion: 1, config: { userIds: [] } }, {}),
-    /未选择任何成员/,
+    (err) => err?.reasonCode === 'MISSING_USER_IDS' && /未选择任何成员/.test(err.message),
   );
   await assignmentProvider.validateRule(
     { ruleId: 'r3', source: 'admin.users', sourceVersion: 1, config: { userIds: ['u_1'] } },
@@ -469,7 +469,7 @@ test('AssignmentProviderService and AdminCcResolverService validateRule reject i
         { ruleId: 'r4', source: 'admin.starterDeptHeads', sourceVersion: 1, config: { scope: 'invalid' } },
         {},
       ),
-    /scope 必须为 primary 或 all/,
+    (err) => err?.reasonCode === 'INVALID_DEPT_HEAD_SCOPE' && /scope 必须为 primary 或 all/.test(err.message),
   );
   await assignmentProvider.validateRule(
     { ruleId: 'r4', source: 'admin.starterDeptHeads', sourceVersion: 1, config: { scope: 'primary' } },
@@ -479,7 +479,7 @@ test('AssignmentProviderService and AdminCcResolverService validateRule reject i
   // admin.cc
   await assert.rejects(
     () => ccResolver.validateRule({ source: 'admin.cc', version: 1, config: {} }, {}),
-    /至少需要配置一项抄送对象/,
+    (err) => err?.reasonCode === 'CC_NO_RECIPIENTS' && /至少需要配置一项抄送对象/.test(err.message),
   );
   await ccResolver.validateRule(
     { source: 'admin.cc', version: 1, config: { roleIds: ['role_1'] } },

@@ -8,6 +8,12 @@ import type {
 } from '@supertoolmarket/bpmn-engine';
 import { ApproverResolverService } from './approver-resolver.service.js';
 
+function createRuleError(reasonCode: string, message: string): Error {
+  const err = new Error(message);
+  (err as Error & { reasonCode?: string }).reasonCode = reasonCode;
+  return err;
+}
+
 @Injectable()
 export class AssignmentProviderService implements HostRuleResolver {
   private readonly logger = new Logger(AssignmentProviderService.name);
@@ -38,21 +44,21 @@ export class AssignmentProviderService implements HostRuleResolver {
 
   async validateRule(rule: RuleInstance, _ctx: { tenantId?: string }): Promise<void> {
     if (!AssignmentProviderService.KNOWN_SOURCES.has(rule.source)) {
-      throw new Error(`未知的审批人来源：${rule.source}`);
+      throw createRuleError('UNKNOWN_SOURCE', `未知的审批人来源：${rule.source}`);
     }
     const config = (rule.config ?? {}) as Record<string, unknown>;
     switch (rule.source) {
       case 'admin.group': {
         const groupId = typeof config['groupId'] === 'string' ? config['groupId'].trim() : '';
         if (!AssignmentProviderService.hasBinding(rule, 'groupId') && !groupId) {
-          throw new Error('用户组审批规则未选择用户组（缺少 groupId）');
+          throw createRuleError('MISSING_GROUP_ID', '用户组审批规则未选择用户组（缺少 groupId）');
         }
         break;
       }
       case 'admin.role': {
         const roleId = typeof config['roleId'] === 'string' ? config['roleId'].trim() : '';
         if (!AssignmentProviderService.hasBinding(rule, 'roleId') && !roleId) {
-          throw new Error('角色审批规则未选择角色（缺少 roleId）');
+          throw createRuleError('MISSING_ROLE_ID', '角色审批规则未选择角色（缺少 roleId）');
         }
         break;
       }
@@ -64,7 +70,7 @@ export class AssignmentProviderService implements HostRuleResolver {
             ? rawIds.map((id) => (typeof id === 'string' ? id.trim() : '')).filter(Boolean)
             : [];
           if (validIds.length === 0) {
-            throw new Error('指定成员审批规则未选择任何成员（缺少 userIds）');
+            throw createRuleError('MISSING_USER_IDS', '指定成员审批规则未选择任何成员（缺少 userIds）');
           }
         }
         break;
@@ -72,7 +78,7 @@ export class AssignmentProviderService implements HostRuleResolver {
       case 'admin.starterDeptHeads': {
         const scope = config['scope'];
         if (scope !== undefined && scope !== '' && scope !== 'primary' && scope !== 'all') {
-          throw new Error('部门负责人规则 scope 必须为 primary 或 all');
+          throw createRuleError('INVALID_DEPT_HEAD_SCOPE', '部门负责人规则 scope 必须为 primary 或 all');
         }
         break;
       }

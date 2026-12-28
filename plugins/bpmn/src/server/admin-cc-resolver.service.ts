@@ -2,6 +2,12 @@ import { Injectable, Logger, Optional, Inject } from '@nestjs/common';
 import type { CcResolver, CcResolveContext, CcRuleConfig } from '@supertoolmarket/bpmn-engine';
 import { ApproverResolverService } from './approver-resolver.service.js';
 
+function createRuleError(reasonCode: string, message: string): Error {
+  const err = new Error(message);
+  (err as Error & { reasonCode?: string }).reasonCode = reasonCode;
+  return err;
+}
+
 @Injectable()
 export class AdminCcResolverService implements CcResolver {
   private readonly logger = new Logger(AdminCcResolverService.name);
@@ -17,7 +23,7 @@ export class AdminCcResolverService implements CcResolver {
 
   async validateRule(rule: CcRuleConfig, _ctx: { tenantId?: string }): Promise<void> {
     if (rule.source !== 'admin.cc') {
-      throw new Error(`未知的抄送规则来源：${rule.source}`);
+      throw createRuleError('UNKNOWN_CC_SOURCE', `未知的抄送规则来源：${rule.source}`);
     }
     const config = (rule.config ?? {}) as Record<string, unknown>;
     const hasStarter = config['includeStarter'] === true;
@@ -29,7 +35,8 @@ export class AdminCcResolverService implements CcResolver {
       Array.isArray(config['roleIds']) &&
       config['roleIds'].some((id) => typeof id === 'string' && id.trim().length > 0);
     if (!hasStarter && !hasDeptHeads && !hasUsers && !hasRoles) {
-      throw new Error(
+      throw createRuleError(
+        'CC_NO_RECIPIENTS',
         '抄送规则至少需要配置一项抄送对象（发起人、部门负责人、指定成员或指定角色）',
       );
     }
