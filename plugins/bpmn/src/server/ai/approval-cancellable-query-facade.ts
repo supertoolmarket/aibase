@@ -1706,7 +1706,7 @@ export class ApprovalCancellableQueryFacade {
               }));
             const suggestion =
               matchingGroups.length > 0
-                ? `No role matched "${keyword}", but matching user group(s) were found: ${matchingGroups.map((g: any) => `${g.name}${g.code ? ` [${g.code}]` : ''} (id: ${g.id})`).join(', ')}. Switch approver to { type: "group", groupNameOrId: "${matchingGroups[0].code || matchingGroups[0].id}" }.`
+                ? `No role matched "${keyword}", but matching user group(s) were found: ${matchingGroups.map((g: any) => `${g.name}${g.code ? ` [${g.code}]` : ''} (id: ${g.id})`).join(', ')}. Switch approver to { type: "group", groupNameOrId: "${matchingGroups[0].id}" }.`
                 : `Use one of the available roles (${availableRoles.map((r: any) => `${r.name}${r.code ? ` [${r.code}]` : ''}`).join(', ') || 'none'}) or switch to an existing user group (${availableGroups.map((g: any) => `${g.name}${g.code ? ` [${g.code}]` : ''}`).join(', ') || 'none'}).`;
             issues.push({
               code: 'ROLE_NOT_FOUND',
@@ -1739,7 +1739,7 @@ export class ApprovalCancellableQueryFacade {
               }));
             const suggestion =
               matchingRoles.length > 0
-                ? `No user group matched "${keyword}", but matching role(s) were found: ${matchingRoles.map((r: any) => `${r.name}${r.code ? ` [${r.code}]` : ''} (id: ${r.id})`).join(', ')}. Switch approver to { type: "role", roleNameOrId: "${matchingRoles[0].code || matchingRoles[0].id}" }.`
+                ? `No user group matched "${keyword}", but matching role(s) were found: ${matchingRoles.map((r: any) => `${r.name}${r.code ? ` [${r.code}]` : ''} (id: ${r.id})`).join(', ')}. Switch approver to { type: "role", roleNameOrId: "${matchingRoles[0].id}" }.`
                 : `Use one of the available user groups (${availableGroups.map((g: any) => `${g.name}${g.code ? ` [${g.code}]` : ''}`).join(', ') || 'none'}) or switch to an existing role (${availableRoles.map((r: any) => `${r.name}${r.code ? ` [${r.code}]` : ''}`).join(', ') || 'none'}).`;
             issues.push({
               code: 'GROUP_NOT_FOUND',

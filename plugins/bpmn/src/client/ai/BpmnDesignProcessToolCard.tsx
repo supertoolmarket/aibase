@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ORG_IDENTITY_PICKER_CAPABILITY } from '@supertoolmarket/admin-common';
 import {
+  apiGet,
   spaNavigate,
   useExtensionCapability,
   useTranslation,
@@ -19,10 +20,61 @@ import {
   compileProcessBlueprint,
   type BlueprintI18nMap,
   type ProcessDesignBlueprint,
+  type ResolvedStepIdentities,
 } from '../../shared/process-blueprint-compiler.js';
 
 type CardLang = 'zh' | 'en' | 'ja';
 type CardPreviewTab = 'diagram' | 'form';
+
+function extractList(raw: unknown): Array<Record<string, any>> {
+  if (Array.isArray(raw)) return raw as Array<Record<string, any>>;
+  if (!raw || typeof raw !== 'object') return [];
+  const obj = raw as Record<string, any>;
+  for (const key of ['items', 'records', 'rows', 'list', 'data']) {
+    if (Array.isArray(obj[key])) return obj[key];
+  }
+  if (obj.data && typeof obj.data === 'object') {
+    for (const key of ['items', 'records', 'rows', 'list']) {
+      if (Array.isArray(obj.data[key])) return obj.data[key];
+    }
+  }
+  return [];
+}
+
+function matchDirectoryId(
+  rows: Array<Record<string, any>>,
+  keyword: string,
+): string | undefined {
+  const trimmed = String(keyword || '').trim();
+  if (!trimmed || rows.length === 0) return undefined;
+  const exactId = rows.find((r) => String(r.id ?? '') === trimmed);
+  if (exactId?.id != null) return String(exactId.id);
+
+  const lower = trimmed.toLowerCase();
+  const collectStrings = (row: Record<string, any>): string[] => {
+    const out: string[] = [];
+    for (const field of ['code', 'username', 'name', 'displayName', 'label']) {
+      if (typeof row[field] === 'string' && row[field].trim()) {
+        out.push(row[field].trim().toLowerCase());
+      }
+    }
+    const i18n = row.i18nName ?? row.i18n_name;
+    if (i18n && typeof i18n === 'object') {
+      for (const val of Object.values(i18n)) {
+        if (typeof val === 'string' && val.trim()) {
+          out.push(val.trim().toLowerCase());
+        }
+      }
+    }
+    return out;
+  };
+
+  const exactMatch = rows.find((r) => collectStrings(r).includes(lower));
+  if (exactMatch?.id != null) return String(exactMatch.id);
+
+  const partialMatch = rows.find((r) => collectStrings(r).some((s) => s.includes(lower)));
+  return partialMatch?.id != null ? String(partialMatch.id) : undefined;
+}
 
 function normalizeCardLang(raw?: string | null): CardLang {
   const lower = (raw || 'zh').toLowerCase();
@@ -153,14 +205,65 @@ export function BpmnDesignProcessToolCard({
     return args as unknown as ProcessDesignBlueprint;
   }, [args]);
 
+  const [resolvedIdentities, setResolvedIdentities] = useState<ResolvedStepIdentities>({});
+
+  useEffect(() => {
+    if (!blueprint) {
+      setResolvedIdentities({});
+      return;
+    }
+    const needGroups = blueprint.steps.some((s) => s.approver?.type === 'group');
+    const needRoles = blueprint.steps.some((s) => s.approver?.type === 'role');
+    const needUsers = blueprint.steps.some((s) => s.approver?.type === 'users');
+    if (!needGroups && !needRoles && !needUsers) {
+      setResolvedIdentities({});
+      return;
+    }
+
+    let cancelled = false;
+    void (async () => {
+      const [groupsRaw, rolesRaw, membersRaw] = await Promise.all([
+        needGroups ? apiGet<unknown>('/org/groups?pageSize=100').catch(() => []) : Promise.resolve([]),
+        needRoles ? apiGet<unknown>('/roles?pageSize=100').catch(() => []) : Promise.resolve([]),
+        needUsers ? apiGet<unknown>('/members?pageSize=100').catch(() => []) : Promise.resolve([]),
+      ]);
+      if (cancelled) return;
+
+      const groups = extractList(groupsRaw);
+      const roles = extractList(rolesRaw);
+      const members = extractList(membersRaw);
+      const next: ResolvedStepIdentities = {};
+
+      for (const step of blueprint.steps) {
+        if (step.approver?.type === 'group') {
+          const groupId = matchDirectoryId(groups, step.approver.groupNameOrId);
+          if (groupId) next[step.id] = { groupId };
+        } else if (step.approver?.type === 'role') {
+          const roleId = matchDirectoryId(roles, step.approver.roleNameOrId);
+          if (roleId) next[step.id] = { roleId };
+        } else if (step.approver?.type === 'users') {
+          const userIds = step.approver.namesOrIds.map(
+            (nameOrId) => matchDirectoryId(members, nameOrId) || nameOrId,
+          );
+          if (userIds.length > 0) next[step.id] = { userIds };
+        }
+      }
+      setResolvedIdentities(next);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [blueprint]);
+
   const compiled = useMemo(() => {
     if (!blueprint) return null;
     try {
-      return compileProcessBlueprint(blueprint);
+      return compileProcessBlueprint(blueprint, resolvedIdentities);
     } catch {
       return null;
     }
-  }, [blueprint]);
+  }, [blueprint, resolvedIdentities]);
 
   const [previewTab, setPreviewTab] = useState<CardPreviewTab>('diagram');
   const [studioOpen, setStudioOpen] = useState(false);

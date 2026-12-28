@@ -80,15 +80,24 @@ const ApproverSchema = z.discriminatedUnion('type', [
   }),
   z.object({
     type: z.literal('users'),
-    namesOrIds: z.array(z.string().min(1)).min(1).describe('Member names or IDs resolved in current tenant'),
+    namesOrIds: z
+      .array(z.string().min(1))
+      .min(1)
+      .describe('Prefer exact member IDs from bpmn_get_design_context directory.members (fallback: names/usernames)'),
   }),
   z.object({
     type: z.literal('role'),
-    roleNameOrId: z.string().min(1).describe('Role name or ID in current tenant'),
+    roleNameOrId: z
+      .string()
+      .min(1)
+      .describe('Prefer exact role id from bpmn_get_design_context directory.roles (fallback: role code or name)'),
   }),
   z.object({
     type: z.literal('group'),
-    groupNameOrId: z.string().min(1).describe('User group name or ID in current tenant'),
+    groupNameOrId: z
+      .string()
+      .min(1)
+      .describe('Prefer exact user group id from bpmn_get_design_context directory.groups (fallback: group code or name)'),
   }),
   z.object({
     type: z.literal('form_user_field'),

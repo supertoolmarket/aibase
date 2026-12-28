@@ -319,6 +319,55 @@ function OrgIdentityPickerModal({
     void loadIdentityOptionsByType(activeType, localAc.signal).then((result) => {
       if (localAc.signal.aborted || scopeSignal.aborted) return;
       setItems(result.items);
+      if (result.items.length > 0) {
+        setSelected((prev) => {
+          if (prev.length === 0) return prev;
+          let changed = false;
+          const seen = new Set<string>();
+          const next: OrgIdentityEntry[] = [];
+          for (const entry of prev) {
+            if (entry.type !== activeType) {
+              const key = `${entry.type}:${entry.id}`;
+              if (!seen.has(key)) {
+                seen.add(key);
+                next.push(entry);
+              }
+              continue;
+            }
+            const exact = result.items.find((item) => item.id === entry.id);
+            const kw = entry.id.trim().toLowerCase();
+            const fallback =
+              !exact && kw
+                ? result.items.find(
+                    (item) =>
+                      item.code?.trim().toLowerCase() === kw ||
+                      item.name?.trim().toLowerCase() === kw ||
+                      item.label?.trim().toLowerCase() === kw,
+                  )
+                : undefined;
+            const resolved = exact || fallback;
+            if (resolved) {
+              if (resolved.id !== entry.id || resolved.name !== entry.name) {
+                changed = true;
+              }
+              const key = `${resolved.type}:${resolved.id}`;
+              if (!seen.has(key)) {
+                seen.add(key);
+                next.push({ ...resolved });
+              } else {
+                changed = true;
+              }
+            } else {
+              const key = `${entry.type}:${entry.id}`;
+              if (!seen.has(key)) {
+                seen.add(key);
+                next.push(entry);
+              }
+            }
+          }
+          return changed ? next : prev;
+        });
+      }
       if (result.permissionError) {
         setAlertMessage(result.permissionError);
       } else if (result.error) {
