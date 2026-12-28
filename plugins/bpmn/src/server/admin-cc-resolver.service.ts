@@ -19,6 +19,20 @@ export class AdminCcResolverService implements CcResolver {
     if (rule.source !== 'admin.cc') {
       throw new Error(`未知的抄送规则来源：${rule.source}`);
     }
+    const config = (rule.config ?? {}) as Record<string, unknown>;
+    const hasStarter = config['includeStarter'] === true;
+    const hasDeptHeads = config['includeStarterDeptHeads'] === true;
+    const hasUsers =
+      Array.isArray(config['userIds']) &&
+      config['userIds'].some((id) => typeof id === 'string' && id.trim().length > 0);
+    const hasRoles =
+      Array.isArray(config['roleIds']) &&
+      config['roleIds'].some((id) => typeof id === 'string' && id.trim().length > 0);
+    if (!hasStarter && !hasDeptHeads && !hasUsers && !hasRoles) {
+      throw new Error(
+        '抄送规则至少需要配置一项抄送对象（发起人、部门负责人、指定成员或指定角色）',
+      );
+    }
   }
 
   async resolveCcRecipients(rule: CcRuleConfig, ctx: CcResolveContext): Promise<string[]> {

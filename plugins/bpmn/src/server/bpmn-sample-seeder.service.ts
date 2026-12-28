@@ -301,24 +301,22 @@ const LEAVE_MANAGER_FORM_SCHEMA = {
   ],
 };
 
-function escapeXmlAttrJson(obj: Record<string, unknown>): string {
-  return JSON.stringify(obj)
-    .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+function escapeXmlText(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 function buildAssignmentXml(userIds: string[], ruleId: string): string {
   const validIds = userIds.filter(Boolean);
   if (validIds.length === 0) {
     return `<bpm6:assignment schemaVersion="3" handlingMode="assign" combination="union">
-          <bpm6:rules ruleId="${ruleId}" source="admin.starter" sourceVersion="1" />
+          <bpm6:ruleInstance ruleId="${ruleId}" source="admin.starter" sourceVersion="1" />
         </bpm6:assignment>`;
   }
-  const cfg = escapeXmlAttrJson({ userIds: validIds });
+  const cfg = escapeXmlText(JSON.stringify({ userIds: validIds }));
   return `<bpm6:assignment schemaVersion="3" handlingMode="assign" combination="union">
-          <bpm6:rules ruleId="${ruleId}" source="admin.users" sourceVersion="1" config="${cfg}" />
+          <bpm6:ruleInstance ruleId="${ruleId}" source="admin.users" sourceVersion="1">
+            <bpm6:ruleConfig>${cfg}</bpm6:ruleConfig>
+          </bpm6:ruleInstance>
         </bpm6:assignment>`;
 }
 

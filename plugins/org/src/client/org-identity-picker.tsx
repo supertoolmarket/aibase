@@ -60,6 +60,7 @@ export interface OrgAssignmentUIExtension {
     | { action: 'cancel' }
   >;
   summarize?: (rule: OrgAssignmentRuleInstance) => Promise<string>;
+  validateConfig?: (rule: OrgAssignmentRuleInstance) => string | null;
 }
 
 export interface OrgCcRule {
@@ -916,7 +917,7 @@ export function createOrgIdentityPickerCapability(
           },
           signal,
         );
-        if (!res) return { action: 'cancel' };
+        if (!res || res.length === 0) return { action: 'cancel' };
         return {
           action: 'confirm',
           config: {
@@ -925,6 +926,19 @@ export function createOrgIdentityPickerCapability(
             userNames: res.map((item) => getEntryDisplayName(item)),
           },
         };
+      },
+      validateConfig: (rule) => {
+        const hasBinding = Boolean(rule.bindings?.userIds || rule.bindings?.['/userIds']);
+        if (hasBinding) return null;
+        const userIds = Array.isArray(rule.config?.userIds)
+          ? (rule.config.userIds as unknown[]).filter(
+              (id) => typeof id === 'string' && id.trim().length > 0,
+            )
+          : [];
+        if (userIds.length === 0) {
+          return translateWithI18n('ui:org.identityPicker.summaryNoUsers', '未指定成员');
+        }
+        return null;
       },
       summarize: async (rule) => {
         const userIds = Array.isArray(rule.config?.userIds) ? (rule.config.userIds as string[]) : [];
@@ -983,6 +997,15 @@ export function createOrgIdentityPickerCapability(
           },
         };
       },
+      validateConfig: (rule) => {
+        const hasBinding = Boolean(rule.bindings?.roleId || rule.bindings?.['/roleId']);
+        if (hasBinding) return null;
+        const roleId = typeof rule.config?.roleId === 'string' ? rule.config.roleId.trim() : '';
+        if (!roleId) {
+          return translateWithI18n('ui:org.identityPicker.summaryNoRole', '未选择角色');
+        }
+        return null;
+      },
       summarize: async (rule) => {
         const roleId = rule.config?.roleId as string | undefined;
         if (!roleId) return translateWithI18n('ui:org.identityPicker.summaryNoRole', '未选择角色');
@@ -1035,6 +1058,15 @@ export function createOrgIdentityPickerCapability(
             groupName: getEntryDisplayName(picked),
           },
         };
+      },
+      validateConfig: (rule) => {
+        const hasBinding = Boolean(rule.bindings?.groupId || rule.bindings?.['/groupId']);
+        if (hasBinding) return null;
+        const groupId = typeof rule.config?.groupId === 'string' ? rule.config.groupId.trim() : '';
+        if (!groupId) {
+          return translateWithI18n('ui:org.identityPicker.summaryNoGroup', '未选择用户组');
+        }
+        return null;
       },
       summarize: async (rule) => {
         const groupId = rule.config?.groupId as string | undefined;

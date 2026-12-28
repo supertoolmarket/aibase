@@ -233,10 +233,6 @@ function escAttr(value: unknown): string {
     .replace(/'/g, '&apos;');
 }
 
-function escapeXmlJsonAttr(obj: Record<string, unknown>): string {
-  return escAttr(JSON.stringify(obj));
-}
-
 export function sanitizeXmlId(raw: string, fallback: string): string {
   const cleaned = String(raw || '')
     .trim()
@@ -544,6 +540,25 @@ function normalizeConditionExpression(raw: string): string {
   return `\${${trimmed}}`;
 }
 
+function escXmlText(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function buildRuleInstanceXml(
+  ruleId: string,
+  source: string,
+  config?: Record<string, unknown>,
+): string {
+  const hasConfig = Boolean(config && Object.keys(config).length > 0);
+  const ruleXml = hasConfig
+    ? `<bpm6:ruleInstance ruleId="${escAttr(ruleId)}" source="${escAttr(source)}" sourceVersion="1"><bpm6:ruleConfig>${escXmlText(JSON.stringify(config))}</bpm6:ruleConfig></bpm6:ruleInstance>`
+    : `<bpm6:ruleInstance ruleId="${escAttr(ruleId)}" source="${escAttr(source)}" sourceVersion="1" />`;
+  return `<bpm6:assignment schemaVersion="3" handlingMode="assign" combination="union">${ruleXml}</bpm6:assignment>`;
+}
+
 function buildStepAssignmentXml(
   step: NormalizedBlueprintStep,
   resolved?: ResolvedStepIdentity,
@@ -553,34 +568,34 @@ function buildStepAssignmentXml(
     case 'starter':
       return {
         assigneeAttr: '',
-        assignmentXml: `<bpm6:assignment schemaVersion="3" handlingMode="assign" combination="union"><bpm6:rules ruleId="${escAttr(ruleId)}" source="admin.starter" sourceVersion="1" /></bpm6:assignment>`,
+        assignmentXml: buildRuleInstanceXml(ruleId, 'admin.starter'),
       };
     case 'dept_head': {
       const scope = step.approver.scope === 'primary' ? 'primary' : 'all';
       return {
         assigneeAttr: '',
-        assignmentXml: `<bpm6:assignment schemaVersion="3" handlingMode="assign" combination="union"><bpm6:rules ruleId="${escAttr(ruleId)}" source="admin.starterDeptHeads" sourceVersion="1" config="${escapeXmlJsonAttr({ scope })}" /></bpm6:assignment>`,
+        assignmentXml: buildRuleInstanceXml(ruleId, 'admin.starterDeptHeads', { scope }),
       };
     }
     case 'users': {
       const userIds = resolved?.userIds?.length ? resolved.userIds : step.approver.namesOrIds;
       return {
         assigneeAttr: '',
-        assignmentXml: `<bpm6:assignment schemaVersion="3" handlingMode="assign" combination="union"><bpm6:rules ruleId="${escAttr(ruleId)}" source="admin.users" sourceVersion="1" config="${escapeXmlJsonAttr({ userIds })}" /></bpm6:assignment>`,
+        assignmentXml: buildRuleInstanceXml(ruleId, 'admin.users', { userIds }),
       };
     }
     case 'role': {
       const roleId = resolved?.roleId || step.approver.roleNameOrId;
       return {
         assigneeAttr: '',
-        assignmentXml: `<bpm6:assignment schemaVersion="3" handlingMode="assign" combination="union"><bpm6:rules ruleId="${escAttr(ruleId)}" source="admin.role" sourceVersion="1" config="${escapeXmlJsonAttr({ roleId })}" /></bpm6:assignment>`,
+        assignmentXml: buildRuleInstanceXml(ruleId, 'admin.role', { roleId }),
       };
     }
     case 'group': {
       const groupId = resolved?.groupId || step.approver.groupNameOrId;
       return {
         assigneeAttr: '',
-        assignmentXml: `<bpm6:assignment schemaVersion="3" handlingMode="assign" combination="union"><bpm6:rules ruleId="${escAttr(ruleId)}" source="admin.group" sourceVersion="1" config="${escapeXmlJsonAttr({ groupId })}" /></bpm6:assignment>`,
+        assignmentXml: buildRuleInstanceXml(ruleId, 'admin.group', { groupId }),
       };
     }
     case 'form_user_field':

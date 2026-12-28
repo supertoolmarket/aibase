@@ -5,10 +5,12 @@ import assert from 'node:assert/strict';
 import { KernelSpiRegistry } from '@supertoolmarket/admin-core';
 import { ErrorCode, ExecutionMode } from '@supertoolmarket/ai-agent-core';
 import {
+  AdminCcResolverService,
   ApprovalCancellableQueryFacade,
   ApprovalDetailToolProvider,
   ApprovalForceTerminateToolProvider,
   ApprovalTransferTaskToolProvider,
+  AssignmentProviderService,
   BPMN_PERMISSIONS,
   BpmnAiContributorService,
   ProcessDesignContextToolProvider,
@@ -129,9 +131,10 @@ test('compileProcessBlueprint compiles custom FormJS fields, permissions matrix,
 
   // BPMN XML + assignments + gateway + DI
   assert.match(compiled.bpmnXml, /<bpm6:i18n nameZh="采购申请" nameEn="Purchase Request" nameJa="購買申請" \/>/);
-  assert.match(compiled.bpmnXml, /source="admin\.starterDeptHeads"/);
-  assert.match(compiled.bpmnXml, /source="admin\.role"/);
-  assert.match(compiled.bpmnXml, /role_fin_dir/);
+  assert.match(compiled.bpmnXml, /<bpm6:ruleInstance[^>]*source="admin\.starterDeptHeads"[^>]*><bpm6:ruleConfig>\{"scope":"primary"\}<\/bpm6:ruleConfig><\/bpm6:ruleInstance>/);
+  assert.match(compiled.bpmnXml, /<bpm6:ruleInstance[^>]*source="admin\.role"[^>]*><bpm6:ruleConfig>\{"roleId":"role_fin_dir"\}<\/bpm6:ruleConfig><\/bpm6:ruleInstance>/);
+  assert.equal(compiled.bpmnXml.includes('<bpm6:rules '), false);
+  assert.equal(/\sconfig="/.test(compiled.bpmnXml), false);
   assert.match(compiled.bpmnXml, /<bpmn:exclusiveGateway id="gw_split_finance_dir"/);
   assert.match(compiled.bpmnXml, /\$\{amount > 5000\}/);
   assert.match(compiled.bpmnXml, /<bpmndi:BPMNShape id="finance_dir_di"/);
@@ -413,4 +416,73 @@ test('bpmn_design_process validateBeforeHitl returns actionable self-healing iss
 
   assert.equal(validRes.valid, true);
   assert.equal(validRes.issues, undefined);
+});
+
+test('AssignmentProviderService and AdminCcResolverService validateRule reject incomplete configs', async () => {
+  const assignmentProvider = new AssignmentProviderService();
+  const ccResolver = new AdminCcResolverService();
+
+  // admin.group
+  await assert.rejects(
+    () => assignmentProvider.validateRule({ ruleId: 'r1', source: 'admin.group', sourceVersion: 1, config: {} }, {}),
+    /未选择用户组/,
+  );
+  await assignmentProvider.validateRule(
+    { ruleId: 'r1', source: 'admin.group', sourceVersion: 1, config: { groupId: 'grp_1' } },
+    {},
+  );
+  await assignmentProvider.validateRule(
+    {
+      ruleId: 'r1',
+      source: 'admin.group',
+      sourceVersion: 1,
+      config: {},
+      bindings: { groupId: { kind: 'variable', path: 'form.groupId' } },
+    },
+    {},
+  );
+
+  // admin.role
+  await assert.rejects(
+    () => assignmentProvider.validateRule({ ruleId: 'r2', source: 'admin.role', sourceVersion: 1, config: { roleId: '  ' } }, {}),
+    /未选择角色/,
+  );
+  await assignmentProvider.validateRule(
+    { ruleId: 'r2', source: 'admin.role', sourceVersion: 1, config: { roleId: 'role_1' } },
+    {},
+  );
+
+  // admin.users
+  await assert.rejects(
+    () => assignmentProvider.validateRule({ ruleId: 'r3', source: 'admin.users', sourceVersion: 1, config: { userIds: [] } }, {}),
+    /未选择任何成员/,
+  );
+  await assignmentProvider.validateRule(
+    { ruleId: 'r3', source: 'admin.users', sourceVersion: 1, config: { userIds: ['u_1'] } },
+    {},
+  );
+
+  // admin.starterDeptHeads scope
+  await assert.rejects(
+    () =>
+      assignmentProvider.validateRule(
+        { ruleId: 'r4', source: 'admin.starterDeptHeads', sourceVersion: 1, config: { scope: 'invalid' } },
+        {},
+      ),
+    /scope 必须为 primary 或 all/,
+  );
+  await assignmentProvider.validateRule(
+    { ruleId: 'r4', source: 'admin.starterDeptHeads', sourceVersion: 1, config: { scope: 'primary' } },
+    {},
+  );
+
+  // admin.cc
+  await assert.rejects(
+    () => ccResolver.validateRule({ source: 'admin.cc', version: 1, config: {} }, {}),
+    /至少需要配置一项抄送对象/,
+  );
+  await ccResolver.validateRule(
+    { source: 'admin.cc', version: 1, config: { roleIds: ['role_1'] } },
+    {},
+  );
 });
