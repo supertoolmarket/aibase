@@ -194,6 +194,10 @@ function mapAdminLangToAiLocale(lang: string | undefined): string {
   return 'zh-CN';
 }
 
+function isSessionArchived(session: AiSessionSummary | undefined): boolean {
+  return Boolean(session && (session.status === 'archived' || session.isArchived));
+}
+
 function readBrowserLocation() {
   if (typeof window === 'undefined') {
     return { pathname: '/', search: '', hash: '' };
@@ -440,6 +444,8 @@ ${routesSummary || '- /'}
   useRegisterPageActions([navigateAction], []);
 
   const [sessions, setSessions] = useState<AiSessionSummary[]>([]);
+  const sessionsRef = useRef<AiSessionSummary[]>(sessions);
+  sessionsRef.current = sessions;
   const [currentSessionId, setCurrentSessionId] = useState<string>('');
   const [isSessionSidebarOpen, setIsSessionSidebarOpen] = useState(false);
   const [reasoningEffort, setReasoningEffort] = useState<ReasoningEffortLevel>('medium');
@@ -540,13 +546,14 @@ ${routesSummary || '- /'}
   const fetchSessions = useCallback(async () => {
     const version = ++fetchVersionRef.current;
     try {
-      const res = await listAiSessions({ pageSize: 50 });
+      const res = await listAiSessions({ pageSize: 100 });
       if (version !== fetchVersionRef.current) return;
       if (res && Array.isArray(res.items)) {
         setSessions(res.items);
         if (res.items.length > 0) {
+          const firstActive = res.items.find((item) => !isSessionArchived(item));
           setCurrentSessionId((prev) =>
-            prev && res.items.some((item) => item.id === prev) ? prev : res.items[0].id,
+            prev && res.items.some((item) => item.id === prev) ? prev : firstActive?.id || '',
           );
         }
       }
@@ -771,24 +778,39 @@ ${routesSummary || '- /'}
     async (id: string, isArchived: boolean) => {
       try {
         await archiveAiSession(id, isArchived);
-        setSessions((prev) =>
-          prev.map((s) => (s.id === id ? { ...s, isArchived } : s)),
+        const nextStatus = isArchived ? 'archived' : 'active';
+        const nextSessions = sessionsRef.current.map((s) =>
+          s.id === id ? { ...s, isArchived, status: nextStatus } : s,
+        );
+        sessionsRef.current = nextSessions;
+        setSessions(nextSessions);
+        if (isArchived && id === activeSessionIdRef.current) {
+          const nextActive = nextSessions.find((s) => !isSessionArchived(s));
+          setCurrentSessionId(nextActive?.id || '');
+        }
+        const isZh = !aiLocale || aiLocale.startsWith('zh');
+        toast.success(
+          isArchived
+            ? isZh
+              ? '会话已归档'
+              : 'Conversation archived'
+            : isZh
+              ? '会话已恢复'
+              : 'Conversation restored',
         );
       } catch (e: any) {
         toast.error(e?.message || '归档状态切换失败');
       }
     },
-    [],
+    [aiLocale],
   );
 
   const handleClearSessions = useCallback(async () => {
     try {
       const res = await clearAiSessions();
-      const remaining = sessions.filter((s) => Boolean(s.isArchived));
+      const remaining = sessions.filter((s) => isSessionArchived(s));
       setSessions(remaining);
-      setCurrentSessionId((prev) =>
-        remaining.some((s) => s.id === prev) ? prev : remaining[0]?.id || '',
-      );
+      setCurrentSessionId('');
       toast.success(`已清空 ${res?.count ?? 0} 个历史会话`);
     } catch (e: any) {
       toast.error(e?.message || '清空历史会话失败');
@@ -948,6 +970,14 @@ ${routesSummary || '- /'}
       }
 
       const activeSess = sessions.find((s) => s.id === currentSessionId);
+      if (activeSess && isSessionArchived(activeSess)) {
+        const nextSessions = sessionsRef.current.map((s) =>
+          s.id === currentSessionId ? { ...s, isArchived: false, status: 'active' } : s,
+        );
+        sessionsRef.current = nextSessions;
+        setSessions(nextSessions);
+        void archiveAiSession(currentSessionId, false).catch(() => {});
+      }
       if (activeSess && (activeSess.title === '新对话' || !activeSess.title)) {
         void autoTitleAiSession(currentSessionId, prompt)
           .then((res) => {

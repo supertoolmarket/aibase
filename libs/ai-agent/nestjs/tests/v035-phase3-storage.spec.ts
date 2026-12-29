@@ -1804,6 +1804,42 @@ describe('v0.35 Phase 3: PG Storage Adapters & Utilities Full Coverage', () => {
       query.mockResolvedValueOnce({ rows: [{ count: 0 }] } as any);
       await storage.listSessions(ctx, { status: 'active', isArchived: false, keyword: 'kw' });
 
+      // updateSession synchronizes isArchived <-> status
+      const updateCases: Array<{
+        patch: Record<string, any>;
+        expectStatus?: string;
+        expectArchived?: boolean;
+      }> = [
+        { patch: { isArchived: true }, expectStatus: 'archived', expectArchived: true },
+        { patch: { isArchived: false }, expectStatus: 'active', expectArchived: false },
+        { patch: { status: 'archived' }, expectStatus: 'archived', expectArchived: true },
+        { patch: { status: 'active' }, expectStatus: 'active', expectArchived: false },
+        { patch: { status: 'deleted' }, expectStatus: 'deleted' },
+        { patch: { isArchived: true, status: 'archived' }, expectStatus: 'archived', expectArchived: true },
+      ];
+      for (const tc of updateCases) {
+        query.mockClear();
+        query.mockResolvedValueOnce({ rows: [{ id: 's1' }] } as any);
+        query.mockResolvedValueOnce({ rows: [] } as any);
+        await storage.updateSession(ctx, 's1', tc.patch);
+        const updateCall = query.mock.calls[1] as any[];
+        const sqlText =
+          typeof updateCall[0] === 'string' ? updateCall[0] : String(updateCall[0]?.text ?? '');
+        const params = (Array.isArray(updateCall[1])
+          ? updateCall[1]
+          : (updateCall[0]?.values ?? [])) as any[];
+        if (tc.expectStatus !== undefined) {
+          expect(sqlText).toContain('"status"');
+          expect(params).toContain(tc.expectStatus);
+        }
+        if (tc.expectArchived !== undefined) {
+          expect(sqlText).toContain('"is_archived"');
+          expect(params).toContain(tc.expectArchived);
+        } else {
+          expect(sqlText).not.toContain('"is_archived"');
+        }
+      }
+
       // upsertMessages missing session
       query.mockResolvedValueOnce({ rows: [] } as any);
       await expect(

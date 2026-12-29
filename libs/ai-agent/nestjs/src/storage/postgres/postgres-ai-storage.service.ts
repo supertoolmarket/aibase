@@ -441,8 +441,22 @@ export class PostgresAiStorageService implements AiStorageProvider {
 
       if (patch.title !== undefined) updates.title = patch.title;
       if (patch.pinned !== undefined) updates.pinned = patch.pinned;
-      if (patch.isArchived !== undefined) updates.isArchived = patch.isArchived;
-      if (patch.status !== undefined) updates.status = patch.status;
+      if (patch.isArchived !== undefined) {
+        updates.isArchived = patch.isArchived;
+        if (patch.status === undefined) {
+          updates.status = patch.isArchived ? 'archived' : 'active';
+        }
+      }
+      if (patch.status !== undefined) {
+        updates.status = patch.status;
+        if (patch.isArchived === undefined) {
+          if (patch.status === 'archived') {
+            updates.isArchived = true;
+          } else if (patch.status === 'active') {
+            updates.isArchived = false;
+          }
+        }
+      }
       if (patch.model !== undefined) updates.model = patch.model;
       if (patch.systemPrompt !== undefined) updates.systemPrompt = patch.systemPrompt;
       if (patch.metadata !== undefined) updates.metadata = patch.metadata;

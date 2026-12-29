@@ -355,6 +355,7 @@ describe('AdminPrimitives, AiAdminContext & 11 Admin API Clients', () => {
     await api.getAiSession('s1');
     await api.updateAiSession('s1', { title: 'S2' });
     await api.archiveAiSession('s1', true);
+    await api.archiveAiSession('s1', false);
     await api.autoTitleAiSession('s1', 'hello');
     await api.clearAiSessions();
     await api.deleteAiSession('s1');

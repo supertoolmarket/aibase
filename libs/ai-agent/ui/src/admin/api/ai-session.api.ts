@@ -27,7 +27,10 @@ export function createAiSessionApi(http: AiAdminHttpClient) {
     updateAiSession: (sessionId: string, patch: UpdateSessionDto): Promise<void> =>
       http.patch(`/ai-agent/sessions/${encodeURIComponent(sessionId)}`, patch),
     archiveAiSession: (sessionId: string, isArchived: boolean): Promise<void> =>
-      http.patch(`/ai-agent/sessions/${encodeURIComponent(sessionId)}`, { isArchived }),
+      http.patch(`/ai-agent/sessions/${encodeURIComponent(sessionId)}`, {
+        isArchived,
+        status: isArchived ? 'archived' : 'active',
+      }),
     autoTitleAiSession: (sessionId: string, prompt?: string): Promise<{ title: string }> =>
       http.post(`/ai-agent/sessions/${encodeURIComponent(sessionId)}/auto-title`, { prompt }),
     clearAiSessions: (): Promise<{ success: boolean; count: number }> =>

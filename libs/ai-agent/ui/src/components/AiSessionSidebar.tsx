@@ -125,6 +125,11 @@ export function AiSessionSidebar({
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [clearing, setClearing] = useState(false);
 
+  const archivedCount = useMemo(
+    () => sessions.filter((s) => s.status === 'archived' || Boolean(s.isArchived)).length,
+    [sessions],
+  );
+
   // 根据当前 Tab 与搜索关键词筛选会话
   const filteredSessions = useMemo(() => {
     return sessions.filter((s) => {
@@ -301,11 +306,43 @@ export function AiSessionSidebar({
 
         {/* 悬浮操作菜单按钮 */}
         <div
-          className={`shrink-0 flex items-center ${
-            isMenuOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+          className={`shrink-0 flex items-center gap-0.5 ${
+            isMenuOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
           } transition-opacity`}
           onClick={(e) => e.stopPropagation()}
         >
+          {onArchiveSession && (
+            <button
+              type="button"
+              data-testid={`quick-archive-${session.id}`}
+              aria-label={
+                isArchived
+                  ? isZh
+                    ? '恢复会话'
+                    : 'Restore Conversation'
+                  : isZh
+                    ? '归档会话'
+                    : 'Archive Conversation'
+              }
+              title={
+                isArchived
+                  ? isZh
+                    ? '恢复会话'
+                    : 'Restore Conversation'
+                  : isZh
+                    ? '归档会话'
+                    : 'Archive Conversation'
+              }
+              onClick={() => handleToggleArchive(session)}
+              className="p-1 rounded hover:bg-background/80 text-muted-foreground hover:text-foreground cursor-pointer"
+            >
+              {isArchived ? (
+                <ArchiveRestore className="w-3.5 h-3.5" />
+              ) : (
+                <Archive className="w-3.5 h-3.5" />
+              )}
+            </button>
+          )}
           <button
             type="button"
             aria-label="会话操作菜单"
@@ -461,7 +498,15 @@ export function AiSessionSidebar({
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            {isZh ? '已归档' : 'Archived'}
+            <span>{isZh ? '已归档' : 'Archived'}</span>
+            {archivedCount > 0 && (
+              <span
+                data-testid="archived-sessions-count"
+                className="ml-1 inline-flex items-center justify-center rounded-full bg-muted-foreground/15 px-1.5 text-[10px] leading-4 text-muted-foreground"
+              >
+                {archivedCount}
+              </span>
+            )}
           </button>
         </div>
       </div>

@@ -3,6 +3,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import type { AiSessionSummary, ApprovalActionCardPayload } from '@supertoolmarket/ai-agent-core';
 import { AiSessionSidebar, groupSessionsByDate } from '../src/components/AiSessionSidebar';
+import { AiAssistantWorkspace } from '../src/components/AiAssistantWorkspace';
 import { ApprovalActionCard } from '../src/cards/ApprovalActionCard';
 import { AiMessageList } from '../src/components/AiMessageList';
 
@@ -151,6 +152,164 @@ describe('M21 AiSessionSidebar 5段分组、搜索、归档与清空确认', () 
     await waitFor(() => {
       expect(onClearSessions).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('3. quick-archive hover button supports archive/restore in zh-CN and en-US with archived count badge', async () => {
+    const onSelectSession = vi.fn();
+    const onArchiveSession = vi.fn().mockResolvedValue(undefined);
+
+    const { rerender } = render(
+      <AiSessionSidebar
+        sessions={MOCK_SESSIONS}
+        currentSessionId="s-today"
+        onSelectSession={onSelectSession}
+        onCreateSession={vi.fn()}
+        onArchiveSession={onArchiveSession}
+        locale="zh-CN"
+      />,
+    );
+
+    // Count badge displays archived count
+    expect(screen.getByTestId('archived-sessions-count').textContent).toBe('1');
+
+    // Quick archive active session in zh-CN without triggering select
+    const quickArchiveBtn = screen.getByTestId('quick-archive-s-today');
+    expect(quickArchiveBtn.getAttribute('aria-label')).toBe('归档会话');
+    expect(quickArchiveBtn.getAttribute('title')).toBe('归档会话');
+    fireEvent.click(quickArchiveBtn);
+    await waitFor(() => {
+      expect(onArchiveSession).toHaveBeenCalledWith('s-today', true);
+    });
+    expect(onSelectSession).not.toHaveBeenCalled();
+
+    // Switch to archived tab and quick restore in zh-CN
+    fireEvent.click(screen.getByTestId('tab-archived-sessions'));
+    const quickRestoreBtn = screen.getByTestId('quick-archive-s-archived');
+    expect(quickRestoreBtn.getAttribute('aria-label')).toBe('恢复会话');
+    expect(quickRestoreBtn.getAttribute('title')).toBe('恢复会话');
+    fireEvent.click(quickRestoreBtn);
+    await waitFor(() => {
+      expect(onArchiveSession).toHaveBeenCalledWith('s-archived', false);
+    });
+
+    // en-US labels for both archived and active items (including status === 'archived')
+    rerender(
+      <AiSessionSidebar
+        sessions={[
+          ...MOCK_SESSIONS,
+          {
+            id: 's-status-archived',
+            tenantId: 't1',
+            userId: 'u1',
+            title: 'Status archived',
+            pinned: false,
+            status: 'archived',
+            isArchived: false,
+            lastSeq: 1,
+            createdAt: thirtyDaysAgoIso,
+            updatedAt: thirtyDaysAgoIso,
+          },
+        ]}
+        currentSessionId="s-today"
+        onSelectSession={onSelectSession}
+        onCreateSession={vi.fn()}
+        onArchiveSession={onArchiveSession}
+        locale="en-US"
+      />,
+    );
+    expect(screen.getByTestId('archived-sessions-count').textContent).toBe('2');
+    const enRestoreBtn = screen.getByTestId('quick-archive-s-status-archived');
+    expect(enRestoreBtn.getAttribute('aria-label')).toBe('Restore Conversation');
+    expect(enRestoreBtn.getAttribute('title')).toBe('Restore Conversation');
+
+    fireEvent.click(screen.getByTestId('tab-active-sessions'));
+    const enArchiveBtn = screen.getByTestId('quick-archive-s-today');
+    expect(enArchiveBtn.getAttribute('aria-label')).toBe('Archive Conversation');
+    expect(enArchiveBtn.getAttribute('title')).toBe('Archive Conversation');
+
+    // Badge hidden when there are no archived sessions
+    rerender(
+      <AiSessionSidebar
+        sessions={MOCK_SESSIONS.filter((s) => !s.isArchived)}
+        currentSessionId="s-today"
+        onSelectSession={onSelectSession}
+        onCreateSession={vi.fn()}
+        locale="zh-CN"
+      />,
+    );
+    expect(screen.queryByTestId('archived-sessions-count')).toBeNull();
+    expect(screen.queryByTestId('quick-archive-s-today')).toBeNull();
+  });
+
+  it('4. AiAssistantWorkspace renders archived conversation banner and supports restore', async () => {
+    const onArchiveSession = vi.fn().mockResolvedValue(undefined);
+    const baseProps = {
+      open: true,
+      onOpenChange: vi.fn(),
+      mode: 'sidebar' as const,
+      onModeChange: vi.fn(),
+      sessions: MOCK_SESSIONS,
+      onSelectSession: vi.fn(),
+      onCreateSession: vi.fn(),
+      messages: [],
+      enableKnowledgeBase: false,
+      onToggleKnowledgeBase: vi.fn(),
+      skills: [],
+      renderChat: () => <div data-testid="chat-body" />,
+    };
+
+    const { rerender } = render(
+      <AiAssistantWorkspace
+        {...baseProps}
+        currentSessionId="s-archived"
+        onArchiveSession={onArchiveSession}
+        locale="zh-CN"
+      />,
+    );
+    expect(screen.getByTestId('archived-session-banner').textContent).toContain('当前会话已归档');
+    fireEvent.click(screen.getByTestId('restore-archived-session-btn'));
+    await waitFor(() => {
+      expect(onArchiveSession).toHaveBeenCalledWith('s-archived', false);
+    });
+
+    // en-US without onArchiveSession hides restore button
+    rerender(
+      <AiAssistantWorkspace
+        {...baseProps}
+        sessions={[
+          ...MOCK_SESSIONS,
+          {
+            id: 's-status-arch',
+            tenantId: 't1',
+            userId: 'u1',
+            title: 'Archived by status',
+            pinned: false,
+            status: 'archived',
+            isArchived: false,
+            lastSeq: 1,
+            createdAt: thirtyDaysAgoIso,
+            updatedAt: thirtyDaysAgoIso,
+          },
+        ]}
+        currentSessionId="s-status-arch"
+        locale="en-US"
+      />,
+    );
+    expect(screen.getByTestId('archived-session-banner').textContent).toContain(
+      'This conversation is archived.',
+    );
+    expect(screen.queryByTestId('restore-archived-session-btn')).toBeNull();
+
+    // Active session hides banner
+    rerender(
+      <AiAssistantWorkspace
+        {...baseProps}
+        currentSessionId="s-today"
+        onArchiveSession={onArchiveSession}
+        locale="zh-CN"
+      />,
+    );
+    expect(screen.queryByTestId('archived-session-banner')).toBeNull();
   });
 });
 

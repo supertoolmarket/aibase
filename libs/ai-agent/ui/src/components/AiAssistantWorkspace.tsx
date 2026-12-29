@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Archive,
+  ArchiveRestore,
   BookOpen,
   Brain,
   Bug,
@@ -237,6 +239,15 @@ export function AiAssistantWorkspace({
         .catch(() => setInternalShares([]));
     }
   }, [shareModalOpen, currentSessionId, onLoadShares]);
+
+  const isZh = !locale || locale.startsWith('zh');
+  const currentSession = useMemo(
+    () => sessions.find((s) => s.id === currentSessionId),
+    [sessions, currentSessionId],
+  );
+  const isCurrentSessionArchived = Boolean(
+    currentSession && (currentSession.status === 'archived' || currentSession.isArchived),
+  );
 
   const sessionArtifacts = useMemo(() => extractArtifactsFromMessages(messages), [messages]);
   const enabledSkillCount = useMemo(
@@ -538,6 +549,33 @@ export function AiAssistantWorkspace({
           </div>
         </div>
       </div>
+
+      {isCurrentSessionArchived && (
+        <div
+          data-testid="archived-session-banner"
+          className="px-4 py-2 border-b border-amber-500/20 bg-amber-500/10 text-amber-800 dark:text-amber-300 text-xs flex items-center justify-between gap-2"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <Archive className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">
+              {isZh
+                ? '当前会话已归档，发送新消息将自动恢复'
+                : 'This conversation is archived. Sending a message will restore it.'}
+            </span>
+          </div>
+          {onArchiveSession && (
+            <button
+              type="button"
+              data-testid="restore-archived-session-btn"
+              onClick={() => onArchiveSession(currentSessionId, false)}
+              className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-amber-500/30 bg-background/80 hover:bg-background text-amber-800 dark:text-amber-200 font-medium transition-colors cursor-pointer"
+            >
+              <ArchiveRestore className="w-3 h-3" />
+              <span>{isZh ? '恢复会话' : 'Restore'}</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {renderChat({
         inputPlusMenuItems,
