@@ -434,7 +434,7 @@ export class PgSchedulerNestService implements OnModuleInit, OnApplicationBootst
 
   /**
    * 删除该定义现存的周期 timer job，若启用则按当前频率重新排程。
-   * 🔴 不能只删固定 id `taskdef:<code>`：repeat job 每周期执行会原地换新 id（对齐 Flowable，
+   * Do not delete only fixed id `taskdef:<code>`: repeating jobs rotate to a new id each cycle,
    *    见 pg-scheduler storage.completeJob），固定 id 只活到首次执行；历次执行留下的 UUID job
    *    只按 id 删将永不回收 → 每次重启 reconcile 净增一条，pgsch_job 无限堆积（平台任务重复执行）。
    * 这里按 handlerType + timerOnly 全量清理该定义归属的周期 timer（补跑的立即 job 是

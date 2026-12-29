@@ -4,7 +4,7 @@
 // 替代「每 job 一个 setInterval」：每个 Scheduler 实例一个定时器，每 tick 遍历本节点
 // 正在执行（tracked）的 job，按「距上次心跳 >= heartbeatMs」判断是否续租。
 // 正确性与 DB 写次数与分散 timer 完全等价，只省 timer 数量（高并发长任务才有意义）。
-// 对齐 Hangfire SqlServerHeartbeatProcess（进程内 IBackgroundProcess + ConcurrentDictionary）。
+// In-process centralized heartbeat runner using a concurrent job registry.
 // ─────────────────────────────────────────────────────────────────────────────
 import type { Job } from '../types.ts';
 import type { JobStorage } from '../storage/storage.ts';
@@ -21,7 +21,7 @@ interface Tracked {
 export class HeartbeatProcess {
   private readonly tracked = new Map<string, Tracked>();
   private timer: ReturnType<typeof setInterval> | null = null;
-  /** 扫描间隔 = heartbeatMs/5（对齐 Hangfire 窗口/5，足够提前续租，容忍 tick 抖动）。 */
+  /** Scan interval = heartbeatMs/5 to renew leases ahead of expiry and absorb tick jitter. */
   private readonly tickMs: number;
   private readonly storage: JobStorage;
   private readonly clock: Clock;

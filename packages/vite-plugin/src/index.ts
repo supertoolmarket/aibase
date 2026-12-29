@@ -323,36 +323,36 @@ export function generateVirtualModuleCode(
 ${imports.join('\n')}
 
 /**
- * 严格对齐 @supertoolmarket/admin-common slots.ts 契约的多形态导出归一化函数
- * 支持外部模块的 default 导出 (单对象/数组)、具名 extension 与具名 extensions
+ * Normalize multi-shape module exports strictly aligned with @supertoolmarket/admin-common slots.ts.
+ * Supports default export (single object or array), named extension, and named extensions.
  */
 function __normalizeExtension__(mod) {
   if (!mod) return [];
 
-  // 1. 若自身为数组
+  // 1. Module itself is an array
   if (Array.isArray(mod)) {
     return mod.flatMap(__normalizeExtension__);
   }
 
-  // 2. 若存在 default 导出
+  // 2. Default export
   if (mod.default !== undefined) {
     const fromDef = __normalizeExtension__(mod.default);
     if (fromDef.length > 0) return fromDef;
   }
 
-  // 3. 若存在具名 extensions 导出
+  // 3. Named extensions export
   if (mod.extensions !== undefined) {
     const fromExts = __normalizeExtension__(mod.extensions);
     if (fromExts.length > 0) return fromExts;
   }
 
-  // 4. 若存在具名 extension 导出
+  // 4. Named extension export
   if (mod.extension !== undefined) {
     const fromExt = __normalizeExtension__(mod.extension);
     if (fromExt.length > 0) return fromExt;
   }
 
-  // 5. 校验是否为具备 slots.ts 字段的有效扩展配置对象
+  // 5. Validate object conforms to slots.ts extension contract
   if (
     mod.navItems ||
     mod.routes ||
@@ -369,14 +369,14 @@ function __normalizeExtension__(mod) {
 }
 
 /**
- * 当前启用的全部前端扩展列表
+ * List of all currently enabled frontend extensions.
  */
 export const extensions = [
   ${normalizers.join(',\n  ')}
 ];
 
 /**
- * 当前启用的插件标识清单
+ * List of identifiers for currently enabled plugins.
  */
 export const pluginNames = [
   ${names.join(', ')}

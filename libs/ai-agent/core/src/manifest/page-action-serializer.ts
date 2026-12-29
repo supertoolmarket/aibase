@@ -3,7 +3,7 @@ import { zodToJsonSchema } from 'zod-to-json-schema';
 import { PageActionManifest, SerializedToolDefinition } from './page-action.interface';
 
 /**
- * 校验动作在当前视口状态下是否可用（对齐 CopilotKit 规范）
+ * Check whether an action is available in the current viewport state.
  */
 export function isPageActionAvailable(action?: PageActionManifest | null): boolean {
   if (!action) return false;

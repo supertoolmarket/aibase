@@ -2,7 +2,7 @@
   "name": "@supertoolmarket/pg-scheduler-nestjs",
   "version": "0.9.0",
   "description": "NestJS integration for @supertoolmarket/pg-scheduler: @PlatformJob decorator, runtime-configurable job definitions, cron scheduling, and programmatic REST management API.",
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
   "type": "commonjs",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

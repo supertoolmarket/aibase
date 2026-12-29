@@ -139,11 +139,11 @@ export function checkPlugin(pluginDir, rootDir = repoRoot) {
     let m;
     while ((m = tableRe.exec(topLevel)) !== null) {
       if (/\bTEMP(?:ORARY)?\b/i.test(m[0])) continue;
-      errors.push(`[非幂等 DDL] ${relFile}: CREATE TABLE "${m[1]}" 缺少 IF NOT EXISTS`);
+      errors.push(`[Non-idempotent DDL] ${relFile}: CREATE TABLE "${m[1]}" is missing IF NOT EXISTS`);
     }
     const indexRe = /\bCREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:CONCURRENTLY\s+)?(?!IF\s+NOT\s+EXISTS\b)(?:["\w]+\.)?["']?([a-zA-Z_][a-zA-Z0-9_]*)["']?/gi;
     while ((m = indexRe.exec(topLevel)) !== null) {
-      errors.push(`[非幂等 DDL] ${relFile}: CREATE INDEX "${m[1]}" 缺少 IF NOT EXISTS`);
+      errors.push(`[Non-idempotent DDL] ${relFile}: CREATE INDEX "${m[1]}" is missing IF NOT EXISTS`);
     }
 
     const noComments = raw.replace(/--[^\n]*/g, ' ').replace(/\/\*[\s\S]*?\*\//g, ' ');
@@ -158,7 +158,7 @@ export function checkPlugin(pluginDir, rootDir = repoRoot) {
 
   for (const [fnName, relFile] of declaredNonTriggerFns.entries()) {
     if (!grantedFnNames.has(fnName)) {
-      errors.push(`[函数漏声明权限] ${relFile}: 函数 "${fnName}" 未在插件 functionGrants 中登记`);
+      errors.push(`[Undeclared function grant] ${relFile}: function "${fnName}" is not registered in plugin functionGrants`);
     }
   }
 
@@ -172,7 +172,7 @@ export function checkPlugin(pluginDir, rootDir = repoRoot) {
     while ((cm = callRe.exec(content)) !== null) {
       const fnName = cm[1].toLowerCase();
       if (!grantedFnNames.has(fnName) && !CORE_RUNTIME_FUNCTIONS.has(fnName)) {
-        errors.push(`[调用未授权函数] ${relFile}: 调用了 "${fnName}()"，但既未在本插件 functionGrants 中声明，也不在内核公开函数白名单内`);
+        errors.push(`[Unauthorized function call] ${relFile}: "${fnName}()" is neither declared in plugin functionGrants nor in the core public allowlist`);
       }
     }
 
@@ -180,7 +180,7 @@ export function checkPlugin(pluginDir, rootDir = repoRoot) {
       for (const col of FORBIDDEN_ACCOUNT_COLUMNS) {
         const colRe = new RegExp(`\\b(?:a|acc|admin_accounts)\\.${col}\\b`, 'i');
         if (colRe.test(content)) {
-          errors.push(`[敏感列越界] ${relFile}: 访问了 admin_accounts 未授权列 "${col}"（请改用 v_admin_accounts_public 视图或 MemberQueryService）`);
+          errors.push(`[Restricted column access] ${relFile}: accessed unauthorized admin_accounts column "${col}" (use v_admin_accounts_public view or MemberQueryService instead)`);
         }
       }
     }
@@ -202,9 +202,9 @@ export function runCli(argv = process.argv.slice(2), rootDir = repoRoot) {
   for (const dir of targets) {
     const { relPlugin, errors } = checkPlugin(dir, rootDir);
     if (errors.length === 0) {
-      console.log(`✓ ${relPlugin}: DB 幂等性、函数权限声明与敏感列边界检查通过`);
+      console.log(`✓ ${relPlugin}: DB idempotency, function grants, and column boundaries passed`);
     } else {
-      console.error(`✗ ${relPlugin}: 发现 ${errors.length} 项 DB 权限/幂等隐患:`);
+      console.error(`✗ ${relPlugin}: found ${errors.length} DB permission/idempotency issue(s):`);
       for (const e of errors) {
         console.error(`    - ${e}`);
       }

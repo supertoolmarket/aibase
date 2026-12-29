@@ -555,7 +555,7 @@ export class PgStorage implements JobStorage {
     await this.#tx(async (c) => {
       const tokenClause = opts?.lockToken ? " AND status='LOCKED' AND lock_token=$5" : '';
       if (nextDue) {
-        // repeat job：重排 due_time 到下次并换新 id（对齐 Flowable 每周期新 job 身份），保留同行（不删插）。
+        // Repeat job: update due_time in place and rotate to a fresh job id each cycle.
         const newId = randomUUID();
         const params: unknown[] = [id, nextDue, nextRepeat ?? null, newId];
         if (opts?.lockToken) params.push(opts.lockToken);

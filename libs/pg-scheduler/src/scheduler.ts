@@ -31,7 +31,7 @@ export interface SchedulerDeps {
   config?: SchedulerConfig;
   /** 提供则启用 LISTEN/NOTIFY 唤醒（PG 连接源）；缺省则仅靠兜底轮询 + 本机 trigger。 */
   signalSource?: SignalSource;
-  /** 执行观测钩子（宿主注入；对齐 Flowable JobExecutionObservation）。 */
+  /** Execution observation hooks injected by the host runtime. */
   observer?: JobExecutionObserver | null;
   /** timer repeat 重算函数（宿主注入以支持 cron 等扩展；默认 ISO R 重复）。 */
   computeRepeat?: (repeat: string, base: Date) => NextRepeat | null;

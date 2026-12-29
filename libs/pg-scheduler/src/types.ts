@@ -31,7 +31,7 @@ export interface Job {
   /** 软挂起：true 时取件跳过（宿主挂起流程翻译成挂起 job）。 */
   suspended: boolean;
   lockOwner: string | null;
-  /** 本次取锁生成的版本号 token：心跳按它判归属（同节点二次取锁也不可误续租，对齐 Hangfire FetchedAt）。 */
+  /** Lease ownership token generated on fetch so heartbeats never renew stale locks. */
   lockToken: string | null;
   lockUntil: Date | null;
   lockedAt: Date | null;
@@ -64,9 +64,9 @@ export interface JobLifecycleListener {
   onJobCompleted?(jobId: string): void;
   /** repeat job 重排换了新 job id（旧 id 已不存在）。 */
   onJobRescheduled?(oldJobId: string, newJobId: string): void;
-  /** 执行失败且仍有重试次数：已退避重排（对齐 Flowable JOB_RETRIES_DECREMENTED 观测点）。 */
+  /** Execution failed with retries remaining; backed off and rescheduled. */
   onJobFailed?(jobId: string, retriesLeft: number, errorMessage: string): void;
-  /** 重试耗尽 → 移入死信（对齐 Flowable JOB_MOVED_TO_DEADLETTER 观测点）。 */
+  /** Retries exhausted; moved to dead-letter queue. */
   onJobDeadlettered?(jobId: string, reason: string, errorMessage?: string): void;
   /** 运行中被取消/中止 → 移入死信（cancelReason 记录原因）。 */
   onJobCanceled?(jobId: string, reason: string): void;
@@ -129,7 +129,7 @@ export interface JobExecutionResult {
 export interface IJobHandler {
   readonly type: string;
   execute(ctx: JobExecutionContext): Promise<void | JobExecutionResult>;
-  /** 可选：execute 成功后回调（对齐 Flowable NonTransactionalJobHandler.afterExecute）。 */
+  /** Optional callback invoked after execute succeeds. */
   afterExecute?(ctx: JobExecutionContext): Promise<void>;
 }
 

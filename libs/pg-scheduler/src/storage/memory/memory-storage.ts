@@ -288,7 +288,7 @@ export class MemoryStorage implements JobStorage {
       if (opts?.lockToken && (j.status !== 'LOCKED' || j.lockToken !== opts.lockToken)) return false;
 
       if (nextDue) {
-        // repeat job：重排 + 换新 id（对齐 Flowable 每周期新 job 身份）。
+        // Repeat job: reschedule and rotate to a fresh job identity each cycle.
         const newId = randomUUID();
         this.jobs.delete(id);
         j.id = newId;

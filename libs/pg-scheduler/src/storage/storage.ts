@@ -228,7 +228,7 @@ export interface JobStorage {
   rescheduleTimer(id: string, dueTime: Date): Promise<void>;
   /**
    * 换身份重排：换新 id 并更新 due_time（可选 repeat/endDate），返回新 id
-   * （对齐 Flowable rescheduleTimerJob 生成新 job 身份；触发 onJobRescheduled）。
+   * (Rotates to a new job identity on reschedule and emits onJobRescheduled.)
    */
   rescheduleWithNewId(
     id: string,

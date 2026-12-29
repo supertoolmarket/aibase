@@ -27,7 +27,7 @@
   --color-ring: var(--stm-agent-ring);
 }
 
-/* 作用域隔离兜底：原生支持 Tailwind v4 完整颜色 (--color-primary) 与 Shadcn v3 HSL 分量规范 hsl(var(--primary))，彻底杜绝自引用循环 */
+/* Scoped isolation fallback: supports both Tailwind v4 full color tokens (--color-primary) and Shadcn v3 HSL triplets hsl(var(--primary)), avoiding self-referential loops */
 .stm-agent-root {
   --stm-agent-bg: var(--color-background, hsl(var(--background, 0, 0%, 100%)));
   --stm-agent-fg: var(--color-foreground, hsl(var(--foreground, 240, 10%, 3.9%)));
@@ -73,7 +73,7 @@
   --stm-agent-ring: var(--color-ring, hsl(var(--ring, 240, 4.9%, 83.9%)));
 }
 
-/* 现代完整颜色契约适配 (Shadcn v4 / OKLCH / 十六进制)：浅色模式兜底 */
+/* Modern full color contract fallback (Shadcn v4 / OKLCH / hex): light mode */
 .stm-agent-root[data-theme-color="full"],
 .stm-agent-root.theme-full-color,
 .stm-agent-root[data-theme-color="full"] *,
@@ -101,7 +101,7 @@
   --stm-agent-ring: var(--color-ring, var(--ring, #18181b));
 }
 
-/* 现代完整颜色契约适配：深色模式兜底（当深色宿主仅配置部分颜色变量时，未配置的变量回退至深色安全值，杜绝浅色白屏） */
+/* Modern full color contract fallback: dark mode (prevents white flash when dark hosts only define partial tokens) */
 :is(.dark, [data-theme="dark"]) .stm-agent-root[data-theme-color="full"],
 :is(.dark, [data-theme="dark"]) .stm-agent-root.theme-full-color,
 .stm-agent-root.dark[data-theme-color="full"],
@@ -138,12 +138,12 @@
 }
 
 /* =========================================================================
-   Markdown 富文本与代码块防污染强力隔离 (针对全局 typography.css 的免疫护盾)
+   Markdown rich text & code block isolation shield (guards against global typography.css)
    ========================================================================= */
 .stm-agent-root .stm-markdown-prose h1,
 .stm-markdown-prose h1,
 .stm-markdown-html h1 {
-  font-size: 1.125rem !important; /* 18px 精致标题，杜绝全局 30px 巨婴标题 */
+  font-size: 1.125rem !important; /* 18px compact heading, preventing global 30px headings */
   font-weight: 700 !important;
   line-height: 1.4 !important;
   margin-top: 0.875rem !important;
@@ -257,7 +257,7 @@
   background-color: color-mix(in srgb, var(--stm-agent-muted-fg, #71717a) 48%, transparent);
 }
 
-/* 彻底阻断任何宿主 pre/code 全局样式侵入破坏代码块 */
+/* Block host global pre/code styles from breaking code blocks */
 .stm-agent-root pre,
 .stm-markdown-prose pre {
   background-color: transparent !important;

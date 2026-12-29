@@ -2,6 +2,7 @@
   "name": "ai-agent-demo-server",
   "version": "0.0.1",
   "private": true,
+  "license": "Apache-2.0",
   "type": "commonjs",
   "scripts": {
     "dev": "nest start --watch",

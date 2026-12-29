@@ -1,4 +1,4 @@
-// 自研（无 Hangfire 对应）：节点注册/心跳/失活清理（R17）
+// Node registration, heartbeat tracking, and stale-node cleanup (R17)
 // 覆盖：heartbeat upsert 不重复、pruneStaleNodes 按 heartbeat_at 判龄（留新删旧）。
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';

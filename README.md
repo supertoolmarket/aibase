@@ -100,6 +100,15 @@ Open `http://localhost:3008` (or your configured port) in your browser and follo
 
 ---
 
-## License
+## Open Core & License
 
-Licensed under the [Apache License, Version 2.0](./LICENSE).
+- **AIBase kernel, UI shell, and open-source plugins in this repository**: Licensed under the [Apache License, Version 2.0](./LICENSE) (with `libs/nestjs-module-graph` under MIT).
+- **Optional BPMN runtime & visual studio packages on npm** (`@supertoolmarket/bpmn-engine`, `@supertoolmarket/bpmn-http`, `@supertoolmarket/bpmn-engine-nestjs`, `@supertoolmarket/bpmn2-ui`, `@supertoolmarket/bpmn2-wc-types`): Distributed under a separate SuperToolMarket commercial license. A free Community tier is included for evaluation and small teams (with watermark); commercial plans are available at [supertoolmarket.com](https://supertoolmarket.com).
+
+## Project Links
+
+- [Third-Party Licenses](./THIRD_PARTY_LICENSES.md)
+- [Changelog](./CHANGELOG.md)
+- [Contributing Guide](./CONTRIBUTING.md)
+- [Security Policy](./SECURITY.md)
+- [Code of Conduct](./CODE_OF_CONDUCT.md)

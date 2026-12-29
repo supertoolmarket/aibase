@@ -111,7 +111,7 @@ export function createViteConfig(options: { mode?: string; isWsl?: boolean } = {
             proxy.on('error', (_err: any, _req: any, res: any) => {
               if (res && 'headersSent' in res && !res.headersSent && 'writeHead' in res) {
                 res.writeHead(503, { 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({ code: 503, message: '后端服务启动中，请稍候...' }));
+                res.end(JSON.stringify({ code: 503, message: 'Backend server is starting up, please retry shortly...' }));
               }
             });
           },

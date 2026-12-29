@@ -16,7 +16,7 @@ import type { HeartbeatProcess } from './heartbeat-process.ts';
 /** 用于退避延迟计算的默认最大重试次数（与 createJob 默认 retries 一致）。 */
 const DEFAULT_MAX_RETRIES = 3;
 
-/** 执行观测钩子（宿主注入；对齐 Flowable JobExecutionObservation）。 */
+/** Execution observation hooks injected by the host runtime. */
 export interface JobExecutionObserver {
   /** 包裹一次执行（宿主负责 start/stop 与 scope 记录）。 */
   observe(job: Job, execute: () => Promise<void>): Promise<void>;
@@ -175,7 +175,7 @@ export class Executor {
         }
         return;
       }
-      // 成功后回调（对齐 Flowable NonTransactionalJobHandler.afterExecute）。
+      // Post-success callback executed outside the transaction.
       if (handler.afterExecute) await handler.afterExecute(ctx);
       const stopRepeating = Boolean(
         execResult &&

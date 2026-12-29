@@ -5,7 +5,7 @@ import { BusinessException, ErrorCode } from '@supertoolmarket/ai-agent-core';
 const VAULT_CIPHERTEXT_PREFIX = 'v1';
 const VAULT_SALT = 'stm-ai-provider-vault-salt-v1';
 const VAULT_INFO = 'aes-256-gcm-provider-key';
-const DEV_FALLBACK_MASTER_SEED = 'dabi-bpm6-dev-ai-provider-vault-master-seed-do-not-use-in-prod';
+const DEV_FALLBACK_MASTER_SEED = 'aibase-dev-ai-provider-vault-master-seed-do-not-use-in-prod';
 
 export function maskApiKeyPreview(apiKey: string): string {
   const trimmed = (apiKey || '').trim();

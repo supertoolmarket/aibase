@@ -1,4 +1,4 @@
-// HeartbeatProcess（节点内中心化心跳）— 自研（无 Hangfire 对应，对齐 SqlServerHeartbeatProcess 语义）
+// HeartbeatProcess: in-process centralized lease renewal for active jobs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { MemoryStorage } from '../../src/storage/memory/memory-storage.ts';

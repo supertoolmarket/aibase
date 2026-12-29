@@ -283,7 +283,7 @@ export function validateCorsOrigin(
 function formatListenError(err: any, port: number | string): Error {
   if (err?.code === 'EADDRINUSE') {
     const wrapped = new Error(
-      `[Admin 2.0 Server] 端口 ${port} 已被占用，请先关闭已运行的 AIBase / Node 进程后重试（如：lsof -ti:${port} | xargs kill -9）。`,
+      `[Admin 2.0 Server] Port ${port} is already in use. Stop the existing AIBase / Node process and retry (e.g. lsof -ti:${port} | xargs kill -9).`,
     ) as Error & { code?: string };
     wrapped.code = 'EADDRINUSE';
     return wrapped;
@@ -309,7 +309,7 @@ export async function bootstrap(options: { listen?: boolean | number; initOnly?:
     insecureDevPasswords.has(appPassword) ||
     insecureDevPasswords.has(schedulerPassword)
   ) {
-    throw new Error('[Admin 2.0 Server] 严禁使用硬编码默认数据库密码，请使用安装向导设置的账号凭据');
+    throw new Error('[Admin 2.0 Server] Hardcoded default database passwords are forbidden. Configure credentials via the Setup Wizard.');
   }
 
   const { backendPlugins, frontendPlugins } = await PluginBootstrapper.resolvePluginsFromConfig();
@@ -364,10 +364,10 @@ export async function bootstrap(options: { listen?: boolean | number; initOnly?:
 
   if (process.env.NODE_ENV === 'production') {
     if (!adminUser || !adminPassword) {
-      throw new Error('[Admin 2.0 Server] 生产环境缺少必须的数据库凭据 (DB_ADMIN_USER / DB_ADMIN_PASSWORD)');
+      throw new Error('[Admin 2.0 Server] Missing required production database credentials (DB_ADMIN_USER / DB_ADMIN_PASSWORD)');
     }
     if (!appPassword || !schedulerPassword) {
-      throw new Error('[Admin 2.0 Server] 生产环境缺少受限/调度数据库口令 (DB_APP_PASSWORD / DB_SCHEDULER_PASSWORD 或 DB_ADMIN_PASSWORD)');
+      throw new Error('[Admin 2.0 Server] Missing production app/scheduler database password (DB_APP_PASSWORD / DB_SCHEDULER_PASSWORD or DB_ADMIN_PASSWORD)');
     }
   }
 

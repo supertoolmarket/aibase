@@ -1,0 +1,40 @@
+name: Bug Report
+description: Report a reproducible bug in AIBase
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: A clear and concise description of the bug.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Run '...'
+        2. Navigate to '...'
+        3. See error '...'
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Copy from Settings -> About AIBase (or /api/auth/runtime-version).
+      placeholder: |
+        - AIBase version: 0.9.0
+        - Node.js: 22.x
+        - PostgreSQL: 16.x
+        - OS: Linux / macOS / Windows
+    validations:
+      required: true

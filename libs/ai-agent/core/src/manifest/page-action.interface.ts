@@ -67,7 +67,7 @@ export interface PageActionManifest<TParams = any, TResult = PageActionResult> {
   /** 入参 Zod 校验 Schema */
   parameters: z.ZodType<TParams, z.ZodTypeDef, any>;
   /**
-   * 动态可用性开关（对齐 CopilotKit 规范）
+   * Dynamic availability toggle for the current viewport state.
    * 为 false 或执行返回 false 时，动作保留在注册表中，但从向大模型下发的 tools 列表中物理剔除，
    * 且在执行前复核拦截并返回硬终止错误。
    */
