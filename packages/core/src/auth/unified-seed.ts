@@ -892,11 +892,15 @@ export async function runPluginSampleSeeders(
 
 /**
  * Unified one-click experience seed shared by both Setup Wizard (`POST /setup/quick`) and CLI (`seed.ts`).
+ * Keep `$cache` optional for compatibility with consumers still on drizzle-orm 0.39.x.
  */
 export async function seedQuickExperience(
-  db: NodePgDatabase<typeof schema>,
+  db:
+    | NodePgDatabase<typeof schema>
+    | ({ transaction: (...args: any[]) => Promise<any> } & Record<string, any>),
   options: QuickSeedOptions,
 ): Promise<QuickSeedResult> {
+  const typedDb = db as NodePgDatabase<typeof schema>;
   if (options.mode !== 'singleTenant' && options.mode !== 'multiTenant') {
     throw new Error(`Invalid seed mode: ${String(options.mode)}`);
   }
@@ -909,7 +913,7 @@ export async function seedQuickExperience(
   const passwordHash = await hashPassword(password);
   const updatePasswordIfExists = options.updatePasswordIfExists ?? true;
 
-  const txResult = await db.transaction(async (tx) => {
+  const txResult = await typedDb.transaction(async (tx) => {
     const platformTenant = await ensureTenant(tx, {
       slug: SYSTEM_TENANT_SLUG,
       name: '平台',
@@ -1106,7 +1110,7 @@ export async function seedQuickExperience(
   const { seededPluginItems, seederWarnings } = await runPluginSampleSeeders(options.sampleSeeders, {
     mode: options.mode,
     tenants: txResult.tenantInfos,
-    db,
+    db: typedDb,
     tenantContext: options.tenantContext,
   });
 
