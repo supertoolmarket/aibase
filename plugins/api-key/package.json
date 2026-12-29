@@ -1,6 +1,6 @@
 {
   "name": "@supertoolmarket/admin-plugin-api-key",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "description": "AIBase Open API app, scoped API key, and rate-limiting plugin",
   "type": "module",
   "main": "dist/index.js",
@@ -33,8 +33,8 @@
     "@supertoolmarket/admin-common": "workspace:*",
     "@supertoolmarket/admin-core": "workspace:*",
     "@supertoolmarket/admin-ui": "workspace:*",
-    "@supertoolmarket/pg-scheduler": "0.8.1",
-    "@supertoolmarket/pg-scheduler-nestjs": "0.8.1",
+    "@supertoolmarket/pg-scheduler": "0.9.0",
+    "@supertoolmarket/pg-scheduler-nestjs": "0.9.0",
     "lucide-react": "^1.96.0",
     "pg": "^8.13.1",
     "react": "^19.3.1",
