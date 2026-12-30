@@ -1,6 +1,6 @@
 {
   "name": "@supertoolmarket/admin-plugin-message",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "AIBase notification center and message archiving plugin",
   "type": "module",
   "main": "dist/index.js",
@@ -33,8 +33,8 @@
     "@supertoolmarket/admin-common": "workspace:*",
     "@supertoolmarket/admin-core": "workspace:*",
     "@supertoolmarket/admin-ui": "workspace:*",
-    "@supertoolmarket/pg-scheduler": "0.9.0",
-    "@supertoolmarket/pg-scheduler-nestjs": "0.9.0",
+    "@supertoolmarket/pg-scheduler": "0.10.0",
+    "@supertoolmarket/pg-scheduler-nestjs": "0.10.0",
     "lucide-react": "^1.96.0",
     "pg": "^8.13.1",
     "react": "^19.3.1",

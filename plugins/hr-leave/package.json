@@ -1,6 +1,6 @@
 {
   "name": "@supertoolmarket/admin-plugin-hr-leave",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Standalone HR Leave Ledger plugin for AIBase with BPMN workflow sync, WC document replay, and AI query tool",
   "type": "module",
   "main": "dist/index.js",
@@ -32,8 +32,8 @@
     "@supertoolmarket/admin-core": "workspace:*",
     "@supertoolmarket/admin-plugin-bpmn": "workspace:*",
     "@supertoolmarket/admin-ui": "workspace:*",
-    "@supertoolmarket/ai-agent-core": "0.9.0",
-    "@supertoolmarket/bpmn-engine": "0.9.0",
+    "@supertoolmarket/ai-agent-core": "0.10.0",
+    "@supertoolmarket/bpmn-engine": "0.10.0",
     "lucide-react": "^1.96.0",
     "pg": "^8.13.1",
     "react": "^19.3.1",

@@ -1,6 +1,6 @@
 {
   "name": "@supertoolmarket/admin-plugin-sample",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Minimal reference plugin template for AIBase",
   "type": "module",
   "main": "dist/index.js",
@@ -30,7 +30,7 @@
     "@nestjs/core": "^11.0.0",
     "@supertoolmarket/admin-common": "workspace:*",
     "@supertoolmarket/admin-core": "workspace:*",
-    "@supertoolmarket/pg-scheduler-nestjs": "0.9.0",
+    "@supertoolmarket/pg-scheduler-nestjs": "0.10.0",
     "lucide-react": "^1.96.0",
     "react": "^19.3.1"
   },
