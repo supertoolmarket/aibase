@@ -9,7 +9,7 @@ export const ProcessStartInputSchema = z.object({
   title: z.string().optional().describe('Optional custom application title'),
   businessKey: z.string().optional().describe('Optional external business reference key'),
   variables: z
-    .record(z.any())
+    .record(z.string(), z.any())
     .default({})
     .describe('Start form variable key-value map; userSelect fields accept member ID or unique display name/username'),
 });
@@ -22,7 +22,7 @@ export const ProcessStartOutputSchema = z.object({
   processName: z.string().describe('Process definition name'),
   title: z.string().describe('Launched application title'),
   businessStatus: z.string().describe('Initial business status'),
-  submittedVariables: z.record(z.any()).describe('Final merged variables submitted to engine'),
+  submittedVariables: z.record(z.string(), z.any()).describe('Final merged variables submitted to engine'),
   idempotencyKey: z.string().optional().describe('Ledger idempotency key'),
 });
 

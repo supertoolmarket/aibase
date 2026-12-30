@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { zodToJsonSchema } from 'zod-to-json-schema';
 import { PageActionManifest, SerializedToolDefinition } from './page-action.interface';
 
 /**
@@ -29,16 +28,18 @@ export function serializePageActionParameters(
   if (!parameters) {
     return { type: 'object', properties: {} };
   }
-  // 若传入的是 Zod Schema (具有 _def 或 safeParse)
+  // Support Zod v4 (_zod) and duck-typed schemas (safeParse / _def)
   if (
+    typeof (parameters as any)?._zod === 'object' ||
     typeof (parameters as any)?._def === 'object' ||
     typeof (parameters as any)?.safeParse === 'function'
   ) {
-    const rawSchema = zodToJsonSchema(parameters as any, {
-      target: 'jsonSchema7',
-      $refStrategy: 'none',
+    const rawSchema = z.toJSONSchema(parameters as any, {
+      target: 'draft-7',
+      io: 'input',
+      unrepresentable: 'any',
     }) as any;
-    // 移除外层 $schema 避免部分模型客户端协议报未知关键字警告
+    // Strip $schema to avoid unknown-keyword warnings from some model providers
     const { $schema, ...clean } = rawSchema;
     return clean;
   }

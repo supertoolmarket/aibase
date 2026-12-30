@@ -61,11 +61,11 @@ export interface BaseToolManifest<TParams = any, TResult = any> {
   /** 执行归属：server（Node.js 服务端安全执行） | client（浏览器前端执行） */
   target: ToolTarget;
   /** 输入参数 Zod 校验 Schema（强制必填，杜绝弱校验；兼容带 .default() / .transform() 的 Schema） */
-  parameters: z.ZodType<TParams, z.ZodTypeDef, any>;
+  parameters: z.ZodType<TParams, any>;
   /** 可选线协议输入契约（当 parameters 包含 z.preprocess() 时必填；支持纯 Zod Schema 或 JSON Schema 对象） */
   wireSchema?: ToolWireSchema;
   /** 输出结果 Zod 校验 Schema（强制必填，无返回值显式声明 z.void() 或 z.object({})） */
-  outputSchema: z.ZodType<TResult, z.ZodTypeDef, any>;
+  outputSchema: z.ZodType<TResult, any>;
   /** 绑定的菜单路由代码（用于根据用户视口自动裁剪挂载工具集） */
   menuCode?: string;
   /** 绑定的 CASL 操作权限点（如 "op:approval:todo"） */

@@ -39,7 +39,7 @@ export const ProcessStartFormOutputSchema = z.object({
     directManagerId: z.string().optional(),
   }),
   fields: z.array(StartFormFieldSchema).describe('Start form fields schema'),
-  autoFilledDefaults: z.record(z.any()).describe('Default values auto-filled by the server on launch'),
+  autoFilledDefaults: z.record(z.string(), z.any()).describe('Default values auto-filled by the server on launch'),
 });
 
 export type ProcessStartFormInput = z.infer<typeof ProcessStartFormInputSchema>;

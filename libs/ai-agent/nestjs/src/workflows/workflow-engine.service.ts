@@ -310,7 +310,7 @@ export class WorkflowEngineService {
    */
   createWorkflowToolManifest<TParams extends Record<string, any>>(
     def: WorkflowDefinition<any>,
-    inputSchema: z.ZodType<TParams, z.ZodTypeDef, any>,
+    inputSchema: z.ZodType<TParams, any>,
     toolMeta?: { name?: string; label?: string; description?: string },
   ): ServerToolManifest<TParams, WorkflowExecutionTrace> {
     this.registerWorkflow(def);

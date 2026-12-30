@@ -22,7 +22,7 @@ function isZodSchema(value: unknown): value is z.ZodTypeAny {
   return (
     typeof value === 'object' &&
     value !== null &&
-    '_def' in value &&
+    ('_zod' in value || '_def' in value) &&
     typeof (value as { safeParse?: unknown }).safeParse === 'function'
   );
 }

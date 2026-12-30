@@ -74,20 +74,13 @@ describe('Batch C Perfection: 100/100/100/100 for Memory, Knowledge, Validator &
     const arrayWithTransform = z.array(z.string().transform((v) => v.toUpperCase()));
     expect(inspectZodSchemaFeatures(arrayWithTransform).hasTransform).toBe(true);
 
-    // ZodDiscriminatedUnion with Map options -> lines 405-407 & 576-578
-    const mapOpts = new Map<string, any>([
-      ['a', z.object({ kind: z.literal('a'), val: z.string().transform((x) => x) })],
-      ['b', z.object({ kind: z.literal('b'), val: z.number() })],
+    // Discriminated union with transform option (Zod v4 shape)
+    const discUnion = z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('a'), val: z.string().transform((x) => x) }),
+      z.object({ kind: z.literal('b'), val: z.number() }),
     ]);
-    const mockDiscUnion: any = {
-      _def: {
-        typeName: 'ZodDiscriminatedUnion',
-        discriminator: 'kind',
-        options: mapOpts,
-      },
-    };
-    expect(inspectZodSchemaFeatures(mockDiscUnion).hasTransform).toBe(true);
-    const strippedDisc = stripZodTransforms(mockDiscUnion);
+    expect(inspectZodSchemaFeatures(discUnion).hasTransform).toBe(true);
+    const strippedDisc = stripZodTransforms(discUnion);
     expect(strippedDisc).toBeDefined();
 
     // ZodEffects (.refine) wrapping inner that changed without transform -> lines 498-504

@@ -70,9 +70,9 @@ export function createUniversalHttpTool(deps: {
   const parameters = z.object({
     url: z.string().url().describe('目标 HTTP/HTTPS URL 地址'),
     method: z.enum(['GET', 'POST', 'PUT', 'DELETE']).default('GET').describe('HTTP 请求方法'),
-    headers: z.record(z.string()).optional().describe('可选请求头'),
-    queryParams: z.record(z.union([z.string(), z.number(), z.boolean()])).optional(),
-    body: z.union([z.string(), z.record(z.any())]).optional().describe('请求体（仅写方法）'),
+    headers: z.record(z.string(), z.string()).optional().describe('可选请求头'),
+    queryParams: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
+    body: z.union([z.string(), z.record(z.string(), z.any())]).optional().describe('请求体（仅写方法）'),
     timeoutMs: z.number().int().min(500).max(MAX_TIMEOUT_MS).optional().describe('超时毫秒数（上限 8000ms）'),
   });
 

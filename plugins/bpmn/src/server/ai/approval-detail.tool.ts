@@ -23,7 +23,7 @@ export const ApprovalDetailOutputSchema = z.object({
     userName: z.string().optional().describe('发起人姓名'),
   }),
   status: z.string().describe('流程当前状态（如 RUNNING, APPROVED）'),
-  formData: z.record(z.any()).describe('当前申请单业务表单键值对'),
+  formData: z.record(z.string(), z.any()).describe('当前申请单业务表单键值对'),
   timeline: z
     .array(
       z.object({

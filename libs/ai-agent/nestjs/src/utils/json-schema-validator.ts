@@ -2,7 +2,6 @@ import Ajv, { type ErrorObject, type ValidateFunction } from 'ajv';
 import addFormats from 'ajv-formats';
 import { jsonSchema, type Schema } from 'ai';
 import { z } from 'zod';
-import { zodToJsonSchema } from 'zod-to-json-schema';
 import { BusinessException, ErrorCode } from '@supertoolmarket/ai-agent-core';
 
 export type JSONSchema7 = Exclude<
@@ -137,7 +136,7 @@ export function isZodSchema(value: unknown): value is z.ZodTypeAny {
     value &&
       typeof value === 'object' &&
       typeof (value as any).safeParse === 'function' &&
-      typeof (value as any)._def === 'object',
+      (typeof (value as any)._zod === 'object' || typeof (value as any)._def === 'object'),
   );
 }
 
@@ -297,9 +296,21 @@ export interface ZodFeatureFlags {
   hasPostTransformEffect: boolean;
 }
 
+function getZodV4Def(schema: unknown): any {
+  if (!schema || typeof schema !== 'object') return undefined;
+  return (schema as any)?._zod?.def ?? (schema as any)?.def;
+}
+
+function rebuildZodV4(schema: z.ZodTypeAny, patch: Record<string, unknown>): z.ZodTypeAny {
+  const def = getZodV4Def(schema);
+  const rebuilt = new (schema as any).constructor({ ...def, ...patch }) as z.ZodTypeAny;
+  const desc = (schema as any).description;
+  return typeof desc === 'string' ? rebuilt.describe(desc) : rebuilt;
+}
+
 /**
- * 递归检测 Zod Schema AST 中的 preprocess / transform / post-transform effect
- * - 使用 activeStack 仅防控真正的循环引用，同时用 memo 按节点缓存特征结果，避免 DAG 共享子 Schema 时二次访问误判为空特征
+ * Recursively inspect a Zod v4 schema AST for preprocess / transform / post-transform checks.
+ * Uses activeStack to guard true cycles and memo to cache DAG nodes.
  */
 export function inspectZodSchemaFeatures(
   schema: z.ZodTypeAny,
@@ -324,9 +335,10 @@ export function inspectZodSchemaFeatures(
   activeStack.add(schema);
 
   try {
-    const def = (schema as any)._def;
+    const def = getZodV4Def(schema);
     if (!def) return result;
-    const typeName: string | undefined = def.typeName;
+    const typeName: string | undefined = def.type;
+    const hasChecks = Array.isArray(def.checks) && def.checks.length > 0;
 
     const merge = (sub: ZodFeatureFlags) => {
       if (sub.hasPreprocess) result.hasPreprocess = true;
@@ -335,59 +347,73 @@ export function inspectZodSchemaFeatures(
     };
 
     switch (typeName) {
-      case 'ZodEffects': {
-        const inner = inspectZodSchemaFeatures(def.schema, activeStack, memo);
-        merge(inner);
-        const effectType = def.effect?.type;
-        if (effectType === 'preprocess') {
+      case 'transform': {
+        result.hasTransform = true;
+        memo.set(schema, result);
+        return result;
+      }
+      case 'pipe': {
+        const inDef = getZodV4Def(def.in);
+        const outDef = getZodV4Def(def.out);
+        if (inDef?.type === 'transform') {
           result.hasPreprocess = true;
-        } else if (effectType === 'transform') {
+          if (def.out) merge(inspectZodSchemaFeatures(def.out, activeStack, memo));
+        } else if (outDef?.type === 'transform') {
+          if (def.in) merge(inspectZodSchemaFeatures(def.in, activeStack, memo));
           result.hasTransform = true;
-        } else if (effectType === 'refinement' && inner.hasTransform) {
+          if (hasChecks) result.hasPostTransformEffect = true;
+        } else {
+          const inFlags = def.in
+            ? inspectZodSchemaFeatures(def.in, activeStack, memo)
+            : { hasPreprocess: false, hasTransform: false, hasPostTransformEffect: false };
+          const outFlags = def.out
+            ? inspectZodSchemaFeatures(def.out, activeStack, memo)
+            : { hasPreprocess: false, hasTransform: false, hasPostTransformEffect: false };
+          merge(inFlags);
+          merge(outFlags);
+          if (inFlags.hasTransform) {
+            result.hasPostTransformEffect = true;
+          }
+        }
+        if (hasChecks && result.hasTransform) {
           result.hasPostTransformEffect = true;
         }
         memo.set(schema, result);
         return result;
       }
-      case 'ZodPipeline': {
-        const inFlags = inspectZodSchemaFeatures(def.in, activeStack, memo);
-        const outFlags = inspectZodSchemaFeatures(def.out, activeStack, memo);
-        merge(inFlags);
-        merge(outFlags);
-        if (inFlags.hasTransform) {
-          result.hasPostTransformEffect = true;
-        }
-        memo.set(schema, result);
-        return result;
-      }
-      case 'ZodObject': {
+      case 'object': {
         const shape = typeof def.shape === 'function' ? def.shape() : def.shape;
         if (shape && typeof shape === 'object') {
           for (const child of Object.values(shape)) {
             merge(inspectZodSchemaFeatures(child as z.ZodTypeAny, activeStack, memo));
           }
         }
-        if (def.catchall && def.catchall?._def?.typeName !== 'ZodNever') {
+        const catchallType = getZodV4Def(def.catchall)?.type;
+        if (def.catchall && catchallType !== 'never' && catchallType !== 'unknown') {
           merge(inspectZodSchemaFeatures(def.catchall, activeStack, memo));
+        }
+        if (hasChecks && result.hasTransform) {
+          result.hasPostTransformEffect = true;
         }
         memo.set(schema, result);
         return result;
       }
-      case 'ZodArray':
-        merge(inspectZodSchemaFeatures(def.type, activeStack, memo));
+      case 'array':
+        if (def.element) merge(inspectZodSchemaFeatures(def.element, activeStack, memo));
+        if (hasChecks && result.hasTransform) result.hasPostTransformEffect = true;
         memo.set(schema, result);
         return result;
-      case 'ZodOptional':
-      case 'ZodNullable':
-      case 'ZodDefault':
-      case 'ZodCatch':
-      case 'ZodReadonly':
-      case 'ZodBranded':
-        merge(inspectZodSchemaFeatures(def.innerType || def.type, activeStack, memo));
+      case 'optional':
+      case 'nullable':
+      case 'default':
+      case 'prefault':
+      case 'catch':
+      case 'readonly':
+        if (def.innerType) merge(inspectZodSchemaFeatures(def.innerType, activeStack, memo));
+        if (hasChecks && result.hasTransform) result.hasPostTransformEffect = true;
         memo.set(schema, result);
         return result;
-      case 'ZodUnion':
-      case 'ZodDiscriminatedUnion': {
+      case 'union': {
         const options = Array.isArray(def.options)
           ? def.options
           : def.options instanceof Map
@@ -396,38 +422,39 @@ export function inspectZodSchemaFeatures(
         for (const opt of options) {
           merge(inspectZodSchemaFeatures(opt, activeStack, memo));
         }
+        if (hasChecks && result.hasTransform) result.hasPostTransformEffect = true;
         memo.set(schema, result);
         return result;
       }
-      case 'ZodIntersection':
-        merge(inspectZodSchemaFeatures(def.left, activeStack, memo));
-        merge(inspectZodSchemaFeatures(def.right, activeStack, memo));
+      case 'intersection':
+        if (def.left) merge(inspectZodSchemaFeatures(def.left, activeStack, memo));
+        if (def.right) merge(inspectZodSchemaFeatures(def.right, activeStack, memo));
+        if (hasChecks && result.hasTransform) result.hasPostTransformEffect = true;
         memo.set(schema, result);
         return result;
-      case 'ZodTuple':
+      case 'tuple':
         if (Array.isArray(def.items)) {
           for (const item of def.items) {
             merge(inspectZodSchemaFeatures(item, activeStack, memo));
           }
         }
         if (def.rest) merge(inspectZodSchemaFeatures(def.rest, activeStack, memo));
+        if (hasChecks && result.hasTransform) result.hasPostTransformEffect = true;
         memo.set(schema, result);
         return result;
-      case 'ZodRecord':
+      case 'record':
+      case 'map':
         if (def.keyType) merge(inspectZodSchemaFeatures(def.keyType, activeStack, memo));
         if (def.valueType) merge(inspectZodSchemaFeatures(def.valueType, activeStack, memo));
+        if (hasChecks && result.hasTransform) result.hasPostTransformEffect = true;
         memo.set(schema, result);
         return result;
-      case 'ZodMap':
-        if (def.keyType) merge(inspectZodSchemaFeatures(def.keyType, activeStack, memo));
+      case 'set':
         if (def.valueType) merge(inspectZodSchemaFeatures(def.valueType, activeStack, memo));
+        if (hasChecks && result.hasTransform) result.hasPostTransformEffect = true;
         memo.set(schema, result);
         return result;
-      case 'ZodSet':
-        if (def.valueType) merge(inspectZodSchemaFeatures(def.valueType, activeStack, memo));
-        memo.set(schema, result);
-        return result;
-      case 'ZodLazy':
+      case 'lazy':
         throw new BusinessException(
           ErrorCode.AI_PROTOCOL_VIOLATION,
           'z.lazy() schemas are not supported because recursive lazy AST nodes cannot be statically inspected or guaranteed against wire JSON Schema.',
@@ -442,9 +469,9 @@ export function inspectZodSchemaFeatures(
 }
 
 /**
- * 递归剥离正向 .transform() 节点，完整保留结构与纯前置 .refine()/.superRefine() 约束
- * - 包裹了含 .transform() 子树的 .refine() 统一延后至完整 userSchema 执行，防止驱动层对未转换原始值误判/崩溃
- * - 绝不静默剥离 z.preprocess()（必须先经过显式 wireSchema 检查）
+ * Recursively strip forward .transform() nodes while preserving structural and pure pre-transform checks.
+ * Refinements wrapping subtrees with .transform() are deferred to userSchema.
+ * z.preprocess() is never silently stripped (requires an explicit wireSchema check first).
  */
 export function stripZodTransforms(
   schema: z.ZodTypeAny,
@@ -454,174 +481,187 @@ export function stripZodTransforms(
   const cached = memo.get(schema);
   if (cached) return cached;
 
-  const def = (schema as any)._def;
+  const def = getZodV4Def(schema);
   if (!def) return schema;
-  const typeName: string | undefined = def.typeName;
+  const typeName: string | undefined = def.type;
+  const hasChecks = Array.isArray(def.checks) && def.checks.length > 0;
 
-  if (typeName === 'ZodLazy') {
+  if (typeName === 'lazy') {
     throw new BusinessException(
       ErrorCode.AI_PROTOCOL_VIOLATION,
       'z.lazy() schemas are not supported in stripZodTransforms.',
     );
   }
 
-  if (typeName === 'ZodEffects') {
-    if (def.effect?.type === 'transform') {
-      const innerStripped = stripZodTransforms(def.schema, memo);
-      memo.set(schema, innerStripped);
-      return innerStripped;
-    }
-    if (def.effect?.type === 'preprocess') {
+  if (typeName === 'pipe') {
+    const inDef = getZodV4Def(def.in);
+    const outDef = getZodV4Def(def.out);
+    if (inDef?.type === 'transform') {
+      // Preserve z.preprocess() intact.
       return schema;
     }
-    // 仅当子树内部没有任何 .transform() 时，当前 .refine() 才是严格前置约束；
-    // 否则在 Zod 语义中该 .refine() 期望的是字段/子树转换后的值，剥壳后的 driverSchema 必须将其延后到 userSchema 执行
-    const innerFeatures = inspectZodSchemaFeatures(def.schema);
-    const innerStripped = stripZodTransforms(def.schema, memo);
-    if (innerFeatures.hasTransform) {
-      memo.set(schema, innerStripped);
-      return innerStripped;
+    if (outDef?.type === 'transform') {
+      const strippedIn = stripZodTransforms(def.in, memo);
+      memo.set(schema, strippedIn);
+      return strippedIn;
     }
-    return schema;
-  }
-
-  if (typeName === 'ZodObject') {
-    const rawShape = typeof def.shape === 'function' ? def.shape() : def.shape;
-    const newShape: Record<string, z.ZodTypeAny> = {};
-    let changed = false;
-    for (const [k, v] of Object.entries(rawShape || {})) {
-      const stripped = stripZodTransforms(v as z.ZodTypeAny, memo);
-      newShape[k] = stripped;
-      if (stripped !== v) changed = true;
-    }
-    const hasCustomCatchall = def.catchall && def.catchall?._def?.typeName !== 'ZodNever';
-    const strippedCatchall = hasCustomCatchall ? stripZodTransforms(def.catchall, memo) : def.catchall;
-    if (hasCustomCatchall && strippedCatchall !== def.catchall) {
-      changed = true;
-    }
-    if (!changed) return schema;
-    let obj = z.object(newShape);
-    if (def.unknownKeys === 'strict') obj = obj.strict() as any;
-    else if (def.unknownKeys === 'passthrough') obj = obj.passthrough() as any;
-    if (hasCustomCatchall) {
-      obj = obj.catchall(strippedCatchall) as any;
-    }
-    if (def.description) {
-      obj = obj.describe(def.description) as any;
-    }
-    memo.set(schema, obj);
-    return obj;
-  }
-
-  if (typeName === 'ZodArray') {
-    const itemStripped = stripZodTransforms(def.type, memo);
-    if (itemStripped === def.type) return schema;
-    let arr = z.array(itemStripped);
-    if (def.exactLength) arr = arr.length(def.exactLength.value);
-    if (def.minLength) arr = arr.min(def.minLength.value);
-    if (def.maxLength) arr = arr.max(def.maxLength.value);
-    if (def.description) arr = arr.describe(def.description);
-    memo.set(schema, arr);
-    return arr;
-  }
-
-  if (
-    typeName === 'ZodOptional' ||
-    typeName === 'ZodNullable' ||
-    typeName === 'ZodDefault' ||
-    typeName === 'ZodCatch' ||
-    typeName === 'ZodReadonly' ||
-    typeName === 'ZodBranded'
-  ) {
-    const currentInner = def.innerType || def.type;
-    const stripped = stripZodTransforms(currentInner, memo);
-    if (stripped === currentInner) return schema;
-    const rebuilt = new (schema as any).constructor({
-      ...def,
-      ...(def.innerType ? { innerType: stripped } : { type: stripped }),
-    });
-    memo.set(schema, rebuilt);
-    return rebuilt;
-  }
-  if (typeName === 'ZodUnion') {
-    const opts = def.options.map((o: z.ZodTypeAny) => stripZodTransforms(o, memo));
-    if (opts.every((o: z.ZodTypeAny, idx: number) => o === def.options[idx])) {
-      return schema;
-    }
-    const rebuilt = z.union(opts as [z.ZodTypeAny, z.ZodTypeAny, ...z.ZodTypeAny[]]);
-    memo.set(schema, rebuilt);
-    return rebuilt;
-  }
-  if (typeName === 'ZodDiscriminatedUnion') {
-    const rawOpts: z.ZodTypeAny[] = Array.isArray(def.options)
-      ? def.options
-      : def.options instanceof Map
-        ? Array.from(def.options.values())
-        : [];
-    const opts = rawOpts.map((o) => stripZodTransforms(o, memo));
-    if (opts.length === rawOpts.length && opts.every((o, idx) => o === rawOpts[idx])) {
-      return schema;
-    }
-    const rebuilt = z.discriminatedUnion(def.discriminator, opts as any);
-    memo.set(schema, rebuilt);
-    return rebuilt;
-  }
-  if (typeName === 'ZodIntersection') {
-    const l = stripZodTransforms(def.left, memo);
-    const r = stripZodTransforms(def.right, memo);
-    if (l === def.left && r === def.right) return schema;
-    const rebuilt = z.intersection(l, r);
-    memo.set(schema, rebuilt);
-    return rebuilt;
-  }
-  if (typeName === 'ZodRecord') {
-    const key = def.keyType ? stripZodTransforms(def.keyType, memo) : z.string();
-    const val = stripZodTransforms(def.valueType, memo);
-    if ((!def.keyType || key === def.keyType) && val === def.valueType) return schema;
-    const rebuilt = z.record(key, val);
-    memo.set(schema, rebuilt);
-    return rebuilt;
-  }
-  if (typeName === 'ZodTuple') {
-    const items = def.items.map((i: z.ZodTypeAny) => stripZodTransforms(i, memo));
-    const rest = def.rest ? stripZodTransforms(def.rest, memo) : null;
-    if (
-      items.every((i: z.ZodTypeAny, idx: number) => i === def.items[idx]) &&
-      rest === (def.rest ?? null)
-    ) {
-      return schema;
-    }
-    const tuple = z.tuple(items as [z.ZodTypeAny, ...z.ZodTypeAny[]]);
-    const rebuilt = rest ? tuple.rest(rest) : tuple;
-    memo.set(schema, rebuilt);
-    return rebuilt;
-  }
-  if (typeName === 'ZodMap') {
-    const key = stripZodTransforms(def.keyType, memo);
-    const val = stripZodTransforms(def.valueType, memo);
-    if (key === def.keyType && val === def.valueType) return schema;
-    const rebuilt = new (schema as any).constructor({ ...def, keyType: key, valueType: val });
-    memo.set(schema, rebuilt);
-    return rebuilt;
-  }
-  if (typeName === 'ZodSet') {
-    const val = stripZodTransforms(def.valueType, memo);
-    if (val === def.valueType) return schema;
-    const rebuilt = new (schema as any).constructor({ ...def, valueType: val });
-    memo.set(schema, rebuilt);
-    return rebuilt;
-  }
-  if (typeName === 'ZodPipeline') {
     const inFeatures = inspectZodSchemaFeatures(def.in);
     const strippedIn = stripZodTransforms(def.in, memo);
     if (inFeatures.hasTransform) {
-      // 若 in 含 .transform()，则 out 约束针对的是转换后输出类型，driverSchema 仅保留剥壳后的输入阶段 Schema
       memo.set(schema, strippedIn);
       return strippedIn;
     }
     const strippedOut = stripZodTransforms(def.out, memo);
     if (strippedIn === def.in && strippedOut === def.out) return schema;
-    const rebuilt = z.pipeline(strippedIn, strippedOut);
+    const rebuilt = rebuildZodV4(schema, { in: strippedIn, out: strippedOut });
+    memo.set(schema, rebuilt);
+    return rebuilt;
+  }
+
+  if (typeName === 'object') {
+    const rawShape = typeof def.shape === 'function' ? def.shape() : def.shape;
+    const newShape: Record<string, z.ZodTypeAny> = {};
+    let changed = false;
+    let innerHasTransform = false;
+    for (const [k, v] of Object.entries(rawShape || {})) {
+      const vSchema = v as z.ZodTypeAny;
+      if (hasChecks && !innerHasTransform && inspectZodSchemaFeatures(vSchema).hasTransform) {
+        innerHasTransform = true;
+      }
+      const stripped = stripZodTransforms(vSchema, memo);
+      newShape[k] = stripped;
+      if (stripped !== vSchema) changed = true;
+    }
+    const catchallType = getZodV4Def(def.catchall)?.type;
+    const hasCustomCatchall = def.catchall && catchallType !== 'never' && catchallType !== 'unknown';
+    const strippedCatchall = hasCustomCatchall ? stripZodTransforms(def.catchall, memo) : def.catchall;
+    if (hasCustomCatchall && strippedCatchall !== def.catchall) {
+      changed = true;
+      if (hasChecks && !innerHasTransform && inspectZodSchemaFeatures(def.catchall).hasTransform) {
+        innerHasTransform = true;
+      }
+    }
+    const dropChecks = hasChecks && innerHasTransform;
+    if (!changed && !dropChecks) return schema;
+    const patch: Record<string, unknown> = { shape: newShape };
+    if (hasCustomCatchall) patch.catchall = strippedCatchall;
+    if (dropChecks) patch.checks = undefined;
+    const rebuilt = rebuildZodV4(schema, patch);
+    memo.set(schema, rebuilt);
+    return rebuilt;
+  }
+
+  if (typeName === 'array') {
+    const innerHasTransform = hasChecks && inspectZodSchemaFeatures(def.element).hasTransform;
+    const itemStripped = stripZodTransforms(def.element, memo);
+    if (itemStripped === def.element && !innerHasTransform) return schema;
+    const rebuilt = rebuildZodV4(schema, {
+      element: itemStripped,
+      ...(innerHasTransform ? { checks: undefined } : {}),
+    });
+    memo.set(schema, rebuilt);
+    return rebuilt;
+  }
+
+  if (
+    typeName === 'optional' ||
+    typeName === 'nullable' ||
+    typeName === 'default' ||
+    typeName === 'prefault' ||
+    typeName === 'catch' ||
+    typeName === 'readonly'
+  ) {
+    const innerHasTransform = hasChecks && inspectZodSchemaFeatures(def.innerType).hasTransform;
+    const stripped = stripZodTransforms(def.innerType, memo);
+    if (stripped === def.innerType && !innerHasTransform) return schema;
+    const rebuilt = rebuildZodV4(schema, {
+      innerType: stripped,
+      ...(innerHasTransform ? { checks: undefined } : {}),
+    });
+    memo.set(schema, rebuilt);
+    return rebuilt;
+  }
+
+  if (typeName === 'union') {
+    const rawOpts: z.ZodTypeAny[] = Array.isArray(def.options) ? def.options : [];
+    const innerHasTransform = hasChecks && rawOpts.some((o) => inspectZodSchemaFeatures(o).hasTransform);
+    const opts = rawOpts.map((o) => stripZodTransforms(o, memo));
+    if (opts.every((o, idx) => o === rawOpts[idx]) && !innerHasTransform) {
+      return schema;
+    }
+    const rebuilt = rebuildZodV4(schema, {
+      options: opts,
+      ...(innerHasTransform ? { checks: undefined } : {}),
+    });
+    memo.set(schema, rebuilt);
+    return rebuilt;
+  }
+
+  if (typeName === 'intersection') {
+    const innerHasTransform =
+      hasChecks &&
+      (inspectZodSchemaFeatures(def.left).hasTransform ||
+        inspectZodSchemaFeatures(def.right).hasTransform);
+    const l = stripZodTransforms(def.left, memo);
+    const r = stripZodTransforms(def.right, memo);
+    if (l === def.left && r === def.right && !innerHasTransform) return schema;
+    const rebuilt = rebuildZodV4(schema, {
+      left: l,
+      right: r,
+      ...(innerHasTransform ? { checks: undefined } : {}),
+    });
+    memo.set(schema, rebuilt);
+    return rebuilt;
+  }
+
+  if (typeName === 'record' || typeName === 'map') {
+    const innerHasTransform =
+      hasChecks &&
+      (inspectZodSchemaFeatures(def.keyType).hasTransform ||
+        inspectZodSchemaFeatures(def.valueType).hasTransform);
+    const key = stripZodTransforms(def.keyType, memo);
+    const val = stripZodTransforms(def.valueType, memo);
+    if (key === def.keyType && val === def.valueType && !innerHasTransform) return schema;
+    const rebuilt = rebuildZodV4(schema, {
+      keyType: key,
+      valueType: val,
+      ...(innerHasTransform ? { checks: undefined } : {}),
+    });
+    memo.set(schema, rebuilt);
+    return rebuilt;
+  }
+
+  if (typeName === 'tuple') {
+    const innerHasTransform =
+      hasChecks &&
+      (def.items.some((i: z.ZodTypeAny) => inspectZodSchemaFeatures(i).hasTransform) ||
+        (def.rest && inspectZodSchemaFeatures(def.rest).hasTransform));
+    const items = def.items.map((i: z.ZodTypeAny) => stripZodTransforms(i, memo));
+    const rest = def.rest ? stripZodTransforms(def.rest, memo) : null;
+    if (
+      items.every((i: z.ZodTypeAny, idx: number) => i === def.items[idx]) &&
+      rest === (def.rest ?? null) &&
+      !innerHasTransform
+    ) {
+      return schema;
+    }
+    const rebuilt = rebuildZodV4(schema, {
+      items,
+      rest,
+      ...(innerHasTransform ? { checks: undefined } : {}),
+    });
+    memo.set(schema, rebuilt);
+    return rebuilt;
+  }
+
+  if (typeName === 'set') {
+    const innerHasTransform = hasChecks && inspectZodSchemaFeatures(def.valueType).hasTransform;
+    const val = stripZodTransforms(def.valueType, memo);
+    if (val === def.valueType && !innerHasTransform) return schema;
+    const rebuilt = rebuildZodV4(schema, {
+      valueType: val,
+      ...(innerHasTransform ? { checks: undefined } : {}),
+    });
     memo.set(schema, rebuilt);
     return rebuilt;
   }
@@ -652,7 +692,11 @@ export function compileJsonSchemaFromZod(schema: z.ZodTypeAny): {
   jsonSchema: JSONSchema7;
   ajvValidator: ValidateFunction;
 } {
-  const generated = zodToJsonSchema(schema, { target: 'jsonSchema7' }) as JSONSchema7;
+  const generated = z.toJSONSchema(schema as any, {
+    target: 'draft-7',
+    io: 'input',
+    unrepresentable: 'any',
+  }) as JSONSchema7;
   const ajvValidator = compileStrictJsonSchema(generated);
   return { jsonSchema: generated, ajvValidator };
 }

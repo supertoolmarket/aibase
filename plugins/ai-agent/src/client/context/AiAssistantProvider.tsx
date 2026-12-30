@@ -290,7 +290,7 @@ ${routesSummary || '- /'}
           '【系统全局动作】驱动客户端跳转至系统指定页面。当用户需要访问其他工作台页面或待办中心时调用。',
         parameters: z.object({
           route: z.string().describe('目标页面路由路径，如 "/"、"/bpm/todo" 或 "/system/messages"'),
-          query: z.record(z.string()).optional().describe('可选 URL Query 参数'),
+          query: z.record(z.string(), z.string()).optional().describe('可选 URL Query 参数'),
           reason: z.string().optional().describe('跳转业务说明'),
         }),
         execute: async ({ route, query }, actionCtx) => {

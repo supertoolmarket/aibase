@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import { zodToJsonSchema } from 'zod-to-json-schema';
+import { z } from 'zod';
 import {
   ExecutionMode,
   type AiAuditEventType,
@@ -42,7 +42,11 @@ function isToolAuthorizedForContext(
 function buildInputJsonSchema(tool: ServerToolManifest): Record<string, any> {
   try {
     if (tool.parameters) {
-      const converted = zodToJsonSchema(tool.parameters as any, { $refStrategy: 'none' }) as any;
+      const converted = z.toJSONSchema(tool.parameters as any, {
+        target: 'draft-7',
+        io: 'input',
+        unrepresentable: 'any',
+      }) as any;
       if (converted && typeof converted === 'object') {
         const { $schema: _ignored, ...rest } = converted;
         return rest.type ? rest : { type: 'object', properties: {}, ...rest };

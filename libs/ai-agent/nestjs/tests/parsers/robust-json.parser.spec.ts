@@ -149,7 +149,7 @@ describe('RobustJsonParser (UT-M07-PARSER-01 ~ PARSER-04)', () => {
 
     // 保护 z.record() / 开放对象不被误删扩展键
     const recordZod = z.object({
-      meta: z.record(z.string()),
+      meta: z.record(z.string(), z.string()),
     });
     const recordRes = await parser.preValidateStructural(
       { meta: { env: 'prod', region: 'cn' } },

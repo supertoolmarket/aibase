@@ -869,7 +869,7 @@ describe('StructuredOutputService (UT-M07-SO-01 ~ SO-04)', () => {
       schema: z
         .object({ code: z.string() })
         .transform((v) => v.code)
-        .refine((s) => s.length >= 5, 'need len >= 5') as z.ZodType<string, z.ZodTypeDef, any>,
+        .refine((s) => s.length >= 5, 'need len >= 5') as z.ZodType<string, any>,
       messages: [{ role: 'user', content: 'rescue semantic' }],
       schemaName: 'CodeObj',
       schemaDescription: 'code wrapper',

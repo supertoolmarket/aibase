@@ -65,7 +65,7 @@ export interface PageActionManifest<TParams = any, TResult = PageActionResult> {
   /** 描述大模型理解的工具功能用途、使用场景与约束 */
   description: string;
   /** 入参 Zod 校验 Schema */
-  parameters: z.ZodType<TParams, z.ZodTypeDef, any>;
+  parameters: z.ZodType<TParams, any>;
   /**
    * Dynamic availability toggle for the current viewport state.
    * 为 false 或执行返回 false 时，动作保留在注册表中，但从向大模型下发的 tools 列表中物理剔除，

@@ -211,7 +211,7 @@ describe('Schema Validator & SinglePassZodAdapter (UT-M07-SCHEMA-01 ~ SCHEMA-03)
       uni: z.union([z.string(), tStr]),
       inter: z.intersection(z.object({ a: z.string() }), z.object({ b: z.number() })),
       tup: z.tuple([tStr, z.number()]),
-      rec: z.record(tStr),
+      rec: z.record(z.string(), tStr),
       ro: z.object({ k: z.string() }).readonly(),
       disc: z.discriminatedUnion('kind', [
         z.object({ kind: z.literal('a'), val: tStr }),
@@ -399,7 +399,7 @@ describe('Schema Validator & SinglePassZodAdapter (UT-M07-SCHEMA-01 ~ SCHEMA-03)
       uni: z.union([z.string(), z.number()]),
       disc: z.discriminatedUnion('k', [z.object({ k: z.literal('a') }), z.object({ k: z.literal('b') })]),
       inter: z.intersection(z.object({ a: z.string() }), z.object({ b: z.string() })),
-      rec: z.record(z.number()),
+      rec: z.record(z.string(), z.number()),
       tup: z.tuple([z.string(), z.number()]),
       map: z.map(z.string(), z.number()),
       set: z.set(z.string()),
