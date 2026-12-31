@@ -16,6 +16,16 @@ AIBase is a modular, multi-tenant enterprise admin microkernel and plugin ecosys
 
 ---
 
+## Documentation
+
+- **[Documentation Hub](./docs/README.md)**
+- **[Quickstart (5 Minutes)](./docs/quickstart.md)** — `npx @supertoolmarket/create`, Docker Compose, source setup & 5-step Setup Wizard
+- **[BPMN 2.0 Integration](./docs/bpmn-integration.md)** — NestJS, Web Components (`stm-bpmn-*`), React, Vue 3 & Ad-hoc SubProcess
+- **[Licensing & Production Deployment](./docs/licensing-deployment.md)** — Open Core model, 7-day MAU telemetry, offline JSON activation & RLS hardening
+- **[FAQ & Troubleshooting](./docs/faq.md)** — PostgreSQL roles, styling, custom elements, upgrades & support channels
+
+---
+
 ## Architecture
 
 ```text
