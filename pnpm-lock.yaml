@@ -5,7 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  '@supertoolmarket/bpmn-engine': 0.9.0
+  '@supertoolmarket/bpmn-engine': 0.10.1
   nodemailer: '>=10.1.4'
   glob: '>=14.0.6'
   minimatch: '>=11.0.25'
@@ -638,11 +638,11 @@ importers:
         specifier: ^11.0.0
         version: 11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)
       '@supertoolmarket/pg-scheduler':
-        specifier: 0.9.0
-        version: 0.9.0
+        specifier: 0.10.1
+        version: 0.10.1
       '@supertoolmarket/pg-scheduler-nestjs':
-        specifier: 0.9.0
-        version: 0.9.0(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)
+        specifier: 0.10.1
+        version: 0.10.1(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)
       '@types/node':
         specifier: ^22.13.0
         version: 22.20.8
@@ -677,11 +677,11 @@ importers:
         specifier: workspace:*
         version: link:../common
       '@supertoolmarket/pg-scheduler':
-        specifier: 0.9.0
-        version: 0.9.0
+        specifier: 0.10.1
+        version: 0.10.1
       '@supertoolmarket/pg-scheduler-nestjs':
-        specifier: 0.9.0
-        version: 0.9.0(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)
+        specifier: 0.10.1
+        version: 0.10.1(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)
       bcryptjs:
         specifier: ^3.0.3
         version: 3.0.3
@@ -874,20 +874,20 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui
       '@supertoolmarket/ai-agent-core':
-        specifier: 0.9.0
-        version: 0.9.0
+        specifier: 0.10.1
+        version: 0.10.1
       '@supertoolmarket/ai-agent-nestjs':
-        specifier: 0.9.0
-        version: 0.9.0(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)(@opentelemetry/api@1.9.0)(@types/pg@8.23.1)(express@5.3.0)(reflect-metadata@0.2.2)
+        specifier: 0.10.1
+        version: 0.10.1(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)(@opentelemetry/api@1.9.0)(@types/pg@8.23.1)(express@5.3.0)(reflect-metadata@0.2.2)
       '@supertoolmarket/ai-agent-react':
-        specifier: 0.9.0
-        version: 0.9.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: 0.10.1
+        version: 0.10.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@supertoolmarket/ai-agent-ui':
-        specifier: 0.9.0
-        version: 0.9.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: 0.10.1
+        version: 0.10.1(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@supertoolmarket/pg-scheduler-nestjs':
-        specifier: 0.9.0
-        version: 0.9.0(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)
+        specifier: 0.10.1
+        version: 0.10.1(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)
       ai:
         specifier: ^7.1.21
         version: 7.1.21(zod@4.6.7)
@@ -965,11 +965,11 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui
       '@supertoolmarket/pg-scheduler':
-        specifier: 0.9.0
-        version: 0.9.0
+        specifier: 0.10.1
+        version: 0.10.1
       '@supertoolmarket/pg-scheduler-nestjs':
-        specifier: 0.9.0
-        version: 0.9.0(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)
+        specifier: 0.10.1
+        version: 0.10.1(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)
       lucide-react:
         specifier: ^1.96.0
         version: 1.96.0(@types/react@19.3.4)(react@19.3.1)
@@ -1032,11 +1032,11 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui
       '@supertoolmarket/pg-scheduler':
-        specifier: 0.9.0
-        version: 0.9.0
+        specifier: 0.10.1
+        version: 0.10.1
       '@supertoolmarket/pg-scheduler-nestjs':
-        specifier: 0.9.0
-        version: 0.9.0(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)
+        specifier: 0.10.1
+        version: 0.10.1(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)
       lucide-react:
         specifier: ^1.96.0
         version: 1.96.0(@types/react@19.3.4)(react@19.3.1)
@@ -1090,32 +1090,32 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui
       '@supertoolmarket/ai-agent-core':
-        specifier: 0.9.0
-        version: 0.9.0
+        specifier: 0.10.1
+        version: 0.10.1
       '@supertoolmarket/ai-agent-react':
-        specifier: 0.9.0
-        version: 0.9.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: 0.10.1
+        version: 0.10.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@supertoolmarket/bpmn-engine':
-        specifier: 0.9.0
-        version: 0.9.0(@opentelemetry/api@1.9.0)(@types/pg@8.23.1)
+        specifier: 0.10.1
+        version: 0.10.1(@opentelemetry/api@1.9.0)(@types/pg@8.23.1)
       '@supertoolmarket/bpmn-engine-nestjs':
-        specifier: 0.9.0
-        version: 0.9.0(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)(@nestjs/platform-express@11.2.15)(@nestjs/swagger@11.4.8(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2))(@opentelemetry/api@1.9.0)(@types/pg@8.23.1)(pg@8.23.1)
+        specifier: 0.10.1
+        version: 0.10.1(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)(@nestjs/platform-express@11.2.15)(@nestjs/swagger@11.4.8(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2))(@opentelemetry/api@1.9.0)(@types/pg@8.23.1)(pg@8.23.1)
       '@supertoolmarket/bpmn-http':
-        specifier: 0.9.0
-        version: 0.9.0(@opentelemetry/api@1.9.0)(@types/pg@8.23.1)(pg@8.23.1)
+        specifier: 0.10.1
+        version: 0.10.1(@opentelemetry/api@1.9.0)(@types/pg@8.23.1)(pg@8.23.1)
       '@supertoolmarket/bpmn2-ui':
-        specifier: 0.9.0
-        version: 0.9.0(camunda-bpmn-js-behaviors@1.18.0(bpmn-js@18.33.1)(camunda-bpmn-moddle@7.0.2)(zeebe-bpmn-moddle@2.1.0(moddle@8.2.1)))(diagram-js@15.30.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: 0.10.1
+        version: 0.10.1(camunda-bpmn-js-behaviors@1.18.0(bpmn-js@18.33.1)(camunda-bpmn-moddle@7.0.2)(zeebe-bpmn-moddle@2.1.0(moddle@8.2.1)))(diagram-js@15.30.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@supertoolmarket/bpmn2-wc-types':
-        specifier: 0.9.0
-        version: 0.9.0(react@19.3.1)
+        specifier: 0.10.1
+        version: 0.10.1(react@19.3.1)
       '@supertoolmarket/pg-scheduler':
-        specifier: 0.9.0
-        version: 0.9.0
+        specifier: 0.10.1
+        version: 0.10.1
       '@supertoolmarket/pg-scheduler-nestjs':
-        specifier: 0.9.0
-        version: 0.9.0(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)
+        specifier: 0.10.1
+        version: 0.10.1(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)
       class-transformer:
         specifier: ^0.5.1
         version: 0.5.1
@@ -1257,11 +1257,11 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui
       '@supertoolmarket/ai-agent-core':
-        specifier: 0.9.0
-        version: 0.9.0
+        specifier: 0.10.1
+        version: 0.10.1
       '@supertoolmarket/bpmn-engine':
-        specifier: 0.9.0
-        version: 0.9.0(@opentelemetry/api@1.9.0)(@types/pg@8.23.1)
+        specifier: 0.10.1
+        version: 0.10.1(@opentelemetry/api@1.9.0)(@types/pg@8.23.1)
       lucide-react:
         specifier: ^1.96.0
         version: 1.96.0(@types/react@19.3.4)(react@19.3.1)
@@ -1321,11 +1321,11 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui
       '@supertoolmarket/pg-scheduler':
-        specifier: 0.9.0
-        version: 0.9.0
+        specifier: 0.10.1
+        version: 0.10.1
       '@supertoolmarket/pg-scheduler-nestjs':
-        specifier: 0.9.0
-        version: 0.9.0(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)
+        specifier: 0.10.1
+        version: 0.10.1(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)
       lucide-react:
         specifier: ^1.96.0
         version: 1.96.0(@types/react@19.3.4)(react@19.3.1)
@@ -1449,8 +1449,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/core
       '@supertoolmarket/pg-scheduler-nestjs':
-        specifier: 0.9.0
-        version: 0.9.0(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)
+        specifier: 0.10.1
+        version: 0.10.1(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)
       lucide-react:
         specifier: ^1.96.0
         version: 1.96.0(@types/react@19.3.4)(react@19.3.1)
@@ -1571,17 +1571,17 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui
       '@supertoolmarket/module-graph-react':
-        specifier: 0.9.0
-        version: 0.9.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: 0.10.1
+        version: 0.10.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@supertoolmarket/nest-module-graph':
-        specifier: 0.9.0
-        version: 0.9.0(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)(reflect-metadata@0.2.2)
+        specifier: 0.10.1
+        version: 0.10.1(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)(reflect-metadata@0.2.2)
       '@supertoolmarket/pg-scheduler':
-        specifier: 0.9.0
-        version: 0.9.0
+        specifier: 0.10.1
+        version: 0.10.1
       '@supertoolmarket/pg-scheduler-nestjs':
-        specifier: 0.9.0
-        version: 0.9.0(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)
+        specifier: 0.10.1
+        version: 0.10.1(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)
       class-transformer:
         specifier: ^0.5.1
         version: 0.5.1
@@ -3643,51 +3643,51 @@ packages:
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
 
-  '@supertoolmarket/ai-agent-core@0.9.0':
-    resolution: {integrity: sha512-3EW+IBS1X8kJz/RIz5gV9SqTogzXILEM0FXodybD59y/dMTIa1e3yAKeeLRx2v8UP1sPjgGz5qd7KyyNH/B2Zg==}
+  '@supertoolmarket/ai-agent-core@0.10.1':
+    resolution: {integrity: sha512-N8LwiAuIC+lQpP4oqMBdGRGXeZa/Yrgad91fTCUwHgjW2hZuxZidmVqoGyzx1w6lvBUzaIpwT4o/Y4hqijKIFA==}
 
-  '@supertoolmarket/ai-agent-nestjs@0.9.0':
-    resolution: {integrity: sha512-r7jhII31RQoy3uZhWezrOsR58qO/V3K1YvD9bBNW0EGRixU3sP15QPfjAD9BJxAJrdutY6OFPQkFklZRCe4uSA==}
+  '@supertoolmarket/ai-agent-nestjs@0.10.1':
+    resolution: {integrity: sha512-+VjFE65aRcgk4kR0kpLlDPw0ZlDWaDH8ZnTL4KKj7MiV7nlzszHNNP6hCeFLMNTrYvskKRZKjqGnSs9CP4wAeg==}
     peerDependencies:
       '@nestjs/common': ^10.0.0 || ^11.0.0
       '@nestjs/core': ^10.0.0 || ^11.0.0
       express: ^4.18.0 || ^5.0.0
       reflect-metadata: ^0.1.13 || ^0.2.0
 
-  '@supertoolmarket/ai-agent-react@0.9.0':
-    resolution: {integrity: sha512-zW7qtZY2dj4Lpi+s3xNcosPM2iBLBGN4iIGZ29Ts0OEYPJHqWq4b6ZL1L06I//w15peCSRzGpCoowdMZTrVTQA==}
+  '@supertoolmarket/ai-agent-react@0.10.1':
+    resolution: {integrity: sha512-hZkf6NOBcNHieaaEjgp0wWAt5zKSymMv2Qvop5lw6MBKpdh/5FgHn0jhJaf5oc/One+le10Tqbg9amQ5Od+kew==}
     peerDependencies:
       react: ^18.0.0 || ^19.0.0
       react-dom: ^18.0.0 || ^19.0.0
 
-  '@supertoolmarket/ai-agent-ui@0.9.0':
-    resolution: {integrity: sha512-F4t37OuqhlV22Dxoj9TYO7DE3tJK2L3QN4tp8TbxQ6v3T0vIO5s72/xFR+GpA3cCx5V8r4VgQEB19mqGGrtBzA==}
+  '@supertoolmarket/ai-agent-ui@0.10.1':
+    resolution: {integrity: sha512-g0WZyyAMH+QvZ2rQNJgz3ar7IsfmeteisO1qdK4tbNiIJFv5TSs3AP/wnRKJ/DQ8cajwiaevl6DD5lLfSKpbKQ==}
     peerDependencies:
       react: ^18.0.0 || ^19.0.0
       react-dom: ^18.0.0 || ^19.0.0
 
-  '@supertoolmarket/bpmn-engine-nestjs@0.9.0':
-    resolution: {integrity: sha512-GfrZBwi7gSAnrtk1SzPRUAGMttTa5NxlJpjEOdic1hIaoArL6dj8OZ5wc6r7fWbXSujEBXgUb700EyOoV0+q5A==}
+  '@supertoolmarket/bpmn-engine-nestjs@0.10.1':
+    resolution: {integrity: sha512-r3A8t9vBomWH2k002cEeK1Q2YHMigPqv15YRzqdq4EWcSMwkZJOHaR6GjTqwlUasdOiX09g+tjmEq3/RUMgc4g==}
     peerDependencies:
       '@nestjs/common': ^11.0.0
       '@nestjs/core': ^11.0.0
       '@nestjs/platform-express': ^11.0.0
       '@nestjs/swagger': ^11.0.0
 
-  '@supertoolmarket/bpmn-engine@0.9.0':
-    resolution: {integrity: sha512-PpLNbd1m0+ox34EXHdHKtjwEug/dwL+DGhRj/iAVVwW/8q7YubEjyL6VQJlMCIn9YIelcJS+gD/3pDmSubkjng==}
+  '@supertoolmarket/bpmn-engine@0.10.1':
+    resolution: {integrity: sha512-TH2nMYe6xxiQLgd9YMcoIIK7eeUCche5wlkWhOc7XLo8pQYBj6r0BglmS4RlrJo0VivAMqKd3z8Hpn7VGQ4lJA==}
 
-  '@supertoolmarket/bpmn-http@0.9.0':
-    resolution: {integrity: sha512-s1FesRnD72iZD6k44szf924YPS1JcPluRdGdDiONKRGnuxD0yXG27pjG8bPCfB++RVZqgjzri7FvWwe5UUbAiw==}
+  '@supertoolmarket/bpmn-http@0.10.1':
+    resolution: {integrity: sha512-+xcdVeeFcRteajJHXFuGWaoxwIhkop3Rr6SSuciKCV8Ud6GG2+lK1srR99S9isF07EhyfxR+YHBb/0DRXZ/3LQ==}
 
-  '@supertoolmarket/bpmn2-ui@0.9.0':
-    resolution: {integrity: sha512-/ZqWPUww4VnI2YnKGbFU0nOPoUrbk22pXWnDKPLyO4ZrDU4KoR97NIYEcDsQu0opecvG4LZpy2IOnzri9a2NyA==}
+  '@supertoolmarket/bpmn2-ui@0.10.1':
+    resolution: {integrity: sha512-yrVG0Vlfv+wiwdUM/Z/UHzM68Z96E2Igejp14CzqaanqgI4b1cWycgQ8M4FR9tWVbRmhNvTtpzDE7NB71k0CXg==}
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
 
-  '@supertoolmarket/bpmn2-wc-types@0.9.0':
-    resolution: {integrity: sha512-PlNxqTrb/qXVhgNrWcsFQL9YRm52fxf17/VmcyFzmxb89SaBrmihWcETfkO+hUbEpHU53a3nXhngxcf08t7rkQ==}
+  '@supertoolmarket/bpmn2-wc-types@0.10.1':
+    resolution: {integrity: sha512-bhqUVjs6oMlQKEg8r7E6OubcJ1R2wSfW//jbpDl8TX0vcsVrH3SycOLOB8xLLPOaDh4bQEiBrSiFIJTi7Gnv3w==}
     peerDependencies:
       react: '>=18.0.0'
       vue: '>=3.0.0'
@@ -3697,33 +3697,33 @@ packages:
       vue:
         optional: true
 
-  '@supertoolmarket/module-graph-react@0.9.0':
-    resolution: {integrity: sha512-LAs0/nhsTjwAi01+/cqyBRGTZC83NNxojk3YZMboagnLXHeYjsXypHvSmwRZrPg3OdWmWvCR7CPLu8qTVssyFg==}
+  '@supertoolmarket/module-graph-react@0.10.1':
+    resolution: {integrity: sha512-gZB6Q79q1HYiUAszHVfzbU9HOQU2iEWnGq9cWOfKo1wuJ4bRHleMsZXmiIv5A+Q/WXLVYeVMtmaEMDBPJjB+Nw==}
     engines: {node: '>=18'}
     peerDependencies:
       react: ^18.0.0 || ^19.0.0
       react-dom: ^18.0.0 || ^19.0.0
 
-  '@supertoolmarket/nest-module-graph@0.9.0':
-    resolution: {integrity: sha512-7uwi9CBzI6Ax5OjWkm0v9VpN9GIP/37Q6Guu90KRN87MZmjbz7KSqTj/JPFPrDQ8RVH+/ta07Xxper8aeld/EQ==}
+  '@supertoolmarket/nest-module-graph@0.10.1':
+    resolution: {integrity: sha512-JLLA63Uq3h8SGij821yjjsQoyHetbWUF1FVkF+TUHkgQFKkzSHq/+4D/E3o/AnF3Yfvygxkvrh1o/RyxmkB+Ng==}
     engines: {node: '>=18'}
     peerDependencies:
       '@nestjs/common': ^10.0.0 || ^11.0.0
       '@nestjs/core': ^10.0.0 || ^11.0.0
       reflect-metadata: ^0.1.13 || ^0.2.0
 
-  '@supertoolmarket/pg-scheduler-nestjs@0.9.0':
-    resolution: {integrity: sha512-J+7pOb4PpUJgH7XKpSRy/RBYvQkbFdsYuN5B4oYHwRxVRt2wjQ4hRhiyqTcnLvBCjLexVoRHmLHMiRKqpkaGuw==}
+  '@supertoolmarket/pg-scheduler-nestjs@0.10.1':
+    resolution: {integrity: sha512-kdWqoN0T0TOT2FBBXSe/mzy2ISAXo0bpO7tGh1KTGu8Y5ER4flLX9fxEOY52ClpFgkv3ek/vj948OOydD/3x5A==}
     peerDependencies:
       '@nestjs/common': ^11.0.0
       '@nestjs/core': ^11.0.0
 
-  '@supertoolmarket/pg-scheduler@0.9.0':
-    resolution: {integrity: sha512-Z9dg/vJBDFYtHO7obbDBCkuDMN/jGjaGwwLmXNaqcLgyHZkrwKXf09KsmryzIboTGWquIJnzJHTOPJeapecYeg==}
+  '@supertoolmarket/pg-scheduler@0.10.1':
+    resolution: {integrity: sha512-OGtiivs+y09/nTYA+TnUokLQHYiLw1QUej/VUQhfBhz7xVlhV2i6rgY3c3RMxVcyI7xmRMCE4/EWPRUkZSUmlQ==}
     engines: {node: '>=24'}
 
-  '@supertoolmarket/portal-contracts@0.9.0':
-    resolution: {integrity: sha512-zrJhVDf6E1R62tYzhlCpMVgE2HlHE+qSyaesp7XgWgQLXA7k8vP4cppIC2QvwP+h65CHzc2p3e1YjwMos2eZQg==}
+  '@supertoolmarket/portal-contracts@0.10.1':
+    resolution: {integrity: sha512-Jk540gWuoUCqsUcUOE07EarSR3voODEaY7KM9PqbGxFgbNEaqABOqlGjxBLZKdGIv0E66rOCMj8OrzYbjCXXQw==}
 
   '@tailwindcss/cli@4.3.5':
     resolution: {integrity: sha512-+evrrLZEgNPDXgdIxD6Zfc23WhSYZQeGwniO5u9M4zC92kbEtIjKd8l2QWeO7du8kl4gF8z7YArnUGHG4y2Jzg==}
@@ -7253,11 +7253,6 @@ packages:
     peerDependencies:
       moddle: '>=8.2.0'
 
-  zod-to-json-schema@3.25.2:
-    resolution: {integrity: sha512-O/PgfnpT1xKSDeQYSCfRI5Gy3hPf91mKVDuYLUHZJMiDFptvP41MSnWofm8dnCm0256ZNfZIM7DSzuSMAFnjHA==}
-    peerDependencies:
-      zod: '>=4.6.6'
-
   zod@4.6.7:
     resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
 
@@ -9518,19 +9513,18 @@ snapshots:
 
   '@standard-schema/spec@1.1.0': {}
 
-  '@supertoolmarket/ai-agent-core@0.9.0':
+  '@supertoolmarket/ai-agent-core@0.10.1':
     dependencies:
       zod: 4.6.7
-      zod-to-json-schema: 3.25.2(zod@4.6.7)
 
-  '@supertoolmarket/ai-agent-nestjs@0.9.0(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)(@opentelemetry/api@1.9.0)(@types/pg@8.23.1)(express@5.3.0)(reflect-metadata@0.2.2)':
+  '@supertoolmarket/ai-agent-nestjs@0.10.1(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)(@opentelemetry/api@1.9.0)(@types/pg@8.23.1)(express@5.3.0)(reflect-metadata@0.2.2)':
     dependencies:
       '@ai-sdk/deepseek': 3.0.105(zod@4.6.7)
       '@ai-sdk/openai': 4.0.145(zod@4.6.7)
       '@nestjs/common': 11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)
       '@nestjs/core': 11.2.15(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/platform-express@11.2.15)(reflect-metadata@0.2.2)(rxjs@7.8.2)
       '@nestjs/platform-express': 11.2.15(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)
-      '@supertoolmarket/ai-agent-core': 0.9.0
+      '@supertoolmarket/ai-agent-core': 0.10.1
       ai: 7.1.21(zod@4.6.7)
       ajv: 8.21.0
       ajv-formats: 3.0.1(ajv@8.21.0)
@@ -9540,7 +9534,6 @@ snapshots:
       pg: 8.23.1
       reflect-metadata: 0.2.2
       zod: 4.6.7
-      zod-to-json-schema: 3.25.2(zod@4.6.7)
     transitivePeerDependencies:
       - '@aws-sdk/client-rds-data'
       - '@cloudflare/workers-types'
@@ -9574,18 +9567,18 @@ snapshots:
       - sqlite3
       - supports-color
 
-  '@supertoolmarket/ai-agent-react@0.9.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@supertoolmarket/ai-agent-react@0.10.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@supertoolmarket/ai-agent-core': 0.9.0
+      '@supertoolmarket/ai-agent-core': 0.10.1
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
-  '@supertoolmarket/ai-agent-ui@0.9.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@supertoolmarket/ai-agent-ui@0.10.1(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@radix-ui/react-dialog': 1.3.8(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@radix-ui/react-visually-hidden': 1.2.19(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@supertoolmarket/ai-agent-core': 0.9.0
-      '@supertoolmarket/ai-agent-react': 0.9.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@supertoolmarket/ai-agent-core': 0.10.1
+      '@supertoolmarket/ai-agent-react': 0.10.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       clsx: 2.1.1
       dompurify: 3.5.2
       lucide-react: 1.96.0(@types/react@19.3.4)(react@19.3.1)
@@ -9597,15 +9590,15 @@ snapshots:
       - '@types/react'
       - '@types/react-dom'
 
-  '@supertoolmarket/bpmn-engine-nestjs@0.9.0(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)(@nestjs/platform-express@11.2.15)(@nestjs/swagger@11.4.8(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2))(@opentelemetry/api@1.9.0)(@types/pg@8.23.1)(pg@8.23.1)':
+  '@supertoolmarket/bpmn-engine-nestjs@0.10.1(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)(@nestjs/platform-express@11.2.15)(@nestjs/swagger@11.4.8(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2))(@opentelemetry/api@1.9.0)(@types/pg@8.23.1)(pg@8.23.1)':
     dependencies:
       '@nestjs/common': 11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)
       '@nestjs/core': 11.2.15(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/platform-express@11.2.15)(reflect-metadata@0.2.2)(rxjs@7.8.2)
       '@nestjs/platform-express': 11.2.15(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)
       '@nestjs/swagger': 11.4.8(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)
-      '@supertoolmarket/bpmn-engine': 0.9.0(@opentelemetry/api@1.9.0)(@types/pg@8.23.1)
-      '@supertoolmarket/bpmn-http': 0.9.0(@opentelemetry/api@1.9.0)(@types/pg@8.23.1)(pg@8.23.1)
-      '@supertoolmarket/pg-scheduler': 0.9.0
+      '@supertoolmarket/bpmn-engine': 0.10.1(@opentelemetry/api@1.9.0)(@types/pg@8.23.1)
+      '@supertoolmarket/bpmn-http': 0.10.1(@opentelemetry/api@1.9.0)(@types/pg@8.23.1)(pg@8.23.1)
+      '@supertoolmarket/pg-scheduler': 0.10.1
       reflect-metadata: 0.2.2
       rxjs: 7.8.2
     transitivePeerDependencies:
@@ -9641,10 +9634,10 @@ snapshots:
       - sql.js
       - sqlite3
 
-  '@supertoolmarket/bpmn-engine@0.9.0(@opentelemetry/api@1.9.0)(@types/pg@8.23.1)':
+  '@supertoolmarket/bpmn-engine@0.10.1(@opentelemetry/api@1.9.0)(@types/pg@8.23.1)':
     dependencies:
-      '@supertoolmarket/pg-scheduler': 0.9.0
-      '@supertoolmarket/portal-contracts': 0.9.0
+      '@supertoolmarket/pg-scheduler': 0.10.1
+      '@supertoolmarket/portal-contracts': 0.10.1
       cron-parser: 5.11.0
       drizzle-orm: 0.45.4(@opentelemetry/api@1.9.0)(@types/pg@8.23.1)(pg@8.23.1)
       fast-xml-parser: 5.12.1
@@ -9682,10 +9675,10 @@ snapshots:
       - sql.js
       - sqlite3
 
-  '@supertoolmarket/bpmn-http@0.9.0(@opentelemetry/api@1.9.0)(@types/pg@8.23.1)(pg@8.23.1)':
+  '@supertoolmarket/bpmn-http@0.10.1(@opentelemetry/api@1.9.0)(@types/pg@8.23.1)(pg@8.23.1)':
     dependencies:
-      '@supertoolmarket/bpmn-engine': 0.9.0(@opentelemetry/api@1.9.0)(@types/pg@8.23.1)
-      '@supertoolmarket/pg-scheduler': 0.9.0
+      '@supertoolmarket/bpmn-engine': 0.10.1(@opentelemetry/api@1.9.0)(@types/pg@8.23.1)
+      '@supertoolmarket/pg-scheduler': 0.10.1
       drizzle-orm: 0.45.4(@opentelemetry/api@1.9.0)(@types/pg@8.23.1)(pg@8.23.1)
     transitivePeerDependencies:
       - '@aws-sdk/client-rds-data'
@@ -9720,7 +9713,7 @@ snapshots:
       - sql.js
       - sqlite3
 
-  '@supertoolmarket/bpmn2-ui@0.9.0(camunda-bpmn-js-behaviors@1.18.0(bpmn-js@18.33.1)(camunda-bpmn-moddle@7.0.2)(zeebe-bpmn-moddle@2.1.0(moddle@8.2.1)))(diagram-js@15.30.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@supertoolmarket/bpmn2-ui@0.10.1(camunda-bpmn-js-behaviors@1.18.0(bpmn-js@18.33.1)(camunda-bpmn-moddle@7.0.2)(zeebe-bpmn-moddle@2.1.0(moddle@8.2.1)))(diagram-js@15.30.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@bpmn-io/cm-theme': 0.2.3(@codemirror/state@6.7.6)(@codemirror/view@6.44.4)
       '@bpmn-io/form-js': 1.25.0
@@ -9735,7 +9728,7 @@ snapshots:
       '@codemirror/view': 6.44.4
       '@lezer/highlight': 1.2.5
       '@noble/curves': 2.5.2
-      '@supertoolmarket/portal-contracts': 0.9.0
+      '@supertoolmarket/portal-contracts': 0.10.1
       ajv: 8.21.0
       bpmn-js: 18.33.1
       bpmn-js-properties-panel: 5.65.4(@bpmn-io/properties-panel@3.62.0)(bpmn-js@18.33.1)(camunda-bpmn-js-behaviors@1.18.0(bpmn-js@18.33.1)(camunda-bpmn-moddle@7.0.2)(zeebe-bpmn-moddle@2.1.0(moddle@8.2.1)))(diagram-js@15.30.1)
@@ -9751,41 +9744,41 @@ snapshots:
       - diagram-js
       - preact-render-to-string
 
-  '@supertoolmarket/bpmn2-wc-types@0.9.0(react@19.3.1)':
+  '@supertoolmarket/bpmn2-wc-types@0.10.1(react@19.3.1)':
     dependencies:
-      '@supertoolmarket/portal-contracts': 0.9.0
+      '@supertoolmarket/portal-contracts': 0.10.1
     optionalDependencies:
       react: 19.3.1
 
-  '@supertoolmarket/module-graph-react@0.9.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@supertoolmarket/module-graph-react@0.10.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
-  '@supertoolmarket/nest-module-graph@0.9.0(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)(reflect-metadata@0.2.2)':
+  '@supertoolmarket/nest-module-graph@0.10.1(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)(reflect-metadata@0.2.2)':
     dependencies:
       '@nestjs/common': 11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)
       '@nestjs/core': 11.2.15(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/platform-express@11.2.15)(reflect-metadata@0.2.2)(rxjs@7.8.2)
       reflect-metadata: 0.2.2
 
-  '@supertoolmarket/pg-scheduler-nestjs@0.9.0(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)':
+  '@supertoolmarket/pg-scheduler-nestjs@0.10.1(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)':
     dependencies:
       '@nestjs/common': 11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)
       '@nestjs/core': 11.2.15(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/platform-express@11.2.15)(reflect-metadata@0.2.2)(rxjs@7.8.2)
-      '@supertoolmarket/pg-scheduler': 0.9.0
+      '@supertoolmarket/pg-scheduler': 0.10.1
       cron-parser: 5.11.0
       pg: 8.23.1
       reflect-metadata: 0.2.2
     transitivePeerDependencies:
       - pg-native
 
-  '@supertoolmarket/pg-scheduler@0.9.0':
+  '@supertoolmarket/pg-scheduler@0.10.1':
     dependencies:
       pg: 8.23.1
     transitivePeerDependencies:
       - pg-native
 
-  '@supertoolmarket/portal-contracts@0.9.0':
+  '@supertoolmarket/portal-contracts@0.10.1':
     dependencies:
       '@noble/curves': 2.5.2
 
@@ -13433,10 +13426,6 @@ snapshots:
   zeebe-bpmn-moddle@2.1.0(moddle@8.2.1):
     dependencies:
       moddle: 8.2.1
-
-  zod-to-json-schema@3.25.2(zod@4.6.7):
-    dependencies:
-      zod: 4.6.7
 
   zod@4.6.7: {}
 
