@@ -8,10 +8,9 @@ AIBase is a modular, multi-tenant enterprise admin microkernel and plugin ecosys
 
 ## Live Demo
 
-[![AIBase Live Demo — AI Workflow Orchestration](https://media.supertoolmarket.com/hero-poster-en.png)](https://media.supertoolmarket.com/product-demo-en.mp4)
+[![AIBase Live Demo — AI Workflow Orchestration](https://media.supertoolmarket.com/hero-poster-en.png?v=v4)](https://media.supertoolmarket.com/hero-loop-en.mp4?v=v4)
 
-- **65s Full Product Demo (English)** — Live AI workflow orchestration (BPMN diagram & Form preview card + Studio modal) → Unified Simple Core → Live approval & ledger replay: [Watch MP4](https://media.supertoolmarket.com/product-demo-en.mp4)
-- **25s Quick Loop (English)**: [Watch MP4](https://media.supertoolmarket.com/hero-loop-en.mp4)
+- **32s Live AI Workflow Orchestration Demo (English)** — Chat with the right-side AI Agent → live BPMN 2.0 & FormJS preview → one-click deploy → hot upgrade to V2 parallel legal review & approval close-out: [Watch MP4](https://media.supertoolmarket.com/hero-loop-en.mp4?v=v4)
 - **Website**: [supertoolmarket.com](https://supertoolmarket.com)
 
 ---
