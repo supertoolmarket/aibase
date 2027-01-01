@@ -18,11 +18,16 @@ AIBase is a modular, multi-tenant enterprise admin microkernel and plugin ecosys
 
 ## Documentation
 
+Interactive searchable docs (English / 中文 / 日本語): **[supertoolmarket.com/docs](https://supertoolmarket.com/docs)**
+
 - **[Documentation Hub](./docs/README.md)**
-- **[Quickstart (5 Minutes)](./docs/quickstart.md)** — `npx @supertoolmarket/create`, Docker Compose, source setup & 5-step Setup Wizard
-- **[BPMN 2.0 Integration](./docs/bpmn-integration.md)** — NestJS, Web Components (`stm-bpmn-*`), React, Vue 3 & Ad-hoc SubProcess
-- **[Licensing & Production Deployment](./docs/licensing-deployment.md)** — Open Core model, 7-day MAU telemetry, offline JSON activation & RLS hardening
-- **[FAQ & Troubleshooting](./docs/faq.md)** — PostgreSQL roles, styling, custom elements, upgrades & support channels
+- **[Quickstart (5 Minutes)](./docs/getting-started/quickstart.md)** — `npx @supertoolmarket/create`, Docker Compose, source setup & first-launch wizard
+- **[Single-Tenant vs. Multi-Tenant](./docs/getting-started/tenancy-modes.md)** — Comparison, setup selection & zero-loss upgrade walkthrough with screenshots
+- **[Architecture Overview](./docs/getting-started/architecture.md)** — Microkernel, plugin loader & unified PostgreSQL core
+- **[BPMN 2.0 Integration](./docs/bpmn/integration.md)** — NestJS, Web Components (`stm-bpmn-*`), React & Vue 3 (plus [Ad-hoc SubProcess](./docs/bpmn/ad-hoc.md))
+- **[Security & PostgreSQL RLS](./docs/core/security-rls.md)** — Three-tier least-privilege roles & physical row-level isolation
+- **[Licensing & Production Deployment](./docs/deployment/licensing.md)** — Open Core model, [offline JSON](./docs/deployment/offline.md) & [production hardening](./docs/deployment/production.md)
+- **[FAQ & Troubleshooting](./docs/reference/faq.md)** — PostgreSQL roles, styling, custom elements, upgrades & support channels
 
 ---
 
