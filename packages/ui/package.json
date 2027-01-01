@@ -1,6 +1,6 @@
 {
   "name": "@supertoolmarket/admin-ui",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "description": "AIBase shared React UI shell, layout, and component library",
   "type": "module",
   "main": "dist/index.js",
