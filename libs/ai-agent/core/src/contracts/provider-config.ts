@@ -30,14 +30,14 @@ export const VENDOR_PRESETS: VendorPresetMetadata[] = [
   {
     vendorPreset: 'deepseek',
     providerId: 'deepseek-official',
-    displayName: 'DeepSeek 官方',
+    displayName: 'DeepSeek Official',
     driverType: 'deepseek',
     defaultBaseUrl: 'https://api.deepseek.com/v1',
     defaultModelId: 'deepseek-chat',
     recommendedModels: [
       {
         modelId: 'deepseek-chat',
-        displayName: 'DeepSeek-V3 快速对话',
+        displayName: 'DeepSeek-V3 Chat',
         supportsVision: false,
         supportsToolCalling: true,
         supportsStructuredOutput: true,
@@ -47,7 +47,7 @@ export const VENDOR_PRESETS: VendorPresetMetadata[] = [
       },
       {
         modelId: 'deepseek-reasoner',
-        displayName: 'DeepSeek-R1 深度推理',
+        displayName: 'DeepSeek-R1 Reasoner',
         supportsVision: false,
         supportsToolCalling: true,
         supportsStructuredOutput: true,
@@ -60,7 +60,7 @@ export const VENDOR_PRESETS: VendorPresetMetadata[] = [
   {
     vendorPreset: 'siliconflow',
     providerId: 'siliconflow',
-    displayName: '硅基流动 SiliconFlow',
+    displayName: 'SiliconFlow',
     driverType: 'openai',
     defaultBaseUrl: 'https://api.siliconflow.cn/v1',
     defaultModelId: 'deepseek-ai/DeepSeek-V3',
@@ -90,14 +90,14 @@ export const VENDOR_PRESETS: VendorPresetMetadata[] = [
   {
     vendorPreset: 'volcengine',
     providerId: 'volcengine-ark',
-    displayName: '火山引擎方舟 (Doubao / DeepSeek)',
+    displayName: 'Volcengine Ark (Doubao / DeepSeek)',
     driverType: 'openai',
     defaultBaseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
     defaultModelId: 'deepseek-v3-250324',
     recommendedModels: [
       {
         modelId: 'deepseek-v3-250324',
-        displayName: 'DeepSeek-V3 (方舟)',
+        displayName: 'DeepSeek-V3 (Ark)',
         supportsVision: false,
         supportsToolCalling: true,
         supportsStructuredOutput: true,
@@ -110,14 +110,14 @@ export const VENDOR_PRESETS: VendorPresetMetadata[] = [
   {
     vendorPreset: 'dashscope',
     providerId: 'dashscope',
-    displayName: '阿里云百炼 (通义千问 DashScope)',
+    displayName: 'Alibaba Cloud Model Studio (DashScope)',
     driverType: 'openai',
     defaultBaseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
     defaultModelId: 'qwen-max',
     recommendedModels: [
       {
         modelId: 'qwen-max',
-        displayName: '通义千问 Qwen-Max',
+        displayName: 'Qwen-Max',
         supportsVision: false,
         supportsToolCalling: true,
         supportsStructuredOutput: true,
@@ -127,7 +127,7 @@ export const VENDOR_PRESETS: VendorPresetMetadata[] = [
       },
       {
         modelId: 'qwen-vl-max',
-        displayName: '通义千问 Qwen-VL-Max (多模态)',
+        displayName: 'Qwen-VL-Max (Multimodal)',
         supportsVision: true,
         supportsToolCalling: true,
         supportsStructuredOutput: true,
@@ -160,14 +160,14 @@ export const VENDOR_PRESETS: VendorPresetMetadata[] = [
   {
     vendorPreset: 'openai',
     providerId: 'openai-direct',
-    displayName: 'OpenAI 官方 / 兼容代理',
+    displayName: 'OpenAI / Compatible Proxy',
     driverType: 'openai',
     defaultBaseUrl: 'https://api.openai.com/v1',
     defaultModelId: 'gpt-4o',
     recommendedModels: [
       {
         modelId: 'gpt-4o',
-        displayName: 'GPT-4o 多模态旗舰',
+        displayName: 'GPT-4o (Multimodal)',
         supportsVision: true,
         supportsToolCalling: true,
         supportsStructuredOutput: true,
@@ -190,7 +190,7 @@ export const VENDOR_PRESETS: VendorPresetMetadata[] = [
   {
     vendorPreset: 'ollama',
     providerId: 'ollama-local',
-    displayName: '内网 Ollama / vLLM 私有部署',
+    displayName: 'Self-Hosted Ollama / vLLM',
     driverType: 'openai',
     defaultBaseUrl: 'http://127.0.0.1:11434/v1',
     defaultModelId: 'qwen2.5:14b',

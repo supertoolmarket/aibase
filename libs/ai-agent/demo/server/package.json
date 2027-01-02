@@ -2,6 +2,7 @@
   "name": "ai-agent-demo-server",
   "version": "0.0.1",
   "private": true,
+  "description": "Standalone NestJS demo server for the @supertoolmarket/ai-agent suite",
   "license": "Apache-2.0",
   "type": "commonjs",
   "scripts": {

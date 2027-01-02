@@ -1,5 +1,5 @@
 /**
- * AI SDK 4 强类型 LanguageModelUsage 契约
+ * AI SDK 4 strongly typed LanguageModelUsage contract
  */
 export interface LanguageModelUsage {
   promptTokens: number;
@@ -7,20 +7,20 @@ export interface LanguageModelUsage {
   totalTokens: number;
   promptCacheHitTokens?: number;
   promptCacheMissTokens?: number;
-  /** 任务推演过程中是否存在未提供用量的步骤（单向粘滞标记） */
+  /** Whether any step during task execution lacked usage reporting (one-way sticky flag) */
   hasUnknownStep?: boolean;
-  /** 任务生命周期用量是否完整可计费 */
+  /** Whether lifecycle token usage is complete and billable */
   isComplete?: boolean;
 }
 
-/** 别名导出以对齐跨端命名 */
+/** Alias export to align cross-package naming */
 export type AiLanguageModelUsage = LanguageModelUsage;
 
 /**
- * 规范化 LanguageModelUsage：
- * - 若提供有效对象且具备 promptTokens 与 completionTokens，自动补齐 totalTokens
- * - 若缺失用量，按照 AI SDK 4 规范回退为 NaN 强类型表示，杜绝类型报错
- * - 完整保留生命周期完整性与未知步骤单向粘滞标记
+ * Normalize LanguageModelUsage:
+ * - When a valid object provides promptTokens and completionTokens, automatically populate totalTokens
+ * - When usage is missing, fall back to NaN per AI SDK 4 conventions to avoid type errors
+ * - Preserve lifecycle completeness and the one-way sticky unknown-step flag
  */
 export function normalizeLanguageModelUsage(
   usage?:
@@ -128,8 +128,8 @@ export function normalizeLanguageModelUsage(
 }
 
 /**
- * 判断用量是否有效可用（用于成本计费识别，若为 false 必须标记为 USAGE_UNAVAILABLE，严禁记为 0 成本）
- * 严格门禁：存在未知步骤或不完整标记时，绝对不可判定为完整可用；输入与输出 Token 必须均为有效有限数值
+ * Check whether usage is valid and billable (if false, mark as USAGE_UNAVAILABLE — never record 0 cost)
+ * Strict gate: never treat as usable when unknown steps or incomplete flags are set; input/output tokens must be finite numbers
  */
 export function isUsageAvailable(
   usage?: (Partial<LanguageModelUsage> & { hasUnknownStep?: boolean; isComplete?: boolean }) | null

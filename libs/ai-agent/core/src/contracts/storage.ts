@@ -1,7 +1,7 @@
 /**
- * AI 智能助手持久化存储抽象契约与注入令牌
+ * AI assistant persistence abstraction contracts and injection tokens
  *
- * 遵循架构规范：核心包仅声明存储协议与类型，零绑定具体数据库驱动
+ * Architecture rule: core package declares only storage protocols and types, with zero binding to any specific DB driver
  */
 
 export interface AiSessionSummary {
@@ -58,7 +58,7 @@ export interface AiPersistedMessage {
   tenantId: string;
   role: 'user' | 'assistant' | 'system' | 'tool' | string;
   content: string;
-  parts: any[]; // 直接持久化 AI SDK 4 标准 UIMessage['parts']
+  parts: any[]; // Persisted directly as AI SDK 4 standard UIMessage['parts']
   stepIndex: number;
   seq: number;
   version: number;
@@ -110,5 +110,5 @@ export interface AiStorageProvider {
   listMessages(ctx: AiStorageRequestContext, sessionId: string): Promise<{ messages: AiPersistedMessage[]; activeTask?: any }>;
 }
 
-/** 存储服务全局依赖注入令牌 */
+/** Global dependency injection token for the storage service */
 export const STORAGE_PROVIDER_TOKEN = Symbol('STORAGE_PROVIDER_TOKEN');

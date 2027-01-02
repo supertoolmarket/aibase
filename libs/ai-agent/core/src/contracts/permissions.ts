@@ -1,45 +1,45 @@
 /**
- * AI Agent 法定权限码常量 SSOT（前后端共用）
+ * Canonical AI Agent permission code constants SSOT (shared by backend and frontend)
  */
 export const AI_PERMISSIONS = {
-  /** 唤醒并使用 AI 智能助手对话 */
+  /** Open and chat with the AI Assistant */
   ASSISTANT_USE: 'ai:assistant:use',
-  /** 管理与分享个人 AI 会话 */
+  /** Manage and share personal AI sessions */
   SESSION_MANAGE: 'ai:session:manage',
-  /** 查看 AI 人工接管工单 */
+  /** View AI human handoff tickets */
   INTERVENTION_VIEW: 'ai:intervention:view',
-  /** 处置/认领/关闭 AI 人工接管工单 */
+  /** Handle, claim, and close AI human handoff tickets */
   INTERVENTION_MANAGE: 'ai:intervention:manage',
-  /** 查看 AI 合规审计日志与哈希链验签 */
+  /** View AI compliance audit logs and verify hash chains */
   AUDIT_VIEW: 'ai:audit:view',
-  /** 导出 AI 合规审计日志 */
+  /** Export AI compliance audit logs */
   AUDIT_EXPORT: 'ai:audit:export',
-  /** 管理 AI 审计纪元与保留策略 */
+  /** Manage AI audit epochs and retention policies */
   AUDIT_MANAGE: 'ai:audit:manage',
-  /** 查看 AI 模型供应商配置 */
+  /** View AI model provider configurations */
   PROVIDER_VIEW: 'ai:provider:view',
-  /** 管理 AI 模型供应商与凭据 */
+  /** Manage AI model providers and credentials */
   PROVIDER_MANAGE: 'ai:provider:manage',
-  /** 查看与检索 AI 知识库 */
+  /** View and search AI knowledge bases */
   KNOWLEDGE_VIEW: 'ai:knowledge:view',
-  /** 管理与维护 AI 知识库文档与分块 */
+  /** Manage and maintain AI knowledge base documents and chunks */
   KNOWLEDGE_MANAGE: 'ai:knowledge:manage',
-  /** 管理租户 AI 技能红线策略与技能工作室 */
+  /** Manage tenant AI skill guardrail policies and Skill Studio */
   SKILL_MANAGE: 'ai:skill:manage',
-  /** 查看外部 MCP Server 与工具市场 */
+  /** View external MCP servers and the tool marketplace */
   MCP_VIEW: 'ai:mcp:view',
-  /** 管理外部 MCP Server 连接、凭据与插件安装 */
+  /** Manage external MCP server connections, credentials, and plugin installs */
   MCP_MANAGE: 'ai:mcp:manage',
-  /** 查看 AiOps 运维监控大盘与链路追踪瀑布流 */
+  /** View AiOps monitoring dashboard and trace waterfalls */
   OPS_VIEW: 'ai:ops:view',
-  /** 管理租户 AI Token 配额、速率限制与月度预算熔断 */
+  /** Manage tenant AI token quotas, rate limits, and monthly budget circuit breakers */
   QUOTA_MANAGE: 'ai:quota:manage',
 } as const;
 
 export type AiPermissionCode = (typeof AI_PERMISSIONS)[keyof typeof AI_PERMISSIONS];
 
 /**
- * 权限元数据定义（供宿主插件注册权限树与 UI 403 提示使用）
+ * Permission metadata definitions (used for host plugin permission tree registration and 403 hints)
  */
 export interface AiPermissionMetadata {
   readonly code: AiPermissionCode;
@@ -67,7 +67,7 @@ export const AI_PERMISSION_CATALOG: readonly AiPermissionMetadata[] = [
 ];
 
 /**
- * 权限码到中文名称的快捷索引
+ * Quick lookup map from permission code to display name
  */
 export const AI_PERMISSION_NAME_MAP: Readonly<Record<AiPermissionCode, string>> =
   Object.fromEntries(AI_PERMISSION_CATALOG.map((item) => [item.code, item.name])) as Readonly<
@@ -75,10 +75,10 @@ export const AI_PERMISSION_NAME_MAP: Readonly<Record<AiPermissionCode, string>> 
   >;
 
 /**
- * 前端宿主身份与权限适配器契约
+ * Frontend host identity and permission adapter contract
  */
 export interface AiHostAuthAdapter {
-  /** 当前登录用户信息 */
+  /** Currently signed-in user info */
   user?: {
     id: string;
     name?: string;
@@ -87,12 +87,12 @@ export interface AiHostAuthAdapter {
     isSuperAdmin?: boolean;
     isPlatformOperator?: boolean;
   } | null;
-  /** 判断当前用户是否具备指定权限码（支持单码或任一满足） */
+  /** Check whether the current user holds the given permission code(s) */
   hasPermission: (permission: AiPermissionCode | AiPermissionCode[]) => boolean;
 }
 
 /**
- * 前端宿主 HTTP 客户端适配器契约（抹平不同宿主 axios / fetch / apiClient 差异）
+ * Frontend host HTTP client adapter contract (abstracts axios / fetch / apiClient differences)
  */
 export interface AiAdminHttpClient {
   get<T = unknown>(path: string, query?: Record<string, unknown>): Promise<T>;
@@ -103,13 +103,13 @@ export interface AiAdminHttpClient {
 }
 
 export interface FetchAiAdminHttpClientOptions {
-  /** API 前缀，默认 '/api' */
+  /** API base prefix (default: '/api') */
   baseUrl?: string;
-  /** 动态请求头工厂（如注入 Authorization / X-Tenant-Id） */
+  /** Dynamic header factory (e.g. inject Authorization / X-Tenant-Id) */
   getHeaders?: () => Record<string, string> | Promise<Record<string, string>>;
-  /** 自定义 fetch 实现（便于 SSR 或单测替换） */
+  /** Custom fetch implementation (useful for SSR or unit tests) */
   fetchImpl?: typeof fetch;
-  /** credentials 策略，默认 'include' */
+  /** Fetch credentials policy (default: 'include') */
   credentials?: RequestCredentials;
 }
 
@@ -133,8 +133,8 @@ function buildRequestUrl(baseUrl: string, path: string, query?: Record<string, u
 }
 
 /**
- * 默认基于标准 Fetch 的 AiAdminHttpClient 工厂：
- * 自动解包 `{ code, data, message }` 统一响应信封，非 2xx 或业务错误码直接抛出标准 Error。
+ * Default Fetch-based AiAdminHttpClient factory:
+ * Automatically unwraps `{ code, data, message }` envelopes and throws Error on non-2xx or business error codes.
  */
 export function createFetchAiAdminHttpClient(
   options: FetchAiAdminHttpClientOptions = {},

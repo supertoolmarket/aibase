@@ -1,5 +1,5 @@
 /**
- * 前端局部属性变更差异结构
+ * Frontend scoped property diff structure
  */
 export interface PropsDiff {
   path: string;

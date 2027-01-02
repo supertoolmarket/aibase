@@ -1,13 +1,13 @@
 import type { AiStorageRequestContext } from './storage';
 
 /**
- * M33 AiOps 链路追踪与用户反馈注入令牌 (SPI)
+ * M33 AiOps distributed tracing and user feedback injection tokens (SPI)
  */
 export const AI_OPS_TRACE_PROVIDER_TOKEN = Symbol('AI_OPS_TRACE_PROVIDER_TOKEN');
 export const AI_FEEDBACK_PROVIDER_TOKEN = Symbol('AI_FEEDBACK_PROVIDER_TOKEN');
 
 /**
- * 分布式链路 Span 类型
+ * Distributed trace span type
  */
 export type AiTraceSpanKind =
   | 'chat_turn'
@@ -18,7 +18,7 @@ export type AiTraceSpanKind =
   | 'context_compress';
 
 /**
- * 单条链路 Span 节点记录
+ * Single trace span record
  */
 export interface AiTraceSpan {
   spanId: string;
@@ -33,7 +33,7 @@ export interface AiTraceSpan {
 }
 
 /**
- * 完整对话链路 Trace 持久化记录
+ * Full conversation trace persistence record
  */
 export interface AiTraceRecord {
   id: string;
@@ -56,7 +56,7 @@ export interface AiTraceRecord {
 }
 
 /**
- * 链路查询过滤条件
+ * Trace query filter criteria
  */
 export interface AiOpsTraceQueryFilter {
   status?: 'ok' | 'error' | 'blocked';
@@ -66,12 +66,12 @@ export interface AiOpsTraceQueryFilter {
 }
 
 /**
- * 月度预算水位状态
+ * Monthly budget utilization status
  */
 export type BudgetStatus = 'ok' | 'warning' | 'exceeded';
 
 /**
- * 预算评估与硬熔断结果
+ * Budget evaluation and hard circuit-breaker result
  */
 export interface BudgetCheckResult {
   allowed: boolean;
@@ -85,12 +85,12 @@ export interface BudgetCheckResult {
 }
 
 /**
- * 用户评价类型
+ * User feedback rating type
  */
 export type AiFeedbackRating = 'up' | 'down';
 
 /**
- * 负反馈原因标签
+ * Negative feedback reason tags
  */
 export type AiFeedbackReasonTag =
   | 'inaccurate'
@@ -100,7 +100,7 @@ export type AiFeedbackReasonTag =
   | 'other';
 
 /**
- * 提交消息评价 DTO
+ * Submit message feedback DTO
  */
 export interface SubmitAiMessageFeedbackDto {
   sessionId?: string;
@@ -113,7 +113,7 @@ export interface SubmitAiMessageFeedbackDto {
 }
 
 /**
- * 消息评价持久化记录
+ * Persisted message feedback record
  */
 export interface AiMessageFeedbackRecord {
   id: string;
@@ -131,7 +131,7 @@ export interface AiMessageFeedbackRecord {
 }
 
 /**
- * AiOps 运维大盘聚合汇总视图
+ * AiOps dashboard aggregated summary view
  */
 export interface AiOpsDashboardSummary {
   budget: BudgetCheckResult;
@@ -160,7 +160,7 @@ export interface AiOpsDashboardSummary {
 }
 
 /**
- * 链路追踪与指标聚合 SPI
+ * Distributed tracing and metrics aggregation SPI
  */
 export interface AiOpsTraceProvider {
   saveTrace(ctx: AiStorageRequestContext, record: Omit<AiTraceRecord, 'id' | 'createdAt'>): Promise<AiTraceRecord>;
@@ -176,7 +176,7 @@ export interface AiOpsTraceProvider {
 }
 
 /**
- * 用户反馈持久化与聚合 SPI
+ * User feedback persistence and aggregation SPI
  */
 export interface AiFeedbackProvider {
   upsertFeedback(

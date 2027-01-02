@@ -1,7 +1,7 @@
 import type { ToolExecutionContext } from '../manifest/tool-manifest.interface';
 
 /**
- * M27 分布式 Sagas 逆向补偿契约 ([REQ-03-11], [REQ-09-02B])
+ * M27 distributed saga compensation contracts ([REQ-03-11], [REQ-09-02B])
  */
 
 export interface ToolCompensateInput {

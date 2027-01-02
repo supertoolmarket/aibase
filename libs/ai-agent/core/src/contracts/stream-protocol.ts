@@ -1,38 +1,38 @@
 /**
- * AI SDK 4 全量数据流协议分块前缀枚举
- * 严格依据《01 M02 实现计划》第 165 行权威定义
+ * AI SDK 4 streaming data protocol chunk prefix enum
+ * Strictly aligned with the M02 implementation specification
  */
 export enum StreamChunkType {
-  TEXT_DELTA = '0',                  // 0: 文本增量 (Text Delta)
-  DATA_PART = '2',                   // 2: 瞬态数据分块 (Data Part)
-  ERROR_PART = '3',                  // 3: 致命错误分块 (Error Part)
-  MESSAGE_ANNOTATION = '8',          // 8: 消息注解 (Message Annotation)
-  TOOL_CALL = '9',                   // 9: 完整工具调用 (Tool Call)
-  TOOL_RESULT = 'a',                 // a: 工具执行结果 (Tool Result)
-  TOOL_CALL_STREAMING_START = 'b',   // b: 工具流开始 (Tool Streaming Start)
-  TOOL_CALL_DELTA = 'c',             // c: 工具参数增量 (Tool Call Delta)
-  FINISH_MESSAGE = 'd',              // d: 消息完成元数据 (Finish Message)
-  FINISH_STEP = 'e',                 // e: 步骤完成标志 (Finish Step)
-  START_STEP = 'f',                  // f: 步骤开始标志 (Start Step)
-  REASONING_DELTA = 'g',             // g: 思考链推理增量 (Reasoning Delta)
-  SOURCE_PART = 'h',                 // h: 单个引用来源 (Source Part)
-  REDACTED_REASONING = 'i',          // i: 脱敏思考内容 (Redacted Reasoning)
-  REASONING_SIGNATURE = 'j',         // j: 思考签名校验 (Reasoning Signature)
-  FILE_PART = 'k',                   // k: 文件/附件分块 (File Part)
+  TEXT_DELTA = '0',                  // 0: Text Delta
+  DATA_PART = '2',                   // 2: Data Part
+  ERROR_PART = '3',                  // 3: Error Part
+  MESSAGE_ANNOTATION = '8',          // 8: Message Annotation
+  TOOL_CALL = '9',                   // 9: Tool Call
+  TOOL_RESULT = 'a',                 // a: Tool Result
+  TOOL_CALL_STREAMING_START = 'b',   // b: Tool Streaming Start
+  TOOL_CALL_DELTA = 'c',             // c: Tool Call Delta
+  FINISH_MESSAGE = 'd',              // d: Finish Message
+  FINISH_STEP = 'e',                 // e: Finish Step
+  START_STEP = 'f',                  // f: Start Step
+  REASONING_DELTA = 'g',             // g: Reasoning Delta
+  SOURCE_PART = 'h',                 // h: Source Part
+  REDACTED_REASONING = 'i',          // i: Redacted Reasoning
+  REASONING_SIGNATURE = 'j',         // j: Reasoning Signature
+  FILE_PART = 'k',                   // k: File Part
 }
 
-/** 所有合法的前缀字符集合 */
+/** Set of all valid chunk prefix characters */
 export const VALID_STREAM_CHUNK_PREFIXES: ReadonlySet<string> = new Set(
   Object.values(StreamChunkType)
 );
 
 /**
- * W3C SSE 规范空格剥除工具函数：
- * 冒号 : 后如果有紧邻的一个 ASCII 空格 (U+0020)，剥除这第一个空格；其余后续空格一律原样保留作为数据内容
+ * W3C SSE whitespace stripping helper:
+ * Strips at most one single ASCII space (U+0020) immediately following ':', preserving any subsequent spaces as payload.
  * 
- * 示例：
+ * Example:
  * `data: 0:"hello"` -> `data:0:"hello"`
- * `data:  0:"hello"` -> `data: 0:"hello"` (只剥除第一个空格)
+ * `data:  0:"hello"` -> `data: 0:"hello"` (only the first space is stripped)
  */
 export function stripSseOptionalLeadingSpace(line: string): string {
   const colonIndex = line.indexOf(':');
@@ -52,8 +52,8 @@ export interface ParsedStreamChunk<T = any> {
 }
 
 /**
- * 解析单个 AI SDK 4 数据流分块行 (例如 `0:"text"` 或 `8:[{...}]`)
- * 若前缀不合法或格式不符合规约，返回 null 或抛出协议违规错误
+ * Parse a single AI SDK 4 stream protocol chunk line (e.g. `0:"text"` or `8:[{...}]`).
+ * Returns null or throws on invalid prefix or malformed payload.
  */
 export function parseAiSdkChunk(line: string): ParsedStreamChunk | null {
   const trimmed = line.trim();
@@ -83,7 +83,7 @@ export function parseAiSdkChunk(line: string): ParsedStreamChunk | null {
 }
 
 /**
- * AI Agent 统一请求 Header 契约常量
+ * Shared AI Agent HTTP request header constants
  */
 export const AI_AGENT_TASK_ID_HEADER = 'x-agent-task-id';
 export const AI_AGENT_TIMESTAMP_HEADER = 'x-agent-task-timestamp';

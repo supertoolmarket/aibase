@@ -1,12 +1,12 @@
 import type { AiStorageRequestContext } from './storage';
 
 /**
- * 租户配额与用量流水存储适配器注入令牌 (SPI)
+ * Tenant quota and usage ledger storage adapter injection token (SPI)
  */
 export const AI_QUOTA_PROVIDER_TOKEN = Symbol('AI_QUOTA_PROVIDER_TOKEN');
 
 /**
- * 三维 Token 计量与成本核算明细 (M23 REQ-09-03)
+ * Three-dimensional token metering and cost accounting details (M23 REQ-09-03)
  */
 export interface AiTokenUsageBreakdown {
   promptTokens: number;
@@ -22,7 +22,7 @@ export interface AiTokenUsageBreakdown {
 }
 
 /**
- * 租户配额与速率限制配置 (M23 REQ-09-07)
+ * Tenant quota and rate-limit configuration (M23 REQ-09-07)
  */
 export interface AiTenantQuotaConfig {
   tenantId: string;
@@ -39,7 +39,7 @@ export interface AiTenantQuotaConfig {
 }
 
 /**
- * 默认租户配额水位
+ * Default tenant quota thresholds
  */
 export const DEFAULT_TENANT_QUOTA_LIMITS = {
   rpmLimit: 60,
@@ -53,7 +53,7 @@ export const DEFAULT_TENANT_QUOTA_LIMITS = {
 } as const;
 
 /**
- * 更新租户配额配置 DTO
+ * Update tenant quota configuration DTO
  */
 export interface UpsertTenantQuotaDto {
   rpmLimit?: number;
@@ -67,7 +67,7 @@ export interface UpsertTenantQuotaDto {
 }
 
 /**
- * 租户周期用量汇总快照
+ * Tenant period usage summary snapshot
  */
 export interface AiTenantUsageSnapshot {
   tenantId: string;
@@ -83,7 +83,7 @@ export interface AiTenantUsageSnapshot {
 }
 
 /**
- * 配额与限流门禁检查结果
+ * Quota and rate-limit admission check result
  */
 export interface QuotaCheckResult {
   allowed: boolean;
@@ -97,7 +97,7 @@ export interface QuotaCheckResult {
 }
 
 /**
- * 用量流水入账记录
+ * Usage ledger entry record
  */
 export interface AiUsageLedgerEntry {
   tenantId: string;
@@ -109,7 +109,7 @@ export interface AiUsageLedgerEntry {
 }
 
 /**
- * 开发者就地调试器全链路探针快照 (M23 REQ-09-10)
+ * Developer in-place debugger end-to-end probe snapshot (M23 REQ-09-10)
  */
 export interface AiDebugProbeSnapshot {
   taskId: string;
@@ -134,7 +134,7 @@ export interface AiDebugProbeSnapshot {
 }
 
 /**
- * 租户配额与三维 Token 流水持久化 SPI
+ * Tenant quota and three-dimensional token ledger persistence SPI
  */
 export interface AiQuotaProvider {
   getQuotaConfig(ctx: AiStorageRequestContext): Promise<AiTenantQuotaConfig>;

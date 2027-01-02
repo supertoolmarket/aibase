@@ -2,27 +2,27 @@ import type { AiStorageRequestContext } from './storage';
 import type { McpPromptArgument } from './mcp-contracts';
 
 /**
- * MCP 配置存储适配器注入令牌 (SPI)
+ * MCP configuration storage adapter injection token (SPI)
  */
 export const AI_MCP_CONFIG_PROVIDER_TOKEN = Symbol('AI_MCP_CONFIG_PROVIDER_TOKEN');
 
 /**
- * MCP 传输协议类型
+ * MCP transport protocol type
  */
 export type McpTransportType = 'stdio' | 'sse' | 'streamable_http';
 
 /**
- * MCP 客户端连接状态
+ * MCP client connection status
  */
 export type McpConnectionState = 'CONNECTED' | 'RECONNECTING' | 'OFFLINE' | 'AUTH_REQUIRED';
 
 /**
- * MCP 鉴权类型
+ * MCP authentication type
  */
 export type McpAuthType = 'none' | 'bearer' | 'oauth2';
 
 /**
- * 外部 MCP Server 配置视图（脱敏输出，不含明文凭据）
+ * External MCP Server configuration view (masked output, no plaintext credentials)
  */
 export interface McpServerConfig {
   id: string;
@@ -46,7 +46,7 @@ export interface McpServerConfig {
 }
 
 /**
- * 新增或更新外部 MCP Server 配置 DTO
+ * Create or update external MCP Server configuration DTO
  */
 export interface UpsertMcpServerDto {
   serverKey: string;
@@ -64,7 +64,7 @@ export interface UpsertMcpServerDto {
 }
 
 /**
- * 带命名空间隔离的 MCP Tool 描述符
+ * Namespaced MCP Tool descriptor
  */
 export interface McpToolDescriptor {
   serverKey: string;
@@ -80,7 +80,7 @@ export interface McpToolDescriptor {
 }
 
 /**
- * MCP Resource 描述符
+ * MCP Resource descriptor
  */
 export interface McpResourceDescriptor {
   serverKey: string;
@@ -91,7 +91,7 @@ export interface McpResourceDescriptor {
 }
 
 /**
- * MCP Resource 读取结果
+ * MCP Resource read result
  */
 export interface McpResourceContent {
   uri: string;
@@ -102,7 +102,7 @@ export interface McpResourceContent {
 }
 
 /**
- * MCP Prompt 模板描述符
+ * MCP Prompt template descriptor
  */
 export interface McpPromptDescriptor {
   serverKey: string;
@@ -112,7 +112,7 @@ export interface McpPromptDescriptor {
 }
 
 /**
- * MCP Prompt 渲染消息
+ * MCP Prompt rendered message
  */
 export interface McpPromptMessage {
   role: 'user' | 'assistant' | 'system';
@@ -120,7 +120,7 @@ export interface McpPromptMessage {
 }
 
 /**
- * MCP Elicitation JSON Schema 字段定义
+ * MCP Elicitation JSON Schema field definition
  */
 export interface McpElicitationSchemaProperty {
   type: 'string' | 'number' | 'integer' | 'boolean';
@@ -131,7 +131,7 @@ export interface McpElicitationSchemaProperty {
 }
 
 /**
- * MCP Elicitation 反向交互输入请求
+ * MCP Elicitation interactive input request
  */
 export interface McpElicitationRequest {
   elicitationId: string;
@@ -150,7 +150,7 @@ export interface McpElicitationRequest {
 }
 
 /**
- * 用户提交 Elicitation 响应载荷
+ * User-submitted Elicitation response payload
  */
 export interface McpElicitationResponse {
   action: 'accept' | 'decline';
@@ -158,7 +158,7 @@ export interface McpElicitationResponse {
 }
 
 /**
- * MCP OAuth 过期重授权通知载荷
+ * MCP OAuth expiry re-authorization notification payload
  */
 export interface McpOAuthRequiredPayload {
   serverKey: string;
@@ -169,7 +169,7 @@ export interface McpOAuthRequiredPayload {
 }
 
 /**
- * MCP 配置持久化与凭据管理 SPI
+ * MCP configuration persistence and credential management SPI
  */
 export interface AiMcpConfigProvider {
   listServers(

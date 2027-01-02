@@ -2,6 +2,7 @@
   "name": "@supertoolmarket/module-graph-dashboard",
   "version": "0.1.0",
   "private": true,
+  "description": "Interactive React dashboard for visualizing NestJS module graphs",
   "license": "MIT",
   "type": "module",
   "scripts": {

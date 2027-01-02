@@ -1,13 +1,13 @@
 import type { AiStorageRequestContext } from './storage';
 import type { StorageTransactionContext } from './task-storage';
 
-/** 人工接管工单状态 */
+/** Human handoff ticket status */
 export type InterventionTicketStatus = 'PENDING' | 'IN_PROGRESS' | 'RESOLVED' | 'DISMISSED';
 
-/** 多步失败错误分级 */
+/** Multi-step failure error classification */
 export type TaskFailureSeverity = 'FATAL' | 'RETRYABLE';
 
-/** 已完成步骤快照条目（存于 completed_steps_summary JSONB） */
+/** Completed step snapshot item (stored in completed_steps_summary JSONB) */
 export interface InterventionCompletedStepSnapshot {
   ledgerId: string;
   stepIndex: number;
@@ -19,7 +19,7 @@ export interface InterventionCompletedStepSnapshot {
   completedAt?: string;
 }
 
-/** 创建人工接管工单入参 */
+/** Input payload for creating a human handoff ticket */
 export interface CreateInterventionTicketInput {
   id?: string;
   tenantId: string;
@@ -36,7 +36,7 @@ export interface CreateInterventionTicketInput {
   recoveryContext?: Record<string, any>;
 }
 
-/** 人工接管工单记录 */
+/** Human handoff ticket record */
 export interface InterventionTicketRecord {
   id: string;
   tenantId: string;
@@ -60,7 +60,7 @@ export interface InterventionTicketRecord {
   updatedAt: string;
 }
 
-/** 紧急人工接管站内信载荷 */
+/** Urgent human handoff in-app notification payload */
 export interface InterventionNotificationPayload {
   ticketId: string;
   taskRunId: string;
@@ -72,7 +72,7 @@ export interface InterventionNotificationPayload {
   interventionUrl: string;
 }
 
-/** 多步阻断转人工接管统一 SSE Data Chunk (Part 8 annotation payload) */
+/** Unified SSE data chunk for blocked multi-step human handoff (Part 8 annotation payload) */
 export interface TaskFailedBlockedChunk {
   type: 'task_failed_blocked';
   taskId: string;
@@ -83,9 +83,9 @@ export interface TaskFailedBlockedChunk {
   interventionUrl: string;
 }
 
-/** 失败回退与人工接管存储/通知提供者 SPI */
+/** Failure fallback and human handoff storage/notification provider SPI */
 export interface AiFallbackProvider {
-  /** 原子事务内将任务置为 FAILED、幂等创建工单并追加 task_failed_blocked 审计日志 */
+  /** Atomically mark task FAILED, idempotently create handoff ticket, and append task_failed_blocked audit log */
   failTaskAndCreateInterventionTicket(
     ctx: AiStorageRequestContext,
     params: {
@@ -109,14 +109,14 @@ export interface AiFallbackProvider {
     interventionUrl: string;
   }>;
 
-  /** 独立幂等创建接管工单（可供已有外部事务调用） */
+  /** Standalone idempotent handoff ticket creation (for reuse inside an external transaction) */
   createInterventionTicket(
     ctx: AiStorageRequestContext,
     input: CreateInterventionTicketInput,
     tx?: StorageTransactionContext,
   ): Promise<{ ticket: InterventionTicketRecord; created: boolean }>;
 
-  /** 在事务提交后推送紧急站内待办通知（可选） */
+  /** Dispatch urgent in-app todo notification after transaction commit (optional) */
   notifyInterventionUrgent?(
     ctx: AiStorageRequestContext,
     payload: InterventionNotificationPayload,

@@ -1,7 +1,7 @@
 import type { AiStorageRequestContext } from './storage';
 
 /**
- * M19 企业知识库父子切分、双路混合检索与引用溯源契约 ([REQ-02-04], [REQ-02-05])
+ * M19 enterprise knowledge base parent-child chunking, hybrid retrieval, and citation contracts ([REQ-02-04], [REQ-02-05])
  */
 
 export const AI_KNOWLEDGE_PROVIDER_TOKEN = Symbol('AI_KNOWLEDGE_PROVIDER_TOKEN');

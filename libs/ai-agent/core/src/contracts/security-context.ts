@@ -35,8 +35,8 @@ export type AiSecurityContextResolver = (
 export const AI_SECURITY_CONTEXT_RESOLVER = Symbol('AI_SECURITY_CONTEXT_RESOLVER');
 
 /**
- * 外部审计日志接收器 SPI（可选）：
- * 当宿主系统有集中审计表时实现此接口并通过 AI_EXTERNAL_AUDIT_SINK_TOKEN 注入
+ * External audit log sink SPI (optional):
+ * Implement and inject via AI_EXTERNAL_AUDIT_SINK_TOKEN when the host system maintains a centralized audit table.
  */
 export interface AiExternalAuditSink {
   record(entry: {
@@ -53,8 +53,8 @@ export interface AiExternalAuditSink {
 export const AI_EXTERNAL_AUDIT_SINK_TOKEN = Symbol('AI_EXTERNAL_AUDIT_SINK_TOKEN');
 
 /**
- * 外部消息通知通道 SPI（可选）：
- * 当人工干预/审批或预算告警需要通过宿主站内信/邮件推送时实现此接口
+ * External notification channel SPI (optional):
+ * Implement when human intervention/approval or budget alerts should be dispatched via host inbox or email.
  */
 export interface AiExternalNotificationChannel {
   send(message: {

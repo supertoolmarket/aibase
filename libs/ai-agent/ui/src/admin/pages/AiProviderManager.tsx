@@ -280,7 +280,7 @@ const COPY = {
 
 const EMPTY_FORM: ProviderFormState = {
   providerId: 'deepseek-official',
-  displayName: 'DeepSeek 官方',
+  displayName: 'DeepSeek Official',
   vendorPreset: 'deepseek',
   driverType: 'deepseek',
   baseUrl: 'https://api.deepseek.com/v1',

@@ -14,7 +14,7 @@ pnpm dev
 Default ports and database:
 - **Frontend (Web)**: `http://localhost:8088`
 - **Backend (API)**: `http://localhost:3008/api`
-- **Database**: `admin2_dev`
+- **Database**: `aibase`
 - **Cookie**: `admin2_refreshToken`
 
 ## Multi-Instance / Custom Port Configuration
@@ -26,7 +26,7 @@ WEB_PORT=8188
 PORT=3108
 REFRESH_COOKIE_NAME=admin2_local_refreshToken
 # Uncomment to isolate the database as well:
-# DB_NAME=admin2_dev_local
+# DB_NAME=aibase_local
 ```
 
 Or pass environment variables directly via CLI:
@@ -41,7 +41,7 @@ WEB_PORT=8188 PORT=3108 pnpm dev
 |:---|:---|:---|
 | `WEB_PORT` (or `CLIENT_DEV_PORT`, `VITE_PORT`) | `8088` | Vite dev server listening port (`strictPort: true`) |
 | `SERVER_PORT` (or `PORT`) | `3008` | NestJS API server listening port (Vite `/api` proxy follows this) |
-| `DB_NAME` | `admin2_dev` | Target PostgreSQL database name |
+| `DB_NAME` | `aibase` (override via `DB_NAME` env var) | Target PostgreSQL database name |
 | `REFRESH_COOKIE_NAME` | `admin2_refreshToken` (or `admin2_refreshToken_<WEB_PORT>` when non-8088) | Refresh token cookie name to prevent session collisions across ports |
 | `ALLOWED_ORIGINS` | Auto-includes `WEB_PORT`, `8088`, and `5173` | Comma-separated CORS origin allowlist |
 

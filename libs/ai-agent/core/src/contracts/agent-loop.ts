@@ -1,5 +1,5 @@
 /**
- * Agent 退出原因枚举（11 种合法枚举）
+ * Agent exit reason enum (11 valid reasons)
  */
 export type AgentExitReason =
   | 'natural_finish'
@@ -15,7 +15,7 @@ export type AgentExitReason =
   | 'error';
 
 /**
- * 工具调用记录契约
+ * Tool call record contract
  */
 export interface AgentToolCallRecord {
   toolCallId: string;
@@ -34,7 +34,7 @@ export interface AgentToolCallRecord {
 }
 
 /**
- * 单步执行结果契约
+ * Single-step execution result contract
  */
 export interface AgentStepResult {
   step: number;
@@ -56,7 +56,7 @@ export interface AgentStepResult {
 }
 
 /**
- * 结构化自定义停机条件谓词
+ * Structured custom stop-condition predicate
  */
 export type StopCondition = (context: {
   step: number;
@@ -65,12 +65,12 @@ export type StopCondition = (context: {
 }) => boolean | Promise<boolean>;
 
 /**
- * 未知用量预算策略
+ * Budget policy when token usage is unknown
  */
 export type TokenBudgetPolicy = 'fail_closed' | 'estimate_fallback';
 
 /**
- * Agent 循环配置选项
+ * Agent loop configuration options
  */
 export interface AgentLoopOptions {
   maxSteps?: number;
@@ -92,7 +92,7 @@ export interface AgentLoopOptions {
 }
 
 /**
- * 单步循环准入决策
+ * Per-step loop admission decision
  */
 export interface AgentLoopDecision {
   allowed: boolean;
@@ -107,7 +107,7 @@ export interface AgentLoopDecision {
 }
 
 /**
- * 在途 Token 预占记录
+ * In-flight token reservation record
  */
 export interface TokenReservation {
   estimatedInputTokens: number;

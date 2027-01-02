@@ -1,7 +1,7 @@
 import type { AiStorageRequestContext } from './storage';
 
 /**
- * M15 安全边界防护、PII 脱敏、策略引擎与出网沙箱契约
+ * M15 security boundary protection, PII redaction, policy engine, and outbound sandbox contracts
  */
 
 export type PiiCategory =

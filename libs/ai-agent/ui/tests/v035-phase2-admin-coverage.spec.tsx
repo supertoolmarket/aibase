@@ -193,7 +193,7 @@ describe('v0.35 Phase 2: Full Admin Coverage', () => {
       });
 
       // 2. Click preset button: SiliconFlow
-      const siliconPreset = screen.getByText('硅基流动 SiliconFlow');
+      const siliconPreset = screen.getByText('SiliconFlow');
       fireEvent.click(siliconPreset);
 
       // 3. Clear required field and submit -> validation error

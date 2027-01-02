@@ -1,7 +1,7 @@
 import type { AiStorageRequestContext } from './storage';
 
 /**
- * M18 跨会话长期记忆沉淀与基础治理契约 ([REQ-02-07], [REQ-02-08])
+ * M18 cross-session long-term memory persistence and basic governance contracts ([REQ-02-07], [REQ-02-08])
  */
 
 export const AI_MEMORY_PROVIDER_TOKEN = Symbol('AI_MEMORY_PROVIDER_TOKEN');
@@ -117,7 +117,7 @@ export interface AiMemoryProvider {
 }
 
 /**
- * M26 高级记忆治理、向量相似度聚类与半衰期软归档契约 (REQ-02-09)
+ * M26 advanced memory governance, vector similarity clustering, and half-life soft archival contracts (REQ-02-09)
  */
 export interface AiMemoryGovernancePolicy {
   tenantId: string;

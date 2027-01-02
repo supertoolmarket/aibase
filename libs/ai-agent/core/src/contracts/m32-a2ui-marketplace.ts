@@ -1,7 +1,7 @@
 import type { AiStorageRequestContext } from './storage';
 
 /**
- * M32 生成式 UI L2 (A2UI)、MCP 标准服务端暴露与 AI 工具应用市场契约
+ * M32 generative UI L2 (A2UI), standard MCP server exposure, and AI tool marketplace contracts
  * ([REQ-01-09-L2], [REQ-08-02], [REQ-08-06])
  */
 
@@ -9,7 +9,7 @@ export const AI_TOOL_MARKETPLACE_PROVIDER_TOKEN = Symbol(
   'AI_TOOL_MARKETPLACE_PROVIDER_TOKEN',
 );
 
-// ==================== [REQ-01-09-L2] L2 参数化动态组合卡片 (A2UI) ====================
+// ==================== [REQ-01-09-L2] L2 Parameterized Composable Cards (A2UI) ====================
 
 export type DynamicSchemaFieldType =
   | 'text'
@@ -117,7 +117,7 @@ export interface McpServerToolDescriptor {
   inputSchema: Record<string, any>;
 }
 
-// ==================== [REQ-08-06] AI 工具应用市场与动态插件中心 ====================
+// ==================== [REQ-08-06] AI Tool Marketplace & Dynamic Plugin Hub ====================
 
 export type ToolPluginCategory = 'search' | 'network' | 'workflow' | 'mcp' | 'productivity';
 

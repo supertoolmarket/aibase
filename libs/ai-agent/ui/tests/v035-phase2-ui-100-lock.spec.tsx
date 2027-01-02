@@ -459,7 +459,7 @@ describe('v0.35 Phase 2: UI 100% Lock Suite', () => {
     });
 
     // Open preset create dialog
-    const presetBtn = screen.getByRole('button', { name: '+ DeepSeek 官方' });
+    const presetBtn = screen.getByRole('button', { name: '+ DeepSeek Official' });
     fireEvent.click(presetBtn);
     expect(screen.getByText(/新增 AI 模型供应商/)).toBeDefined();
 

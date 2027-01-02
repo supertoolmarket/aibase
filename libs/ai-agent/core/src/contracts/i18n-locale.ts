@@ -1,15 +1,15 @@
 /**
- * 支持的官方语言代码
+ * Supported official locale codes
  */
 export type SupportedLocale = 'zh-CN' | 'en-US' | 'ja-JP';
 
 /**
- * 语言码归一化映射入参类型
+ * Input type accepted by locale normalization helpers
  */
 export type LocaleInput = SupportedLocale | 'zh' | 'en' | 'ja' | 'zh-Hans' | 'zh-HK' | 'en-GB' | string;
 
 /**
- * UI 文本字典命名空间强类型结构
+ * Strongly typed UI text dictionary namespace shape
  */
 export interface AgentLocaleMessages {
   common: {

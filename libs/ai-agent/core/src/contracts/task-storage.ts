@@ -8,7 +8,7 @@ import type {
 } from '../types/task-state.interface';
 import { TaskStatus } from '../enums/task-status';
 
-/** 统一事务会话句柄（由宿主适配器提供，公共包透明透传） */
+/** Unified transaction session handle (provided by the host adapter and forwarded opaquely) */
 export interface StorageTransactionContext {
   readonly txId: string;
   commit(): Promise<void>;
@@ -16,7 +16,7 @@ export interface StorageTransactionContext {
   rawConnection?: any;
 }
 
-/** 任务运行持久化存储接口 */
+/** Task run persistence storage interface */
 export interface AiTaskStorageProvider {
   createTaskRun(
     ctx: AiStorageRequestContext,
@@ -30,14 +30,14 @@ export interface AiTaskStorageProvider {
     tx?: StorageTransactionContext,
   ): Promise<AiTaskRunSummary | null>;
 
-  /** 获取带排他行锁的任务（FOR UPDATE），保障取消与准入共享原子边界 */
+  /** Fetch a task with an exclusive row lock (FOR UPDATE) so cancellation and admission share an atomic boundary */
   getTaskRunForUpdate(
     ctx: AiStorageRequestContext,
     taskId: string,
     tx?: StorageTransactionContext,
   ): Promise<AiTaskRunSummary | null>;
 
-  /** CAS 原子状态流转 */
+  /** Atomic CAS state transition */
   transitionState(
     ctx: AiStorageRequestContext,
     taskId: string,
@@ -47,7 +47,7 @@ export interface AiTaskStorageProvider {
     tx?: StorageTransactionContext,
   ): Promise<AiTaskRunSummary>;
 
-  /** 追加步骤恢复快照与恢复现场上下文 */
+  /** Append a step recovery snapshot and resume context */
   appendCheckpoint(
     ctx: AiStorageRequestContext,
     taskId: string,
@@ -56,7 +56,7 @@ export interface AiTaskStorageProvider {
     tx?: StorageTransactionContext,
   ): Promise<void>;
 
-  /** 原子递增任务流代际并可选更新恢复上下文 */
+  /** Atomically increment the task stream generation and optionally update resume context */
   incrementStreamEpoch?(
     ctx: AiStorageRequestContext,
     taskId: string,
@@ -64,16 +64,16 @@ export interface AiTaskStorageProvider {
     tx?: StorageTransactionContext,
   ): Promise<number>;
 
-  /** 扫描属于未完成状态的任务，用于节点启动时恢复（内部显式开启 app.is_platform_bypass = 'true' 跨租户扫描） */
+  /** Scan unfinished tasks for recovery on node startup (explicitly sets app.is_platform_bypass = 'true' for cross-tenant scan) */
   findUnfinishedTaskRuns(statuses: TaskStatus[]): Promise<AiTaskRunSummary[]>;
 
-  /** 开启底层事务（强制绑定租户与成员 RLS GUC 变量及受限角色） */
+  /** Start a database transaction (binds tenant/member RLS GUC variables and restricted role) */
   beginTransaction?(ctx: AiStorageRequestContext): Promise<StorageTransactionContext>;
 }
 
-/** 写操作步骤账本存储接口 */
+/** Write-operation step ledger storage interface */
 export interface AiLedgerStorageProvider {
-  /** 写前原子插入 pending_call，利用 (tenant_id, task_run_id, idempotency_key) 防重 */
+  /** Atomically insert pending_call prior to write, deduplicating via (tenant_id, task_run_id, idempotency_key) */
   preBindLedger(
     ctx: AiStorageRequestContext,
     record: Omit<AiStepLedgerRecord, 'id' | 'fencingToken'>,
@@ -90,21 +90,21 @@ export interface AiLedgerStorageProvider {
 
   hasAnyWriteOperations(ctx: AiStorageRequestContext, taskId: string): Promise<boolean>;
 
-  /** 获取指定任务的所有写操作账本记录 (支持行锁事务)，用于取消判定与在途对账 */
+  /** Fetch all write-operation ledger records for a task (supports row-locked tx) for cancellation & in-flight reconciliation */
   listWriteOperations(
     ctx: AiStorageRequestContext,
     taskId: string,
     tx?: StorageTransactionContext,
   ): Promise<AiStepLedgerRecord[]>;
 
-  /** 原子递增在途账本的 fencing_token，防止取消后延迟完成的在途请求回写覆盖 */
+  /** Atomically increment fencing_token on in-flight ledger rows to prevent late responses from overwriting after cancellation */
   atomicIncrementFencingToken(
     ctx: AiStorageRequestContext,
     ledgerId: string,
     tx?: StorageTransactionContext,
   ): Promise<number>;
 
-  /** 状态回填（携带 expectedFencingToken 时强制校验 WHERE id = $id AND fencing_token = $expectedFencingToken AND call_status = 'pending_call'） */
+  /** Write back status (when expectedFencingToken is set, enforces WHERE id = $id AND fencing_token = $expectedFencingToken AND call_status = 'pending_call') */
   updateLedgerStatus(
     ctx: AiStorageRequestContext,
     ledgerId: string,
@@ -119,7 +119,7 @@ export interface AiLedgerStorageProvider {
     tx?: StorageTransactionContext,
   ): Promise<void>;
 
-  /** CAS 原子接管已过期的租约 */
+  /** Atomically reclaim an expired lease via CAS */
   atomicTakeoverLease(
     ctx: AiStorageRequestContext,
     ledgerId: string,

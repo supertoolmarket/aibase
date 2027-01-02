@@ -1,5 +1,5 @@
 /**
- * M28 动态工具搜索、固化工作流编排、通用安全网络请求与实时搜索契约
+ * M28 dynamic tool search, saved workflow orchestration, safe web fetch, and live web search contracts
  * ([REQ-03-13], [REQ-03-15], [REQ-03-16], [REQ-03-17])
  */
 
@@ -7,7 +7,7 @@ export const AI_WEB_SEARCH_PROVIDER_TOKEN = Symbol('AI_WEB_SEARCH_PROVIDER_TOKEN
 export const AI_HTTP_TOOL_OPTIONS_TOKEN = Symbol('AI_HTTP_TOOL_OPTIONS_TOKEN');
 export const AI_TOOL_SEARCH_OPTIONS_TOKEN = Symbol('AI_TOOL_SEARCH_OPTIONS_TOKEN');
 
-// ==================== REQ-03-13: 动态工具语义检索 ====================
+// ==================== REQ-03-13: Dynamic Tool Semantic Search ====================
 
 export interface ToolSearchCandidate {
   name: string;
@@ -41,7 +41,7 @@ export interface ToolSearchResult {
   activated: boolean;
 }
 
-// ==================== REQ-03-15: 固化业务工作流编排 ====================
+// ==================== REQ-03-15: Saved Business Workflow Orchestration ====================
 
 export type WorkflowStepState =
   | 'pending'
@@ -104,7 +104,7 @@ export interface WorkflowExecutionTrace {
   durationMs: number;
 }
 
-// ==================== REQ-03-16 & REQ-03-17: 安全网络请求与实时搜索 ====================
+// ==================== REQ-03-16 & REQ-03-17: Safe Web Fetch & Live Search ====================
 
 export interface UniversalHttpToolOptions {
   defaultTimeoutMs?: number;

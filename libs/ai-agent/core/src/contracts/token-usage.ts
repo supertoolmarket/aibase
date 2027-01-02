@@ -1,6 +1,6 @@
 /**
- * 三维 Token 计量快照契约
- * 对齐 [REQ-10-03] Token 计量快照规范
+ * Three-dimensional token usage snapshot contract
+ * Aligned with [REQ-10-03] token metering snapshot specification
  */
 export interface TokenUsageSnapshot {
   promptTokens: number;

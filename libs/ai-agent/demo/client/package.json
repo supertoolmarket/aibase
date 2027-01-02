@@ -2,6 +2,7 @@
   "name": "ai-agent-demo-client",
   "version": "0.0.1",
   "private": true,
+  "description": "Standalone React demo client for the @supertoolmarket/ai-agent suite",
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {

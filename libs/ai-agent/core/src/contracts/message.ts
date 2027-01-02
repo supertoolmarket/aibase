@@ -1,5 +1,5 @@
 /**
- * Agent 统一会话消息结构
+ * Unified Agent conversation message structure
  */
 export type MessageRole = 'system' | 'user' | 'assistant' | 'tool';
 

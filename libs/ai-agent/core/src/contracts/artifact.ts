@@ -1,5 +1,5 @@
 /**
- * M24 任务成果物与富交互输入契约 (REQ-01-07, REQ-01-11, REQ-01-13)
+ * M24 task artifact and rich interactive input contracts (REQ-01-07, REQ-01-11, REQ-01-13)
  */
 
 export type AiArtifactKind = 'markdown' | 'csv' | 'json' | 'code' | 'text';

@@ -1,6 +1,6 @@
 /**
- * Anthropic Model Context Protocol (MCP) 基础规范契约
- * 对齐 [REQ-08-01] MCP 客户端核心规范
+ * Anthropic Model Context Protocol (MCP) core specification contracts
+ * Aligned with [REQ-08-01] MCP client core specification
  */
 
 export interface McpTool {

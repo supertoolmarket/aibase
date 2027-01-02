@@ -7,14 +7,14 @@ import {
 } from '@supertoolmarket/ai-agent-core';
 
 /**
- * 预置默认模型能力元数据表
+ * Preset default model capability metadata registry
  */
 const PRESET_MODELS: ModelCapabilityMetadata[] = [
   {
     modelId: 'deepseek-chat',
     providerId: 'deepseek-official',
     provider: 'deepseek',
-    displayName: 'DeepSeek-V3 快速对话',
+    displayName: 'DeepSeek-V3 Chat',
     supportsVision: false,
     supportsToolCalling: true,
     supportsStructuredOutput: true,
@@ -29,7 +29,7 @@ const PRESET_MODELS: ModelCapabilityMetadata[] = [
     modelId: 'deepseek-reasoner',
     providerId: 'deepseek-official',
     provider: 'deepseek',
-    displayName: 'DeepSeek-R1 深度思考',
+    displayName: 'DeepSeek-R1 Reasoner',
     supportsVision: false,
     supportsToolCalling: true,
     supportsStructuredOutput: true,
@@ -43,7 +43,7 @@ const PRESET_MODELS: ModelCapabilityMetadata[] = [
     modelId: 'gpt-4o',
     providerId: 'openai-direct',
     provider: 'openai',
-    displayName: 'GPT-4o 旗舰多模态',
+    displayName: 'GPT-4o (Multimodal)',
     supportsVision: true,
     supportsToolCalling: true,
     supportsStructuredOutput: true,
@@ -56,7 +56,7 @@ const PRESET_MODELS: ModelCapabilityMetadata[] = [
     modelId: 'gpt-4o-mini',
     providerId: 'openai-direct',
     provider: 'openai',
-    displayName: 'GPT-4o-mini 快速',
+    displayName: 'GPT-4o-mini Fast',
     supportsVision: true,
     supportsToolCalling: true,
     supportsStructuredOutput: true,
@@ -69,7 +69,7 @@ const PRESET_MODELS: ModelCapabilityMetadata[] = [
     modelId: 'qwen-max',
     providerId: 'dashscope-proxy',
     provider: 'dashscope',
-    displayName: '通义千问 Qwen-Max',
+    displayName: 'Qwen-Max',
     supportsVision: false,
     supportsToolCalling: true,
     supportsStructuredOutput: true,

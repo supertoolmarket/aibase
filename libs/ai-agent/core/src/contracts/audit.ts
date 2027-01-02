@@ -1,7 +1,7 @@
 import type { AiStorageRequestContext } from './storage';
 import type { StorageTransactionContext } from './task-storage';
 
-/** AI 审计事件类型枚举 */
+/** AI audit event type enum */
 export type AiAuditEventType =
   | 'chat_turn_completed'
   | 'tool_call_executed'
@@ -28,10 +28,10 @@ export type AiAuditEventType =
   | 'budget_warning_triggered'
   | 'budget_cap_blocked';
 
-/** AI 审计结果状态 */
+/** AI audit outcome status */
 export type AiAuditOutcome = 'SUCCESS' | 'FAILED' | 'BLOCKED' | 'CANCELLED' | 'PENDING';
 
-/** 写入 AI 审计日志入参 */
+/** Input payload for appending an AI audit log entry */
 export interface AiAuditAppendInput {
   id?: string;
   tenantId: string;
@@ -56,7 +56,7 @@ export interface AiAuditAppendInput {
   createdAt?: string;
 }
 
-/** 持久化 AI 审计日志记录 */
+/** Persisted AI audit log record */
 export interface AiAuditRecord {
   id: string;
   tenantId: string;
@@ -87,7 +87,7 @@ export interface AiAuditRecord {
   createdAt: string;
 }
 
-/** 分页查询过滤条件 */
+/** Paginated query filter criteria */
 export interface AiAuditQueryFilter {
   eventType?: string;
   outcome?: string;
@@ -100,7 +100,7 @@ export interface AiAuditQueryFilter {
   pageSize?: number;
 }
 
-/** 哈希链 Epoch 校验结果 */
+/** Hash-chain epoch verification result */
 export interface AiAuditVerifyResult {
   epochId: string;
   verifiedCount: number;
@@ -111,7 +111,7 @@ export interface AiAuditVerifyResult {
   actualHash?: string;
 }
 
-/** 合规保留策略配置 */
+/** Compliance retention policy configuration */
 export interface AiAuditRetentionRule {
   tenantId: string;
   retentionDays: number;
@@ -120,7 +120,7 @@ export interface AiAuditRetentionRule {
   updatedAt?: string;
 }
 
-/** AI 审计持久化提供者 SPI */
+/** AI audit persistence provider SPI */
 export interface AiAuditProvider {
   appendAuditLog(
     ctx: AiStorageRequestContext,

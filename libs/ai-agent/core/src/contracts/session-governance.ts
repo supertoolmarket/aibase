@@ -1,7 +1,7 @@
 import type { AiPersistedMessage, AiSessionSummary, AiStorageRequestContext } from './storage';
 
 /**
- * M25 会话分叉、多格式导出共享与合规留存治理契约
+ * M25 session forking, multi-format export/sharing, and compliance retention governance contracts
  * (REQ-02-11, REQ-02-13, REQ-02-14, REQ-02-15)
  */
 
@@ -10,7 +10,7 @@ export const AI_SESSION_SHARE_PROVIDER_TOKEN = Symbol('AI_SESSION_SHARE_PROVIDER
 export const AI_SESSION_RETENTION_PROVIDER_TOKEN = Symbol('AI_SESSION_RETENTION_PROVIDER_TOKEN');
 
 /**
- * 单条助手消息的多版本修订记录 (REQ-02-11)
+ * Multi-version revision record for a single assistant message (REQ-02-11)
  */
 export interface AiMessageRevision {
   version: number;
@@ -20,7 +20,7 @@ export interface AiMessageRevision {
 }
 
 /**
- * 重新生成请求选项（含写操作物理防重锁）
+ * Regenerate request options (includes physical write-operation deduplication lock)
  */
 export interface AiRegenerateOptions {
   targetMessageId?: string;
@@ -28,7 +28,7 @@ export interface AiRegenerateOptions {
 }
 
 /**
- * 会话分叉入参 (REQ-02-13)
+ * Session fork input parameters (REQ-02-13)
  */
 export interface ForkSessionDto {
   messageId: string;
@@ -36,7 +36,7 @@ export interface ForkSessionDto {
 }
 
 /**
- * 会话分叉结果
+ * Session fork result
  */
 export interface ForkSessionResult {
   sourceSessionId: string;
@@ -46,7 +46,7 @@ export interface ForkSessionResult {
 }
 
 /**
- * 会话分支树节点（来自闭包表 admin_ai_session_closure）
+ * Session branch tree node (from closure table admin_ai_session_closure)
  */
 export interface SessionBranchNode {
   sessionId: string;
@@ -58,7 +58,7 @@ export interface SessionBranchNode {
 }
 
 /**
- * 创建只读脱敏分享快照入参 (REQ-02-14)
+ * Input parameters for creating a read-only redacted share snapshot (REQ-02-14)
  */
 export interface CreateSessionShareDto {
   title?: string;
@@ -66,7 +66,7 @@ export interface CreateSessionShareDto {
 }
 
 /**
- * 团队只读脱敏分享快照记录
+ * Team read-only redacted share snapshot record
  */
 export interface AiSessionShareRecord {
   id: string;
@@ -91,7 +91,7 @@ export interface AiSessionShareRecord {
 }
 
 /**
- * 租户级会话留存策略配置 (REQ-02-15)
+ * Tenant-level session retention policy configuration (REQ-02-15)
  */
 export type AiSessionRetentionAction = 'archive' | 'purge';
 
@@ -117,7 +117,7 @@ export interface UpsertSessionRetentionPolicyDto {
 }
 
 /**
- * 全员会话审计检索入参 (REQ-02-15)
+ * Organization-wide session audit search parameters (REQ-02-15)
  */
 export interface SessionAuditQueryDto {
   memberId?: string;
@@ -131,7 +131,7 @@ export interface SessionAuditQueryDto {
 }
 
 /**
- * 离职员工会话移交/封存入参 (REQ-02-15)
+ * Offboarded employee session handover/archival input parameters (REQ-02-15)
  */
 export interface TransferMemberSessionsDto {
   fromMemberId: string;
@@ -154,7 +154,7 @@ export interface RetentionCleanupSummary {
 }
 
 /**
- * 会话分叉持久化 SPI
+ * Session fork persistence SPI
  */
 export interface AiSessionForkProvider {
   forkSession(
@@ -169,7 +169,7 @@ export interface AiSessionForkProvider {
 }
 
 /**
- * 团队只读脱敏分享持久化 SPI
+ * Team read-only redacted share persistence SPI
  */
 export interface AiSessionShareProvider {
   createShare(
@@ -198,7 +198,7 @@ export interface AiSessionShareProvider {
 }
 
 /**
- * 租户级会话留存与合规治理 SPI
+ * Tenant-level session retention and compliance governance SPI
  */
 export interface AiSessionRetentionProvider {
   getPolicy(ctx: AiStorageRequestContext): Promise<AiSessionRetentionPolicy>;
